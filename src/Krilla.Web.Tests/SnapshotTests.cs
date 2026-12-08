@@ -92,10 +92,7 @@ public class SnapshotTests
 
         var frame = await page.WaitForSelectorAsync(
             ".result-frame",
-            new()
-            {
-                Timeout = 120000
-            });
+            timeout: 120000);
         var source = await frame!.GetAttributeAsync("src");
 
         await Assert.That(source).StartsWith("blob:");
@@ -115,10 +112,7 @@ public class SnapshotTests
 
         var diagnostics = await page.WaitForSelectorAsync(
             ".diagnostics",
-            new()
-            {
-                Timeout = 120000
-            });
+            timeout: 120000);
 
         await Assert.That(await diagnostics!.TextContentAsync()).Contains("display");
     }
@@ -137,10 +131,7 @@ public class SnapshotTests
 
         var frame = await page.WaitForSelectorAsync(
             ".result-frame",
-            new()
-            {
-                Timeout = 120000
-            });
+            timeout: 120000);
 
         await Assert.That(await frame!.GetAttributeAsync("src")).StartsWith("blob:");
     }
@@ -155,17 +146,11 @@ public class SnapshotTests
         await page.ClickAsync(".convert-btn");
         await page.WaitForSelectorAsync(
             ".download-btn",
-            new()
-            {
-                Timeout = 120000
-            });
+            timeout: 120000);
 
         var download = await page.RunAndWaitForDownloadAsync(
             () => page.ClickAsync(".download-btn"),
-            new()
-            {
-                Timeout = 30000
-            });
+            timeout: 30000);
 
         await Assert.That(download.SuggestedFilename).EndsWith(".pdf");
     }
@@ -240,12 +225,9 @@ public class SnapshotTests
                 var response = await route.FetchAsync();
                 var css = await response.TextAsync();
                 await route.FulfillAsync(
-                    new()
-                    {
-                        Response = response,
-                        Body = css + fontPin,
-                        ContentType = "text/css"
-                    });
+                    response: response,
+                    body: css + fontPin,
+                    contentType: "text/css");
             });
         return page;
     }
@@ -306,10 +288,7 @@ public class SnapshotTests
         // network quiets.
         await page.WaitForLoadStateAsync(
             LoadState.NetworkIdle,
-            new()
-            {
-                Timeout = 180000
-            });
+            timeout: 180000);
         // The theme toggle's label is driven by MainLayout.OnInitializedAsync (an async preference
         // load), so wait for the label to agree with data-theme — otherwise a dark-theme screenshot
         // can catch the pre-flip "Dark" label.
@@ -329,16 +308,10 @@ public class SnapshotTests
         // needs to know the interop has completed.
         await page.WaitForSelectorAsync(
             ".footer-size",
-            new()
-            {
-                State = WaitForSelectorState.Attached
-            });
+            state: WaitForSelectorState.Attached);
         await page.WaitForSelectorAsync(
             ".footer-ram",
-            new()
-            {
-                State = WaitForSelectorState.Attached
-            });
+            state: WaitForSelectorState.Attached);
     }
 
     static int GetAvailablePort()

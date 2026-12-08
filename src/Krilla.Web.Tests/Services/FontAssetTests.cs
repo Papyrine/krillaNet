@@ -17,7 +17,7 @@ namespace Krilla.Web.Tests.Services;
 public class FontAssetTests
 {
     static string WwwrootFonts =>
-        Path.Combine(ProjectFiles.ProjectDirectory, "..", "Krilla.Web", "wwwroot", "fonts");
+        ProjectFiles.ProjectDirectory + "../Krilla.Web/wwwroot/fonts";
 
     [Test]
     [MethodDataSource(nameof(Faces))]
