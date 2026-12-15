@@ -11,7 +11,8 @@ namespace Krilla;
 /// statement handles that.
 /// </para>
 /// <para>
-/// <see cref="Finish"/> serializes and consumes the document; nothing can be added afterwards.
+/// <see cref="Finish()"/>, <see cref="Finish(Stream)"/> and <see cref="Save"/> serialize and
+/// consume the document; nothing can be added afterwards.
 /// </para>
 /// <para>
 /// Not thread safe. A document and everything reachable from it must be used from one thread
@@ -284,14 +285,97 @@ public sealed class KrillaDocument :
     /// Serializes the document to PDF bytes.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// Consumes the document: nothing can be added afterwards, though
     /// <see cref="Dispose"/> must still be called.
+    /// </para>
+    /// <para>
+    /// The PDF is held twice for a moment, in krilla's native buffer and in the array copied
+    /// from it. For a large document, <see cref="Finish(Stream)"/> and <see cref="Save"/> write
+    /// from the native buffer instead.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="KrillaException">
+    /// A page is still open, the document has already been finished, krilla rejected the
+    /// document — most often a validation failure against a PDF/A or PDF/UA profile — or the
+    /// PDF is larger than a byte array holds.
+    /// </exception>
+    public byte[] Finish()
+    {
+        var (ptr, len) = Serialize();
+
+        if (len > (nuint) Array.MaxLength)
+        {
+            KrillaNative.krilla_buffer_free(ptr, len);
+            throw new KrillaException(
+                $"The PDF is {len} bytes, more than a byte array holds. Finish it to a stream or save it to a file instead.");
+        }
+
+        return KrillaNative.TakeBuffer(ptr, len);
+    }
+
+    /// <summary>
+    /// Serializes the document and writes the PDF to a stream.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// krilla serializes the whole document into one native buffer, and this writes the stream
+    /// straight from it, so the PDF is not copied into managed memory as well, and is not
+    /// limited to what a byte array holds as <see cref="Finish()"/> is. The stream is written to
+    /// from its current position, and is neither flushed nor closed.
+    /// </para>
+    /// <para>
+    /// Consumes the document: nothing can be added afterwards, though <see cref="Dispose"/>
+    /// must still be called. Nothing is written when the document is rejected.
+    /// </para>
     /// </remarks>
     /// <exception cref="KrillaException">
     /// A page is still open, the document has already been finished, or krilla rejected the
     /// document — most often a validation failure against a PDF/A or PDF/UA profile.
     /// </exception>
-    public byte[] Finish()
+    public void Finish(Stream output)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        var (ptr, len) = Serialize();
+
+        try
+        {
+            KrillaNative.WriteBuffer(ptr, len, output);
+        }
+        finally
+        {
+            KrillaNative.krilla_buffer_free(ptr, len);
+        }
+    }
+
+    /// <summary>
+    /// Serializes the document and writes it to a file.
+    /// </summary>
+    /// <remarks>
+    /// The file is written as <see cref="Finish(Stream)"/> writes a stream, and is created only
+    /// once the document has serialized, so a document krilla rejects leaves no file behind.
+    /// </remarks>
+    public void Save(string path)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        var (ptr, len) = Serialize();
+
+        try
+        {
+            using var file = File.Create(path);
+            KrillaNative.WriteBuffer(ptr, len, file);
+        }
+        finally
+        {
+            KrillaNative.krilla_buffer_free(ptr, len);
+        }
+    }
+
+    /// <summary>
+    /// Serializes the document into a native buffer, which the caller frees with
+    /// <c>krilla_buffer_free</c>.
+    /// </summary>
+    (IntPtr Pointer, nuint Length) Serialize()
     {
         var status = KrillaNative.krilla_document_finish(
             Handle,
@@ -305,14 +389,8 @@ public sealed class KrillaDocument :
         }
 
         Status.Check(status, "Finishing the document");
-        return KrillaNative.TakeBuffer(ptr, len);
+        return (ptr, len);
     }
-
-    /// <summary>
-    /// Serializes the document and writes it to a file.
-    /// </summary>
-    public void Save(string path) =>
-        File.WriteAllBytes(path, Finish());
 
     static KrillaException BuildError(IntPtr error)
     {
