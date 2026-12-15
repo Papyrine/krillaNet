@@ -1,0 +1,7 @@
+/*
+  `valign` is a presentational hint, below every author rule — so a type-level-or-better rule on
+  the row group beats the attribute it carries, and the cells inherit the rule's value instead.
+*/
+#ruled {
+  vertical-align: top;
+}
