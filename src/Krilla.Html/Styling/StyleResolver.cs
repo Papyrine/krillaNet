@@ -278,6 +278,22 @@ static class StyleResolver
         var flex = ParseFlex(declaration, parent, element, context, font, root);
         var gaps = ParseGaps(declaration, element, context, font, root);
 
+        var textAlign = ParseTextAlign(declaration.GetPropertyValue("text-align"), parent);
+
+        // An HTML TABLE never carries a -webkit- keyword: it goes back to the initial value,
+        // inherited or declared, which is Chromium's style adjuster rather than anything in CSS.
+        // Measured twice over: a table inside `<div align="center">` is centred, but a table in one
+        // of its cells sits at the cell's left edge, and the cells' text is left-aligned rather than
+        // centred — where `<div style="text-align: center">` centres that text, the plain keyword
+        // inheriting through the table as any inherited value does. By the element rather than by
+        // `display`, which is why `display: table` on a div keeps it.
+        if (!pseudo &&
+            textAlign.Blocks is not null &&
+            element is AngleSharp.Html.Dom.IHtmlTableElement)
+        {
+            textAlign = (TextAlignKind.Left, null);
+        }
+
         var style = new ComputedStyle
         {
             Display = display,
@@ -413,7 +429,8 @@ static class StyleResolver
                 CssLength.Zero),
             VerticalAlignDeclared =
                 !string.IsNullOrWhiteSpace(declaration.GetPropertyValue("vertical-align")),
-            TextAlign = ParseTextAlign(declaration.GetPropertyValue("text-align"), parent.TextAlign),
+            TextAlign = textAlign.Lines,
+            BlockAlign = textAlign.Blocks,
             TextAlignLast = ParseTextAlignLast(
                 declaration.GetPropertyValue("text-align-last"),
                 parent.TextAlignLast),
@@ -2500,27 +2517,37 @@ static class StyleResolver
     }
 
     /// <summary>
-    /// How a block's lines are aligned. Inherited.
+    /// How a block's lines are aligned, and how its narrower block children are. Both inherited,
+    /// and always together, since they are one property.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// The <c>-webkit-</c> keywords are not an author's spelling to tolerate but the CASCADE's own:
     /// AngleSharp.Css maps <c>align</c> on <c>td</c>, <c>th</c>, <c>tr</c>, the row groups and
-    /// <c>div</c> onto them, as the HTML Standard's rendering section and Chromium do, while a
-    /// <c>p</c> or a heading gets the plain keyword. It arrives as a non-empty value, so
-    /// <see cref="PresentationalHints"/> takes it for an author rule and leaves it alone — and
-    /// falling through to the inherited value here made <c>&lt;td align="right"&gt;</c> left-aligned,
-    /// silently, from the AngleSharp upgrade that started producing it. For a line of text each
-    /// means its plain counterpart. In Chromium they also align a narrower BLOCK child, which is
-    /// what centres a table inside <c>&lt;div align="center"&gt;</c>; that half is not done here.
+    /// <c>div</c> onto them, as the HTML Standard's rendering section and Chromium do, and
+    /// <see cref="PresentationalHints"/> and <see cref="UserAgentStyles.Corrections"/> supply them
+    /// for <c>p</c> and <c>center</c>, where AngleSharp gives the plain keyword and Chromium does
+    /// not. Falling through to the inherited value here made <c>&lt;td align="right"&gt;</c>
+    /// left-aligned, silently, from the AngleSharp upgrade that started producing them.
+    /// </para>
+    /// <para>
+    /// For a line of text each means its plain counterpart. The second half of the answer is what
+    /// a plain keyword lacks: a narrower BLOCK child is aligned too — see
+    /// <see cref="ComputedStyle.BlockAlign"/>. A plain keyword clears it, which is what keeps
+    /// <c>&lt;div align="left"&gt;</c> inside a centred one from centring its own children.
+    /// </para>
     /// </remarks>
-    static TextAlignKind ParseTextAlign(string value, TextAlignKind inherited) =>
+    static (TextAlignKind Lines, TextAlignKind? Blocks) ParseTextAlign(string value, ComputedStyle parent) =>
         value.Trim().ToLowerInvariant() switch
         {
-            "center" or "-webkit-center" => TextAlignKind.Center,
-            "right" or "end" or "-webkit-right" => TextAlignKind.Right,
-            "justify" => TextAlignKind.Justify,
-            "left" or "start" or "-webkit-left" => TextAlignKind.Left,
-            _ => inherited
+            "center" => (TextAlignKind.Center, null),
+            "right" or "end" => (TextAlignKind.Right, null),
+            "justify" => (TextAlignKind.Justify, null),
+            "left" or "start" => (TextAlignKind.Left, null),
+            "-webkit-center" => (TextAlignKind.Center, TextAlignKind.Center),
+            "-webkit-right" => (TextAlignKind.Right, TextAlignKind.Right),
+            "-webkit-left" => (TextAlignKind.Left, TextAlignKind.Left),
+            _ => (parent.TextAlign, parent.BlockAlign)
         };
 
     /// <summary>

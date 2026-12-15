@@ -104,7 +104,14 @@ static class UserAgentStyles
         a[href] { text-decoration: underline; }
 
         code, kbd, samp { font-family: monospace; }
-        center { text-align: center; }
+
+        /*
+          The -webkit- keyword rather than the plain one, which is Chromium's own rule and the whole
+          of what <center> is used for: it centres a narrower BLOCK as well as text, so a table
+          inside one is centred. The plain keyword centres the text and leaves the table at the
+          left edge, measured.
+        */
+        center { text-align: -webkit-center; }
 
         /*
           The table defaults. AngleSharp already supplies the display roles and the 2px

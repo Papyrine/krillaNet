@@ -1267,6 +1267,7 @@ static class BoxBuilder
             BorderSpacingY = parent.BorderSpacingY,
             VerticalAlign = parent.VerticalAlign,
             TextAlign = parent.TextAlign,
+            BlockAlign = parent.BlockAlign,
             WhiteSpace = parent.WhiteSpace
         };
 }

@@ -23,8 +23,10 @@ namespace Krilla.Html.Styling;
 /// every author rule and below AngleSharp's own answer.
 /// </para>
 /// <para>
-/// CORRECTIONS, where AngleSharp's answer is not the browser's, and there is one:
-/// <c>&lt;table border&gt;</c>. AngleSharp writes <c>border: 1px outset gray</c> on the table and
+/// CORRECTIONS, where AngleSharp's answer is not the browser's, and there are two. A paragraph's
+/// <c>align</c> gets the plain keyword where Chromium uses the <c>-webkit-</c> one, which aligns a
+/// narrower block inside it as well — see <see cref="Paragraph"/>. And
+/// <c>&lt;table border&gt;</c>: AngleSharp writes <c>border: 1px outset gray</c> on the table and
 /// <c>1px inset gray</c> on its cells, which is the HTML Standard's rendering section to the
 /// letter; Chrome derives the bevel from <c>currentColor</c> instead, draws a table carrying
 /// <c>bordercolor</c> SOLID, reads that colour with the legacy parser, and reads a percentage by
@@ -133,6 +135,9 @@ static class PresentationalHints
             case "tbody":
             case "tfoot":
                 hints.Colour("bgcolor", "background-color");
+                break;
+            case "p":
+                Paragraph(hints);
                 break;
             case "caption":
                 Caption(hints);
@@ -277,6 +282,35 @@ static class PresentationalHints
         }
 
         return Legacy(bordercolor) ?? bordercolor.Trim();
+    }
+
+    /// <summary>
+    /// <c>&lt;p align&gt;</c>, which AngleSharp maps onto the PLAIN keyword — where it gives a
+    /// <c>div</c> the <c>-webkit-</c> one, and where Chromium gives both the <c>-webkit-</c> one.
+    /// </summary>
+    /// <remarks>
+    /// The difference is whether a narrower block inside is aligned, which a paragraph reaches
+    /// only through <c>display</c>, and it was measured: <c>&lt;p align="center"&gt;</c> centres a
+    /// <c>display: block</c> span and <c>&lt;h3 align="center"&gt;</c> does not, so a heading keeps
+    /// AngleSharp's answer. This is a correction rather than a fallback — AngleSharp's own value is
+    /// replaced — with the limitation that brings: an author rule restating it in the plain
+    /// spelling loses to the attribute. <c>justify</c> has no <c>-webkit-</c> keyword and stays as
+    /// it is.
+    /// </remarks>
+    static void Paragraph(Hints hints)
+    {
+        var plain = hints.Raw("align")?.Trim().ToLowerInvariant() switch
+        {
+            "left" => "left",
+            "right" => "right",
+            "center" or "middle" => "center",
+            _ => null
+        };
+
+        if (plain is not null)
+        {
+            hints.Set("text-align", $"-webkit-{plain}", replacing: plain);
+        }
     }
 
     /// <summary>

@@ -209,7 +209,7 @@ It records two independent measurements, and **asserts neither**:
 - **`reference.boxes.json`** — the browser's `getBoundingClientRect()` per element, against our box tree. Integer-exact, localising ("this paragraph is 14px low" is a defect report), and — the practical reason it leads — computable without the native library, so it works on a machine with no Rust toolchain.
 - **`reference_0001.png`** — pixels, via AbsoluteError and SSIM.
 
-**Box geometry currently sits at zero across all 163 scenarios, with nothing unmatched**, and 113
+**Box geometry currently sits at zero across all 165 scenarios, with nothing unmatched**, and 115
 read SSIM 1.0000. Several got there by finding a defect first, which is the argument for adding a
 scenario for anything the engine implements rather than only for what it implements well:
 `block/anonymous` found trailing inline content hoisted above a block sibling, `position/fixed`
@@ -233,8 +233,8 @@ and refuted for every scenario whose text is 16px. FOUR are the browser's rather
 its printer drops a margin the same layout keeps; `block/background_repeat` (0.9842), where it blurs
 a spaced background's tile edges; and `block/translucent`'s `AE`, which is a one-unit rounding
 difference in alpha compositing. A scenario reading SSIM 1.0000 is not necessarily
-pixel-identical — thirty-three differ on a scattering of antialiased pixels, which is what `AE` is
-there to show. Eighty are identical outright.
+pixel-identical — thirty-four differ on a scattering of antialiased pixels, which is what `AE` is
+there to show. Eighty-one are identical outright.
 
 **The unmatched count is an assertion, not a statistic.** `BaselineHealthTests.EveryElementIsMeasured`
 requires every element the browser laid out to have a box on this side. It closes the same hole
@@ -508,6 +508,14 @@ origin HTML asks for, so the value test this engine used to fake it with is gone
 of the mapping. `ua/presentational`, `ua/presentational_text` and `ua/presentational_images`
 measure every attribute against Chrome, all three geometry-exact; with AngleSharp's mapping alone
 they are up to 54px out, and with the hand-written mapping the upgrade replaced, 106px.
+`ua/presentational_row_groups` measures a row group's `valign` reaching its cells, and
+`ua/align_blocks` what `align` does to a block inside the element carrying it.
+
+- **The defaults move with AngleSharp, and an upgrade does not say so.** 1.6.0 gave the row groups
+  the HTML Standard's `vertical-align: middle` where 1.0.2 gave `inherit`, and a hint written
+  against the old string silently stopped applying — the same shape that made `<td align="right">`
+  left-aligned. Both corrections below are value tests against AngleSharp's own output, so re-run
+  the `ua/presentational*` scenarios on every AngleSharp.Css bump; they are what notice.
 
 - **AngleSharp's mapping is the HTML Standard's rendering section, and the largest place Chrome
   disagrees with it is the bordered table.** `<table border>` becomes `1px outset gray` on the table and `1px inset
@@ -580,6 +588,51 @@ they are up to 54px out, and with the hand-written mapping the upgrade replaced,
   unnoticed for as long as no corpus scenario carried such a value, and
   `DiagnosticTests.TheCorpusReportsNothing` caught it the moment one did, which is that test working
   as designed.
+
+`align` needs more than a mapping, and the rest of this section is about it. AngleSharp.Css 1.5
+started mapping it on `div`, `td`, `th`, `tr` and the row groups onto
+`text-align: -webkit-left|-webkit-center|-webkit-right`, which is what Chromium does — and in
+Chromium those keywords align more than text. `ua/align_blocks` measures that half, geometry-exact
+and pixel-identical, and every rule below was probed out of the browser one arrangement at a time
+before any of it was written:
+
+- **A `-webkit-` keyword aligns a narrower BLOCK child as well as the text.** That is what centres a
+  table inside `<div align="center">`, `<center>` or `<td align="center">` — how legacy HTML centres
+  anything — and the plain keyword does not do it: `text-align: center` centres the text and leaves
+  the table at the left edge. Neither the parse nor the margin resolution knew, so every such table
+  was at the left edge with nothing reporting it. `ComputedStyle.BlockAlign` carries the
+  distinction, inherited with `text-align`, and it is the CONTAINER's value that places a box —
+  `BlockLayout.Place` hands it to the margin resolution — so a child declaring `text-align: left`
+  for itself is still centred.
+- **An `auto` margin on EITHER side switches it off.** Only a box whose two horizontal margins were
+  both given is aligned; `margin-right: auto` keeps a child of a centred div at the left edge, and an
+  `<hr>` inside `<div align="right">` stays centred, its user-agent margins being `auto`.
+- **The author's margins are KEPT, and it is the MARGIN box that is aligned.** What is left after
+  both margins is added to the left one: half of it to centre, all of it to align right. So
+  `margin-left: 40px` on a 200px child of an 800px centred container puts it at 320, where centring
+  the border box gives 300 and honouring the margin alone gives 40. Only what is left OVER is
+  shared — a box wider than its container stays at its left margin.
+- **An HTML `<table>` RESETS a `-webkit-` keyword to the initial value**, inherited or declared —
+  Chromium's style adjuster, not CSS. So a table inside `<div align="center">` is centred, while a
+  table in one of its cells sits at the cell's left edge and the cells' TEXT is left-aligned, where
+  `<div style="text-align: center">` would centre that text. By element rather than by `display`:
+  a `div` with `display: table` keeps the keyword. The one rule here no reading of anything
+  predicts, found by a probe that expected the opposite.
+- **Only an in-flow block child is aligned.** A float, an absolute box, a flex item and a table
+  cell are each placed by a rule of their own and none of them moves. `align` on a heading gives the
+  plain keyword in Chromium, and a `th`'s user-agent centring is `-internal-center`, which centres
+  text and aligns no block.
+- **AngleSharp gives `<p align>` the PLAIN keyword, and Chromium the `-webkit-` one.** A paragraph
+  reaches a block child only through `display`, but it does: `<p align="center">` centres a
+  `display: block` span and `<h3 align="center">` does not. So the plain value the attribute produced
+  is overwritten as a correction — `Hints.Set`'s `replacing` argument, the same route the bordered
+  table's takes — and that carries a correction's limitation: `<p align="center" style="text-align: center">` aligns the
+  span here and not in Chromium, the author's declaration and AngleSharp's mapping arriving as the
+  same string. Confined to the paragraph, because `div` and the table parts already arrive with the
+  `-webkit-` keyword and need nothing replaced; widening it would make an author's
+  `text-align: center` on a `<div align="center">` centre the tables it was written to leave alone.
+- **`<center>` was the plain keyword too**, in AngleSharp's sheet and in `UserAgentStyles.Corrections`
+  both, so a table inside one stayed at the left edge. It is `-webkit-center` now, Chromium's own rule.
 
 ## Traps in what the corpus's pixels actually measure
 
@@ -1816,7 +1869,7 @@ Both are now reported, and the lesson generalises: a value-by-value fallback wit
 
 The other thing the audit cannot see is a syntax the resolver does not PARSE. `calc()` was the case: it fell through to the unparseable fallback, the property took its default, and no diagnostic could fire because nothing recognised the value as one the engine was getting wrong. **A value nothing recognises is a value nothing can report.**
 
-The presentational attributes left the table wholesale, which is the largest single removal it has had: `<table width>`, `cellpadding`, `cellspacing`, `border`, `bgcolor`, `align`, `valign`, `nowrap`, `<hr>`'s four, `<font>`'s three, `<img align/border/hspace/vspace>` and `type` on both kinds of list are all mapped onto CSS now — by AngleSharp.Css itself since 1.6, with `PresentationalHints` supplying what its mapping refuses and correcting the bordered table it gets wrong. What is left in `UnsupportedAttributes` reaches no property at all — `rules` and `frame` on a table, body's three link colours, and a row group's `height` — and `PresentationalHints` reports a colour only the legacy parse reads, `<table align="middle">`, and a list `type` that belongs to the other kind of list. A value that names nothing is no longer reported: Chrome ignores each one as this does, which makes the report a false positive.
+The presentational attributes left the table wholesale, which is the largest single removal it has had: `<table width>`, `cellpadding`, `cellspacing`, `border`, `bgcolor`, `align`, `valign`, `nowrap`, `<hr>`'s four, `<font>`'s three, `<img align/border/hspace/vspace>` and `type` on both kinds of list are all mapped onto CSS now — by AngleSharp.Css itself since 1.6, with `PresentationalHints` supplying what its mapping refuses and correcting the bordered table and the paragraph `align` it gets wrong. What is left in `UnsupportedAttributes` reaches no property at all — `rules` and `frame` on a table, body's three link colours, and a row group's `height` — and `PresentationalHints` reports a colour only the legacy parse reads, `<table align="middle">`, and a list `type` that belongs to the other kind of list. A value that names nothing is no longer reported: Chrome ignores each one as this does, which makes the report a false positive.
 
 Still reported rather than implemented: `column-count` and `column-width`, `writing-mode`, `direction`, `unicode-bidi`, `font-variant`, `font-stretch`, `font-size-adjust`, `font-kerning`, `text-justify`, `line-break`, `text-wrap: balance` and `pretty`, `white-space-collapse: preserve-spaces`, `mix-blend-mode` and `background-blend-mode`, `isolation`, `background-attachment`, `border-image-source`, `mask-image`, `content-visibility`, `initial-letter`, `perspective` and `transform-style`, a wavy text decoration, `word-break: keep-all`, a blurred or spread shadow, automatic hyphenation, a `position: fixed` box with neither `top` nor `bottom` given, `visibility: collapse` on a table row, an unrecognised `list-style-type`, an unresolved `list-style-image`, a `content` value that names something unreadable, a non-inline `display` on a pseudo-element of an INLINE host, a named `@page` selector, and a rounded corner on a DASHED, DOTTED or DOUBLE border.
 
