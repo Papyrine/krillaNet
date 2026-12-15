@@ -208,7 +208,7 @@ It records two independent measurements, and **asserts neither**:
 - **`reference.boxes.json`** — the browser's `getBoundingClientRect()` per element, against our box tree. Integer-exact, localising ("this paragraph is 14px low" is a defect report), and — the practical reason it leads — computable without the native library, so it works on a machine with no Rust toolchain.
 - **`reference_0001.png`** — pixels, via AbsoluteError and SSIM.
 
-**Box geometry currently sits at zero across all 163 scenarios, with nothing unmatched**, and 113
+**Box geometry currently sits at zero across all 164 scenarios, with nothing unmatched**, and 114
 read SSIM 1.0000. Several got there by finding a defect first, which is the argument for adding a
 scenario for anything the engine implements rather than only for what it implements well:
 `block/anonymous` found trailing inline content hoisted above a block sibling, `position/fixed`
@@ -232,7 +232,7 @@ and refuted for every scenario whose text is 16px. FOUR are the browser's rather
 its printer drops a margin the same layout keeps; `block/background_repeat` (0.9842), where it blurs
 a spaced background's tile edges; and `block/translucent`'s `AE`, which is a one-unit rounding
 difference in alpha compositing. A scenario reading SSIM 1.0000 is not necessarily
-pixel-identical — thirty-three differ on a scattering of antialiased pixels, which is what `AE` is
+pixel-identical — thirty-four differ on a scattering of antialiased pixels, which is what `AE` is
 there to show. Eighty are identical outright.
 
 **The unmatched count is an assertion, not a statistic.** `BaselineHealthTests.EveryElementIsMeasured`
@@ -515,6 +515,13 @@ but `align`, so they used to reach the cascade as nothing at all and were merely
   cell padding, `th`'s centred text, and `vertical-align: inherit` on a ROW — that last is what made
   `<tr valign="top">` reach nothing while `<td valign>` worked, because AngleSharp declares it for
   the row as well as the cell.
+- **The defaults move with AngleSharp, and an upgrade does not say so.** 1.6.0 gives the row groups
+  the HTML Standard's `vertical-align: middle` where 1.0.2 gave `inherit`, and the table still
+  listed `inherit` — the shape that made `<td align="right">` left-aligned. Re-measure
+  `PresentationalHints.defaults` on every AngleSharp.Css bump. 1.6.0 also maps most of these
+  attributes ITSELF, below author rules as HTML asks, so for those the cascade arrives already set
+  and the hint steps aside; `ua/presentational_row_groups` measures that the row groups' `valign`
+  reaches the cells either way.
 - **The value test cannot be avoided by writing the hints as CSS.** A user-agent-origin sheet would
   beat author rules of lower specificity, which is the same origin trap `flatten.css` works around
   from the other side.

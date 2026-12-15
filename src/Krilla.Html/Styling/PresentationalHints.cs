@@ -28,6 +28,14 @@ namespace Krilla.Html.Styling;
 /// alternative is filtering declarations by origin, which <c>ComputeCascadedStyle</c> does not
 /// expose.
 /// </para>
+/// <para>
+/// From AngleSharp.Css 1.6.0 the library maps most of these attributes ITSELF, below every author
+/// rule as HTML asks — <c>valign</c>, <c>cellpadding</c>, <c>border</c>, <c>bgcolor</c>,
+/// <c>width</c>, <c>&lt;font&gt;</c>'s three, <c>&lt;hr&gt;</c>'s four, <c>&lt;img&gt;</c>'s and a
+/// list's <c>type</c> all come back from the cascade already set. For those the hint finds a
+/// non-default value and steps aside, so what is drawn is AngleSharp's mapping rather than this
+/// one; <c>&lt;caption align&gt;</c> and <c>&lt;menu type&gt;</c> are among those it leaves alone.
+/// </para>
 /// </remarks>
 static class PresentationalHints
 {
@@ -56,9 +64,16 @@ static class PresentationalHints
         ["td/vertical-align"] = ["inherit"],
         ["th/vertical-align"] = ["inherit"],
         ["tr/vertical-align"] = ["inherit"],
-        ["thead/vertical-align"] = ["inherit"],
-        ["tbody/vertical-align"] = ["inherit"],
-        ["tfoot/vertical-align"] = ["inherit"],
+
+        // The HTML Standard's `thead, tbody, tfoot { vertical-align: middle }`, which AngleSharp.Css
+        // 1.6.0's own sheet carries. These three said `inherit` — the string 1.0.2 produced, and
+        // still what a row and a cell get — so the hint took `middle` for an author rule and
+        // stepped aside. Harmless only because AngleSharp now maps `valign` itself and accepts the
+        // same four keywords this does; were the two ever to disagree, a row group's `valign`
+        // would reach nothing in silence.
+        ["thead/vertical-align"] = ["middle"],
+        ["tbody/vertical-align"] = ["middle"],
+        ["tfoot/vertical-align"] = ["middle"],
         ["th/text-align"] = ["center"],
         ["caption/text-align"] = ["center"],
         ["hr/margin-left"] = ["auto"],
