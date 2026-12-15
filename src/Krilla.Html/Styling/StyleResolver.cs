@@ -2497,13 +2497,27 @@ static class StyleResolver
         return inherited;
     }
 
+    /// <summary>
+    /// How a block's lines are aligned. Inherited.
+    /// </summary>
+    /// <remarks>
+    /// The <c>-webkit-</c> keywords are not an author's spelling to tolerate but the CASCADE's own:
+    /// AngleSharp.Css maps <c>align</c> on <c>td</c>, <c>th</c>, <c>tr</c>, the row groups and
+    /// <c>div</c> onto them, as the HTML Standard's rendering section and Chromium do, while a
+    /// <c>p</c> or a heading gets the plain keyword. It arrives as a non-empty value, so
+    /// <see cref="PresentationalHints"/> takes it for an author rule and leaves it alone — and
+    /// falling through to the inherited value here made <c>&lt;td align="right"&gt;</c> left-aligned,
+    /// silently, from the AngleSharp upgrade that started producing it. For a line of text each
+    /// means its plain counterpart. In Chromium they also align a narrower BLOCK child, which is
+    /// what centres a table inside <c>&lt;div align="center"&gt;</c>; that half is not done here.
+    /// </remarks>
     static TextAlignKind ParseTextAlign(string value, TextAlignKind inherited) =>
         value.Trim().ToLowerInvariant() switch
         {
-            "center" => TextAlignKind.Center,
-            "right" or "end" => TextAlignKind.Right,
+            "center" or "-webkit-center" => TextAlignKind.Center,
+            "right" or "end" or "-webkit-right" => TextAlignKind.Right,
             "justify" => TextAlignKind.Justify,
-            "left" or "start" => TextAlignKind.Left,
+            "left" or "start" or "-webkit-left" => TextAlignKind.Left,
             _ => inherited
         };
 
