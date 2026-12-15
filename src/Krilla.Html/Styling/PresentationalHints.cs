@@ -583,8 +583,7 @@ static class PresentationalHints
     {
         var text = value.Trim();
 
-        if (text.Length == 4 &&
-            text[0] == '#' &&
+        if (text is ['#', _, _, _] &&
             IsHex(text.AsSpan(1)))
         {
             return $"#{text[1]}{text[1]}{text[2]}{text[2]}{text[3]}{text[3]}";
@@ -666,7 +665,7 @@ static class PresentationalHints
     static int Channel(string digits) =>
         int.Parse(digits, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
 
-    static bool IsHex(ReadOnlySpan<char> text)
+    static bool IsHex(CharSpan text)
     {
         foreach (var digit in text)
         {
@@ -687,12 +686,11 @@ static class PresentationalHints
     {
         readonly Func<ICssStyleDeclaration>? resolve;
         readonly Action<HtmlDiagnostic>? sink;
-        ICssStyleDeclaration? declaration;
 
         public Hints(IElement element, ICssStyleDeclaration declaration)
         {
             Element = element;
-            this.declaration = declaration;
+            Declaration = declaration;
         }
 
         public Hints(IElement element, Func<ICssStyleDeclaration> resolve, Action<HtmlDiagnostic>? sink)
@@ -707,7 +705,7 @@ static class PresentationalHints
         /// <summary>Whether this pass reports, rather than applies.</summary>
         public bool Reporting => sink is not null;
 
-        ICssStyleDeclaration Declaration => declaration ??= resolve!();
+        ICssStyleDeclaration Declaration => field ??= resolve!();
 
         /// <summary>The raw value of <paramref name="attribute"/>, or null when it is absent.</summary>
         public string? Raw(string attribute) =>
