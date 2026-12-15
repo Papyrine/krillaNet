@@ -22,8 +22,8 @@ appear in the list below; its notices are available at
 
 ## Crates
 
-- [MIT License](#MIT) — 86 crates
-- [Unicode License v3](#Unicode-3.0) — 5 crates
+- [MIT License](#MIT) — 85 crates
+- [Unicode License v3](#Unicode-3.0) — 6 crates
 - [BSD 3-Clause &quot;New&quot; or &quot;Revised&quot; License](#BSD-3-Clause) — 2 crates
 - [Apache License 2.0](#Apache-2.0) — 1 crate
 - [BSD 2-Clause &quot;Simplified&quot; License](#BSD-2-Clause) — 1 crate
@@ -265,7 +265,7 @@ DEALINGS IN THE SOFTWARE.
 
 Used by:
 
-- [cfg-if 1.0.4](https://github.com/rust-lang/cfg-if)
+- [cfg-if 1.0.5](https://github.com/rust-lang/cfg-if)
 
 ```
 Copyright (c) 2014 Alex Crichton
@@ -301,8 +301,8 @@ DEALINGS IN THE SOFTWARE.
 
 Used by:
 
-- [bitflags 2.13.1](https://github.com/bitflags/bitflags)
-- [log 0.4.33](https://github.com/rust-lang/log)
+- [bitflags 2.13.2](https://github.com/bitflags/bitflags)
+- [log 0.4.35](https://github.com/rust-lang/log)
 - [num-traits 0.2.19](https://github.com/rust-num/num-traits)
 
 ```
@@ -369,7 +369,7 @@ IN THE SOFTWARE.
 
 Used by:
 
-- [flate2 1.1.9](https://github.com/rust-lang/flate2-rs)
+- [flate2 1.1.11](https://github.com/rust-lang/flate2-rs)
 
 ```
 Copyright (c) 2014-2026 Alex Crichton
@@ -406,7 +406,7 @@ DEALINGS IN THE SOFTWARE.
 Used by:
 
 - [unicode-bidi 0.3.18](https://github.com/servo/unicode-bidi)
-- [unicode-properties 0.1.4](https://github.com/unicode-rs/unicode-properties)
+- [unicode-properties 0.1.5](https://github.com/unicode-rs/unicode-properties)
 
 ```
 Copyright (c) 2015 The Rust Project Developers
@@ -508,7 +508,7 @@ DEALINGS IN THE SOFTWARE.
 
 Used by:
 
-- [hashbrown 0.17.1](https://github.com/rust-lang/hashbrown)
+- [hashbrown 0.17.2](https://github.com/rust-lang/hashbrown)
 
 ```
 Copyright (c) 2016 Amanieu d&#x27;Antras
@@ -544,7 +544,7 @@ DEALINGS IN THE SOFTWARE.
 
 Used by:
 
-- [indexmap 2.14.0](https://github.com/indexmap-rs/indexmap)
+- [indexmap 2.15.0](https://github.com/indexmap-rs/indexmap)
 
 ```
 Copyright (c) 2016--2017
@@ -580,7 +580,7 @@ DEALINGS IN THE SOFTWARE.
 
 Used by:
 
-- [equivalent 1.0.2](https://github.com/indexmap-rs/equivalent)
+- [equivalent 1.0.3](https://github.com/indexmap-rs/equivalent)
 
 ```
 Copyright (c) 2016--2023
@@ -651,7 +651,7 @@ DEALINGS IN THE SOFTWARE.
 
 Used by:
 
-- [autocfg 1.5.1](https://github.com/cuviper/autocfg)
+- [autocfg 1.5.2](https://github.com/cuviper/autocfg)
 
 ```
 Copyright (c) 2018 Josh Stone
@@ -724,7 +724,7 @@ DEALINGS IN THE SOFTWARE.
 
 Used by:
 
-- [smallvec 1.15.2](https://github.com/servo/rust-smallvec)
+- [smallvec 1.16.6](https://github.com/smallvec/smallvec)
 
 ```
 Copyright (c) 2018 The Servo Project Developers
@@ -760,7 +760,7 @@ DEALINGS IN THE SOFTWARE.
 
 Used by:
 
-- [svgtypes 0.16.1](https://github.com/linebender/svgtypes)
+- [svgtypes 0.16.2](https://github.com/linebender/svgtypes)
 - [ttf-parser 0.25.1](https://github.com/harfbuzz/ttf-parser)
 
 ```
@@ -831,7 +831,7 @@ DEALINGS IN THE SOFTWARE.
 
 Used by:
 
-- [bumpalo 3.20.3](https://github.com/fitzgen/bumpalo)
+- [bumpalo 3.20.4](https://github.com/fitzgen/bumpalo)
 
 ```
 Copyright (c) 2019 Nick Fitzgerald
@@ -898,7 +898,7 @@ THE SOFTWARE.
 
 Used by:
 
-- [memmap2 0.9.11](https://github.com/RazrFalcon/memmap2-rs)
+- [memmap2 0.9.12](https://github.com/RazrFalcon/memmap2-rs)
 
 ```
 Copyright (c) 2020 Yevhenii Reizner
@@ -983,7 +983,7 @@ THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR I
 
 Used by:
 
-- [libc 0.2.189](https://github.com/rust-lang/libc)
+- [libc 0.2.191](https://github.com/rust-lang/libc)
 
 ```
 Copyright (c) The Rust Project Developers
@@ -1019,7 +1019,7 @@ DEALINGS IN THE SOFTWARE.
 
 Used by:
 
-- [arrayvec 0.7.8](https://github.com/bluss/arrayvec)
+- [arrayvec 0.7.9](https://github.com/bluss/arrayvec)
 
 ```
 Copyright (c) Ulrik Sverdrup &quot;bluss&quot; 2015-2023
@@ -1055,7 +1055,7 @@ DEALINGS IN THE SOFTWARE.
 
 Used by:
 
-- [synstructure 0.13.2](https://github.com/mystor/synstructure)
+- [synstructure 0.14.0](https://github.com/mystor/synstructure)
 
 ```
 Copyright 2016 Nika Layzell
@@ -1110,7 +1110,7 @@ DEALINGS IN THE SOFTWARE.
 
 Used by:
 
-- [crc32fast 1.5.0](https://github.com/srijs/rust-crc32fast)
+- [crc32fast 1.5.6](https://github.com/srijs/rust-crc32fast)
 
 ```
 MIT License
@@ -1143,7 +1143,7 @@ SOFTWARE.
 Used by:
 
 - [bytemuck 1.25.2](https://github.com/Lokathor/bytemuck)
-- [bytemuck_derive 1.12.0](https://github.com/Lokathor/bytemuck)
+- [bytemuck_derive 1.12.1](https://github.com/Lokathor/bytemuck)
 
 ```
 MIT License
@@ -1195,12 +1195,12 @@ SOFTWARE.
 
 Used by:
 
-- [tinyvec_macros 0.1.1](https://github.com/Soveu/tinyvec_macros)
+- [fontconfig-parser 0.5.9](https://github.com/Riey/fontconfig-parser)
 
 ```
 MIT License
 
-Copyright (c) 2020 Soveu
+Copyright (c) 2021 Riey
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the &quot;Software&quot;), to deal
@@ -1262,7 +1262,6 @@ Used by:
 - [krilla-svg 0.8.1](https://github.com/LaurenzV/krilla)
 - [krilla 0.8.2](https://github.com/LaurenzV/krilla)
 - [libm 0.2.16](https://github.com/rust-lang/compiler-builtins)
-- [siphasher 1.0.3](https://github.com/jedisct1/rust-siphash)
 
 ```
 MIT License
@@ -1323,7 +1322,7 @@ SOFTWARE.
 
 Used by:
 
-- [zune-core 0.5.3](https://github.com/etemesi254/zune-image)
+- [zune-core 0.5.4](https://github.com/etemesi254/zune-image)
 - [zune-jpeg 0.5.15](https://github.com/etemesi254/zune-image/tree/dev/crates/zune-jpeg)
 
 ```
@@ -1357,6 +1356,7 @@ SOFTWARE.
 Used by:
 
 - [miniz_oxide 0.8.9](https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide)
+- [miniz_oxide 0.9.1](https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide)
 
 ```
 MIT License
@@ -1393,6 +1393,7 @@ SOFTWARE.
 Used by:
 
 - [miniz_oxide 0.8.9](https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide)
+- [miniz_oxide 0.9.1](https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide)
 
 ```
 MIT License
@@ -1428,7 +1429,7 @@ SOFTWARE.
 Used by:
 
 - [fdeflate 0.3.7](https://github.com/image-rs/fdeflate)
-- [image-webp 0.2.4](https://github.com/image-rs/image-webp)
+- [image-webp 0.2.5](https://github.com/image-rs/image-webp)
 
 ```
 MIT License
@@ -1466,7 +1467,7 @@ Used by:
 
 - [pdf-writer 0.15.0](https://github.com/typst/pdf-writer)
 - [subsetter 0.2.6](https://github.com/typst/subsetter)
-- [xmp-writer 0.3.3](https://github.com/typst/xmp-writer)
+- [xmp-writer 0.3.4](https://github.com/typst/xmp-writer)
 
 ```
 MIT License
@@ -1528,7 +1529,7 @@ SOFTWARE.
 
 Used by:
 
-- [unicode-script 0.5.8](https://github.com/unicode-rs/unicode-script)
+- [unicode-script 0.5.9](https://github.com/unicode-rs/unicode-script)
 
 ```
 MIT License
@@ -1566,39 +1567,7 @@ DEALINGS IN THE SOFTWARE.
 
 Used by:
 
-- [fontconfig-parser 0.5.8](https://github.com/Riey/fontconfig-parser)
-
-```
-MIT License
-
-Copyright (c) 2021 Riey
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the &quot;Software&quot;), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-
-```
-
-<a id="MIT"></a>
-### MIT License
-
-Used by:
-
-- [rustc-hash 2.1.3](https://github.com/rust-lang/rustc-hash)
+- [rustc-hash 2.1.4](https://github.com/rust-lang/rustc-hash)
 
 ```
 Permission is hereby granted, free of charge, to any
@@ -1632,12 +1601,11 @@ DEALINGS IN THE SOFTWARE.
 Used by:
 
 - [adler2 2.0.1](https://github.com/oyvindln/adler2)
-- [itoa 1.0.18](https://github.com/dtolnay/itoa)
+- [itoa 1.0.19](https://github.com/dtolnay/itoa)
 - [proc-macro2 1.0.107](https://github.com/dtolnay/proc-macro2)
 - [quote 1.0.47](https://github.com/dtolnay/quote)
-- [syn 2.0.119](https://github.com/dtolnay/syn)
-- [syn 3.0.3](https://github.com/dtolnay/syn)
-- [unicode-ident 1.0.24](https://github.com/dtolnay/unicode-ident)
+- [syn 3.0.10](https://github.com/dtolnay/syn)
+- [unicode-ident 1.0.27](https://github.com/dtolnay/unicode-ident)
 
 ```
 Permission is hereby granted, free of charge, to any
@@ -1671,7 +1639,35 @@ DEALINGS IN THE SOFTWARE.
 
 Used by:
 
-- [tinyvec 1.12.0](https://github.com/Lokathor/tinyvec)
+- [siphasher 1.0.5](https://github.com/jedisct1/rust-siphash)
+
+```
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the &quot;Software&quot;), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+```
+
+<a id="MIT"></a>
+### MIT License
+
+Used by:
+
+- [tinyvec 1.13.3](https://github.com/Lokathor/tinyvec)
 
 ```
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the &quot;Software&quot;), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
@@ -1720,7 +1716,7 @@ THE SOFTWARE.
 Used by:
 
 - [byteorder-lite 0.1.0](https://github.com/image-rs/byteorder-lite)
-- [memchr 2.8.3](https://github.com/BurntSushi/memchr)
+- [memchr 2.8.4](https://github.com/BurntSushi/memchr)
 
 ```
 The MIT License (MIT)
@@ -1849,8 +1845,7 @@ SOFTWARE.
 
 Used by:
 
-- [roxmltree 0.20.0](https://github.com/RazrFalcon/roxmltree)
-- [roxmltree 0.21.1](https://github.com/RazrFalcon/roxmltree)
+- [roxmltree 0.21.3](https://github.com/RazrFalcon/roxmltree)
 
 ```
 The MIT License (MIT)
@@ -2044,7 +2039,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 Used by:
 
-- [unicode-ident 1.0.24](https://github.com/dtolnay/unicode-ident)
+- [unicode-ident 1.0.27](https://github.com/dtolnay/unicode-ident)
 
 ```
 UNICODE LICENSE V3
@@ -2094,9 +2089,59 @@ authorization of the copyright holder.
 
 Used by:
 
-- [yoke-derive 0.8.2](https://github.com/unicode-org/icu4x)
-- [yoke 0.8.3](https://github.com/unicode-org/icu4x)
-- [zerofrom-derive 0.1.7](https://github.com/unicode-org/icu4x)
+- [unicode-properties 0.1.5](https://github.com/unicode-rs/unicode-properties)
+
+```
+UNICODE LICENSE V3
+
+COPYRIGHT AND PERMISSION NOTICE
+
+Copyright © 1991-2026 Unicode, Inc.
+
+NOTICE TO USER: Carefully read the following legal agreement. BY
+DOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING DATA FILES, AND/OR
+SOFTWARE, YOU UNEQUIVOCALLY ACCEPT, AND AGREE TO BE BOUND BY, ALL OF THE
+TERMS AND CONDITIONS OF THIS AGREEMENT. IF YOU DO NOT AGREE, DO NOT
+DOWNLOAD, INSTALL, COPY, DISTRIBUTE OR USE THE DATA FILES OR SOFTWARE.
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of data files and any associated documentation (the &quot;Data Files&quot;) or
+software and any associated documentation (the &quot;Software&quot;) to deal in the
+Data Files or Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, and/or sell
+copies of the Data Files or Software, and to permit persons to whom the
+Data Files or Software are furnished to do so, provided that either (a)
+this copyright and permission notice appear with all copies of the Data
+Files or Software, or (b) this copyright and permission notice appear in
+associated Documentation.
+
+THE DATA FILES AND SOFTWARE ARE PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY
+KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF
+THIRD PARTY RIGHTS.
+
+IN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS NOTICE
+BE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL DAMAGES,
+OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
+WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
+ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THE DATA
+FILES OR SOFTWARE.
+
+Except as contained in this notice, the name of a copyright holder shall
+not be used in advertising or otherwise to promote the sale, use or other
+dealings in these Data Files or Software without prior written
+authorization of the copyright holder.
+
+```
+
+<a id="Unicode-3.0"></a>
+### Unicode License v3
+
+Used by:
+
+- [yoke-derive 0.8.4](https://github.com/unicode-org/icu4x)
+- [yoke 0.8.4](https://github.com/unicode-org/icu4x)
+- [zerofrom-derive 0.1.8](https://github.com/unicode-org/icu4x)
 - [zerofrom 0.1.8](https://github.com/unicode-org/icu4x)
 
 ```
