@@ -268,13 +268,14 @@ public class DiagnosticTests
     }
 
     /// <summary>
-    /// The attributes that reach no CSS property at all, and an attribute that reaches one whose
-    /// VALUE names nothing.
+    /// The attributes that reach no CSS property at all, and colour attributes only HTML's legacy
+    /// parse reads.
     /// </summary>
     /// <remarks>
-    /// The second kind is the one worth having a test for. <c>align="char"</c> is a real value of
-    /// a real attribute and it aligns a column on a decimal point, which nothing here does — so it
-    /// has to survive the change that stopped reporting <c>align="right"</c> beside it.
+    /// The second kind is the one worth having a test for: a browser paints
+    /// <c>bgcolor="chucknorris"</c> <c>#c00000</c>, and this deliberately does not. A
+    /// <c>bordercolor</c> is the same report reached through a correction rather than a fallback,
+    /// and an <c>&lt;hr color&gt;</c> through two properties at once.
     /// </remarks>
     [Test]
     public async Task PresentationalAttributesAreReported() =>
@@ -282,18 +283,49 @@ public class DiagnosticTests
             await Collect(
                 """
                 <body link="blue" vlink="purple" alink="red">
-                <table rules="all" frame="box">
-                  <tr><td align="char" bgcolor="chucknorris">a</td></tr>
+                <table rules="all" frame="box" border="1" bordercolor="chucknorris">
+                  <tbody height="90"><tr><td bgcolor="chucknorris">a</td></tr></tbody>
                 </table>
-                <ol type="q"><li>b</li></ol>
-                <hr size="thick">
-                <img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" align="middleish">
+                <hr color="chucknorris">
                 """));
 
     /// <summary>
-    /// The attributes that now reach the cascade say nothing, which is the invariant this change
-    /// had to keep: an attribute stops being reported exactly when it starts being applied.
+    /// What the cascade applies where a browser ignores it: <c>align="middle"</c> centring a
+    /// table, and a list type that belongs to the other kind of list.
     /// </summary>
+    /// <remarks>
+    /// Reported only while the cascade still holds the attribute's answer, so an author rule that
+    /// overrides it — the second table, the third list — says nothing.
+    /// </remarks>
+    [Test]
+    public async Task AttributesABrowserIgnoresAreReported() =>
+        await Verify(
+            await Collect(
+                """
+                <table align="middle"><tr><td>a</td></tr></table>
+                <table align="middle" style="margin: 0"><tr><td>b</td></tr></table>
+                <ol type="disc"><li>c</li></ol>
+                <ul type="a"><li>d</li></ul>
+                <ol type="none" style="list-style-type: decimal"><li>e</li></ol>
+                <ul><li type="1">f</li></ul>
+                """));
+
+    /// <summary>
+    /// The attributes that reach the cascade say nothing, which is the invariant this change had
+    /// to keep: an attribute is reported exactly when it is not rendered as a browser renders it.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The second block is what AngleSharp.Css's own mapping and the fallbacks over it made
+    /// silent: a value read by its leading digits or the legacy way, a bordered table's colour, and
+    /// the image alignments AngleSharp maps that the old mapping reported.
+    /// </para>
+    /// <para>
+    /// The third is values that name nothing, which used to be reported and are no-ops in Chrome
+    /// exactly as here — each measured against it, with every box exact. <c>align="char"</c>
+    /// aligns a column on a decimal point in HTML 4 and in no browser.
+    /// </para>
+    /// </remarks>
     [Test]
     public async Task AppliedPresentationalAttributesAreSilent() =>
         await Assert.That(
@@ -310,6 +342,38 @@ public class DiagnosticTests
                     <ul type="square"><li>c</li></ul>
                     <font color="red" size="6" face="Liberation Serif">d</font>
                     <body bgcolor="silver" text="#333">
+
+                    <table width="0" cellspacing="10%" border bordercolor="cc3333" bgcolor="dde6f0aa">
+                      <tr><td width="0" bgcolor="f6d6d6">e</td></tr>
+                    </table>
+                    <table border="abc" align="center"><tr><td>f</td></tr></table>
+                    <table border="5%" bordercolor="red"><tr><td>g</td></tr></table>
+                    <hr size="thick" align="junk">
+                    <hr size="9px" color="3366cc">
+                    <font size="5px" color="cc3333">h</font>
+                    <ul type="none"><li>i</li></ul>
+                    <ol type="i"><li type="disc">j</li></ol>
+                    <menu type="toolbar"><li>k</li></menu>
+                    <p>
+                      <img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" align="absmiddle">
+                      <img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" align="texttop">
+                      <img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" align="absbottom">
+                      <img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" align="baseline">
+                      <img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" align="center">
+                      <img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" align="abscenter">
+                    </p>
+
+                    <table width="abc" align="justify" bgcolor="" cellspacing="abc" cellpadding="abc">
+                      <caption align="left">l</caption>
+                      <tr valign="char"><td align="char" valign="char" bgcolor="transparent">1.5</td></tr>
+                    </table>
+                    <p align="start">m</p>
+                    <hr width="abc">
+                    <ol type="q"><li type="q">n</li></ol>
+                    <font face="3D Font, Arial" size="+">o</font>
+                    <p>
+                      <img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" align="middleish" border="abc" hspace="abc">
+                    </p>
                     """))
             .IsEmpty();
 

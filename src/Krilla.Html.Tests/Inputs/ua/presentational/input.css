@@ -9,11 +9,10 @@
 }
 
 /*
-  The `border` attribute maps onto a width and a bevelled STYLE, and not onto a colour — so a
-  colour is declared here to keep the scenario measuring the mapping rather than the shading.
-  Chromium's shades for a table whose border colour is left to the user agent are #a8a8a8 over
-  #545454, which is neither the derivation from `gray` nor the pair a plain `<hr>` gets; that
-  disagreement is recorded in todo.md and is a separate question from this one.
+  A colour declared for a bordered table beats the one the attribute implies, which is
+  `currentColor` — and so beats the `gray` AngleSharp maps it onto, which a correction in
+  `PresentationalHints` overwrites and must not overwrite here. `#bevelled` and `#blue` are the
+  rows that leave the colour to the attribute.
 */
 #framed {
   border-color: #3366cc;
@@ -22,4 +21,8 @@
 #framed td,
 #framed th {
   border-color: #cc6633;
+}
+
+#blue {
+  color: #3366cc;
 }

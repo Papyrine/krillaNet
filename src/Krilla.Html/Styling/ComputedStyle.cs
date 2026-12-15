@@ -234,6 +234,18 @@ enum VerticalAlignKind
     TextBottom,
 
     /// <summary>
+    /// The box's vertical middle on the line's baseline: <c>-webkit-baseline-middle</c>.
+    /// </summary>
+    /// <remarks>
+    /// Not an author's spelling to tolerate but the CASCADE's own: AngleSharp.Css maps
+    /// <c>&lt;img align="middle"&gt;</c> onto it, as Chromium does, and
+    /// <see cref="PresentationalHints"/> maps <c>align="center"</c> onto it as well. It is not
+    /// <see cref="Middle"/>, which adds half the parent's x-height — measured, a 32px image lands
+    /// 16px below where baseline alignment puts it, not 12.
+    /// </remarks>
+    BaselineMiddle,
+
+    /// <summary>
     /// Raised off the baseline by <see cref="ComputedStyle.VerticalAlignOffset"/>.
     /// </summary>
     /// <remarks>

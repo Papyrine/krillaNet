@@ -1,13 +1,14 @@
 /// <summary>
-/// Finds presentational content attributes that are read and not applied, and reports them to
-/// <see cref="HtmlOptions.OnDiagnostic"/>.
+/// Finds presentational content attributes that are not rendered the way a browser renders them,
+/// and reports them to <see cref="HtmlOptions.OnDiagnostic"/>.
 /// </summary>
 /// <remarks>
 /// <para>
 /// HTML maps these onto CSS as presentational hints, at a specificity below every author rule.
-/// AngleSharp does not apply that mapping, so an attribute here reaches the cascade as nothing at
-/// all. <see cref="PresentationalHints"/> now performs the mapping for the attributes that have a
-/// property to map onto; what is left here is the ones that do not.
+/// AngleSharp.Css performs that mapping for most of them, and <see cref="PresentationalHints"/>
+/// completes and corrects it — and reports, from the same walk, a value that names nothing and one
+/// the cascade applies where a browser ignores it. What is left here is the attributes that reach
+/// no property at all.
 /// </para>
 /// <para>
 /// They are worth reporting rather than dismissing as legacy. Documents converted to PDF are
@@ -16,47 +17,57 @@
 /// work out why the output looks wrong.
 /// </para>
 /// <para>
-/// <c>width</c> and <c>height</c> on <c>&lt;img&gt;</c> are deliberately absent: those two ARE
-/// applied, in <c>BoxBuilder.WithAttributeSize</c>. So is everything
-/// <see cref="PresentationalHints"/> now maps — an attribute leaves this table on the commit that
-/// starts honouring it, which is the only thing keeping the diagnostic invariant true.
+/// An attribute leaves this table on the commit that starts honouring it, which is the only thing
+/// keeping the diagnostic invariant true.
 /// </para>
 /// </remarks>
 static class UnsupportedAttributes
 {
-    const string notApplied = "not applied, because presentational attributes are not mapped onto CSS";
+    const string unmapped = "not applied: neither the cascade nor this engine maps it onto CSS";
 
-    static readonly Dictionary<string, string[]> byElement = new(StringComparer.Ordinal)
+    static readonly (string Attribute, string Reason)[] tableParts =
+    [
+        // Chrome sizes a row group to its `height`; AngleSharp maps it onto nothing, and a row
+        // group's height is not laid out here even where a stylesheet declares one.
+        ("height", "not applied: a row group's height is not laid out")
+    ];
+
+    static readonly Dictionary<string, (string Attribute, string Reason)[]> byElement = new(StringComparer.Ordinal)
     {
-        ["table"] = ["rules", "frame"],
+        ["table"] = [("rules", unmapped), ("frame", unmapped)],
+        ["thead"] = tableParts,
+        ["tbody"] = tableParts,
+        ["tfoot"] = tableParts,
 
         // The three colours a document gives its links, which need a `:link`, `:visited` and
         // `:active` of their own to land on. Nothing here reads a pseudo-class, so unlike every
         // other attribute on this element they have nowhere to go.
-        ["body"] = ["link", "vlink", "alink"]
+        ["body"] = [("link", unmapped), ("vlink", unmapped), ("alink", unmapped)]
     };
 
-    public static void Report(IElement element, Action<HtmlDiagnostic> sink)
+    public static void Report(IElement element, DocumentContext context)
     {
-        PresentationalHints.Report(element, sink);
+        var sink = context.OnDiagnostic;
+
+        PresentationalHints.Report(element, () => context.Cascade(element), sink);
 
         if (!byElement.TryGetValue(element.LocalName, out var attributes))
         {
             return;
         }
 
-        foreach (var attribute in attributes)
+        foreach (var (attribute, reason) in attributes)
         {
             if (element.GetAttribute(attribute) is {} value)
             {
-                // A boolean attribute such as `nowrap` reads back as empty rather than absent.
-                // Reported as a null value so it prints as the bare name it was written as.
+                // A boolean attribute reads back as empty rather than absent. Reported as a null
+                // value so it prints as the bare name it was written as.
                 Diagnostic.Attribute(
                     sink,
                     element.LocalName,
                     attribute,
                     value.Length == 0 ? null : value,
-                    notApplied);
+                    reason);
             }
         }
     }

@@ -1,0 +1,8 @@
+/*
+  Room between the rows, so each image's line box is measured on its own, and a background so a
+  line that has grown or shrunk shows in the pixels as well as in the geometry.
+*/
+div {
+  margin-bottom: 8px;
+  background-color: #dde6f0;
+}

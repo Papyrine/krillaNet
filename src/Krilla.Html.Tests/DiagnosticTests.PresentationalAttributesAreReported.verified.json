@@ -4,69 +4,62 @@
     "Element": "body",
     "Name": "link",
     "Value": "blue",
-    "Reason": "not applied, because presentational attributes are not mapped onto CSS"
+    "Reason": "not applied: neither the cascade nor this engine maps it onto CSS"
   },
   {
     "Kind": "IgnoredAttribute",
     "Element": "body",
     "Name": "vlink",
     "Value": "purple",
-    "Reason": "not applied, because presentational attributes are not mapped onto CSS"
+    "Reason": "not applied: neither the cascade nor this engine maps it onto CSS"
   },
   {
     "Kind": "IgnoredAttribute",
     "Element": "body",
     "Name": "alink",
     "Value": "red",
-    "Reason": "not applied, because presentational attributes are not mapped onto CSS"
+    "Reason": "not applied: neither the cascade nor this engine maps it onto CSS"
+  },
+  {
+    "Kind": "IgnoredAttribute",
+    "Element": "table",
+    "Name": "bordercolor",
+    "Value": "chucknorris",
+    "Reason": "a colour only HTML's legacy parse reads, which is not applied"
   },
   {
     "Kind": "IgnoredAttribute",
     "Element": "table",
     "Name": "rules",
     "Value": "all",
-    "Reason": "not applied, because presentational attributes are not mapped onto CSS"
+    "Reason": "not applied: neither the cascade nor this engine maps it onto CSS"
   },
   {
     "Kind": "IgnoredAttribute",
     "Element": "table",
     "Name": "frame",
     "Value": "box",
-    "Reason": "not applied, because presentational attributes are not mapped onto CSS"
+    "Reason": "not applied: neither the cascade nor this engine maps it onto CSS"
+  },
+  {
+    "Kind": "IgnoredAttribute",
+    "Element": "tbody",
+    "Name": "height",
+    "Value": "90",
+    "Reason": "not applied: a row group's height is not laid out"
   },
   {
     "Kind": "IgnoredAttribute",
     "Element": "td",
     "Name": "bgcolor",
     "Value": "chucknorris",
-    "Reason": "names nothing this maps onto CSS"
-  },
-  {
-    "Kind": "IgnoredAttribute",
-    "Element": "td",
-    "Name": "align",
-    "Value": "char",
-    "Reason": "names nothing this maps onto CSS"
-  },
-  {
-    "Kind": "IgnoredAttribute",
-    "Element": "ol",
-    "Name": "type",
-    "Value": "q",
-    "Reason": "names nothing this maps onto CSS"
+    "Reason": "a colour only HTML's legacy parse reads, which is not applied"
   },
   {
     "Kind": "IgnoredAttribute",
     "Element": "hr",
-    "Name": "size",
-    "Value": "thick",
-    "Reason": "names nothing this maps onto CSS"
-  },
-  {
-    "Kind": "IgnoredAttribute",
-    "Element": "img",
-    "Name": "align",
-    "Value": "middleish",
-    "Reason": "names nothing this maps onto CSS"
+    "Name": "color",
+    "Value": "chucknorris",
+    "Reason": "a colour only HTML's legacy parse reads, which is not applied"
   }
 ]

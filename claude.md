@@ -148,7 +148,8 @@ gradient reaching an inline element's padding, the individual transform properti
 audit found reaching nothing and reported by nothing.
 
 And from the thirteenth, which was mostly about the MARKUP rather than the cascade: HTML's
-presentational attributes are mapped onto CSS (`<table width>`, `cellpadding`, `cellspacing`,
+presentational attributes are mapped onto CSS — by AngleSharp.Css itself since 1.6, with
+`PresentationalHints` completing and correcting it (`<table width>`, `cellpadding`, `cellspacing`,
 `border`, `bgcolor`, `align`, `valign`, `nowrap`, `<hr>`'s four, `<font>`'s three, `<body bgcolor>`
 and `text`, `<img align/border/hspace/vspace>`, and `type` on both kinds of list), an `<svg>`
 written into the document is drawn, a `<wbr>` offers a line break, an inline image takes its whole
@@ -208,7 +209,7 @@ It records two independent measurements, and **asserts neither**:
 - **`reference.boxes.json`** — the browser's `getBoundingClientRect()` per element, against our box tree. Integer-exact, localising ("this paragraph is 14px low" is a defect report), and — the practical reason it leads — computable without the native library, so it works on a machine with no Rust toolchain.
 - **`reference_0001.png`** — pixels, via AbsoluteError and SSIM.
 
-**Box geometry currently sits at zero across all 164 scenarios, with nothing unmatched**, and 114
+**Box geometry currently sits at zero across all 165 scenarios, with nothing unmatched**, and 115
 read SSIM 1.0000. Several got there by finding a defect first, which is the argument for adding a
 scenario for anything the engine implements rather than only for what it implements well:
 `block/anonymous` found trailing inline content hoisted above a block sibling, `position/fixed`
@@ -233,7 +234,7 @@ its printer drops a margin the same layout keeps; `block/background_repeat` (0.9
 a spaced background's tile edges; and `block/translucent`'s `AE`, which is a one-unit rounding
 difference in alpha compositing. A scenario reading SSIM 1.0000 is not necessarily
 pixel-identical — thirty-four differ on a scattering of antialiased pixels, which is what `AE` is
-there to show. Eighty are identical outright.
+there to show. Eighty-one are identical outright.
 
 **The unmatched count is an assertion, not a statistic.** `BaselineHealthTests.EveryElementIsMeasured`
 requires every element the browser laid out to have a box on this side. It closes the same hole
@@ -282,7 +283,7 @@ Found by measuring against a browser, not by reading. Each cost a whole category
   CSS comment separates tokens (`a/**/b` is two identifiers). It still reads no strings, so a `/*`
   inside a quoted value starts a comment; that exposure is narrowed rather than removed, the
   alternative being a second CSS parser.
-- **AngleSharp does not apply presentational attributes.** HTML maps `<table width>`, `<td bgcolor>`, `<p align>` and the rest onto CSS as declarations in an origin between the user-agent sheet and the author's; AngleSharp performs none of that mapping, so they reach the cascade as nothing at all — except `align`, which AngleSharp.Css has mapped itself since 1.5, and not quite the way Chromium does (see *Traps in the presentational attributes*). `PresentationalHints` performs it, writing into the declaration `ComputeCascadedStyle` just returned — which is a fresh mutable object per call rather than a view onto the cascade, and is the whole reason this is possible at all. See *Traps in the presentational attributes* for what the missing origin costs. Documents converted to PDF come disproportionately from reporting tools and mail merges, which emit exactly this markup.
+- **AngleSharp applies presentational attributes — to the HTML Standard's letter, which is not always what a browser draws.** HTML maps `<table width>`, `<td bgcolor>`, `<p align>` and the rest onto CSS below every author rule, and since 1.6 AngleSharp.Css does that mapping itself: author-origin declarations of specificity zero, ahead of every author rule, so a hint really is a hint. Before it, they reached the cascade as nothing at all and `PresentationalHints` did all of it. Every attribute was re-measured against Chrome after the upgrade, and AngleSharp's answer is the browser's for nearly all of them — better than the hand-written mapping it replaced on six. Where it is not, `PresentationalHints` now writes into the declaration `ComputeCascadedStyle` just returned — a fresh mutable object per call rather than a view onto the cascade, which is the whole reason this is possible — and *Traps in the presentational attributes* lists what that still covers. Documents converted to PDF come disproportionately from reporting tools and mail merges, which emit exactly this markup.
 
 ## Traps found by importing an external test
 
@@ -501,30 +502,65 @@ There is no specification for any of this. CSS says a marker is placed "outside 
 ## Traps in the presentational attributes
 
 HTML defines `<table width>`, `<td bgcolor>`, `<p align>` and the rest as declarations in an origin
-of their own, above the user-agent sheet and below every author rule. AngleSharp maps none of them
-but `align`, so they used to reach the cascade as nothing at all and were merely reported.
-`ua/presentational`, `ua/presentational_text` and `ua/align_blocks` measure them, all three exact.
+of their own, above the user-agent sheet and below every author rule. AngleSharp.Css 1.6 maps them
+itself, as author declarations of specificity zero that precede every author rule — which is the
+origin HTML asks for, so the value test this engine used to fake it with is gone along with most
+of the mapping. `ua/presentational`, `ua/presentational_text` and `ua/presentational_images`
+measure every attribute against Chrome, all three geometry-exact; with AngleSharp's mapping alone
+they are up to 54px out, and with the hand-written mapping the upgrade replaced, 106px.
+`ua/presentational_row_groups` measures a row group's `valign` reaching its cells, and
+`ua/align_blocks` what `align` does to a block inside the element carrying it.
 
-- **The origin has to be faked, and the fake is a VALUE test.** A hint applies where the cascade
-  says nothing, which puts it below every author rule; where the user-agent sheet supplies a value
-  the hint is meant to beat, the cascaded value is compared against that known default instead.
-  `PresentationalHints.defaults` is that list, and every entry was measured out of the cascade
-  rather than read off a stylesheet, because two sheets contribute — AngleSharp's own and
-  `UserAgentStyles.Corrections`. An entry naming the wrong string silently stops its hint applying.
-- **The collisions are not the ones you would guess.** `border-spacing: 2px` on a table, `1px` of
-  cell padding, `th`'s centred text, and `vertical-align: inherit` on a ROW — that last is what made
-  `<tr valign="top">` reach nothing while `<td valign>` worked, because AngleSharp declares it for
-  the row as well as the cell.
-- **The defaults move with AngleSharp, and an upgrade does not say so.** 1.6.0 gives the row groups
-  the HTML Standard's `vertical-align: middle` where 1.0.2 gave `inherit`, and the table still
-  listed `inherit` — the shape that made `<td align="right">` left-aligned. Re-measure
-  `PresentationalHints.defaults` on every AngleSharp.Css bump. 1.6.0 also maps most of these
-  attributes ITSELF, below author rules as HTML asks, so for those the cascade arrives already set
-  and the hint steps aside; `ua/presentational_row_groups` measures that the row groups' `valign`
-  reaches the cells either way.
-- **The value test cannot be avoided by writing the hints as CSS.** A user-agent-origin sheet would
-  beat author rules of lower specificity, which is the same origin trap `flatten.css` works around
-  from the other side.
+- **The defaults move with AngleSharp, and an upgrade does not say so.** 1.6.0 gave the row groups
+  the HTML Standard's `vertical-align: middle` where 1.0.2 gave `inherit`, and a hint written
+  against the old string silently stopped applying — the same shape that made `<td align="right">`
+  left-aligned. Both corrections below are value tests against AngleSharp's own output, so re-run
+  the `ua/presentational*` scenarios on every AngleSharp.Css bump; they are what notice.
+
+- **AngleSharp's mapping is the HTML Standard's rendering section, and the largest place Chrome
+  disagrees with it is the bordered table.** `<table border>` becomes `1px outset gray` on the table and `1px inset
+  gray` on every cell; Chrome derives the bevel from `currentColor` instead, which is what makes a
+  plain `<table border="1">` `#a8a8a8` over `#545454` rather than `#d4d4d4` over `#2c2c2c` — every
+  bordered table in every legacy document. It also draws a table carrying `bordercolor` SOLID, and
+  reads `border="5%"` as five pixels where AngleSharp reads one.
+- **That is CORRECTED, which is a value test of a different kind.** Where the cascade holds exactly
+  AngleSharp's own string, `PresentationalHints` overwrites it — `outset`, `inset`, and grey as the
+  cascade serialises it, `rgba(128, 128, 128, 1)`. The constant is the weak point: a change to that
+  serialisation silently turns the correction off, and `#bevelled` in `ua/presentational` is what
+  notices. An author who restates exactly grey or `outset` on a bordered table loses to the
+  attribute, origin not being exposed.
+- **A colour written without its HASH reaches nothing through AngleSharp**, because it hands the
+  value to the CSS parser, and a standards-mode CSS parser refuses `cc3333`. For a `bordercolor`
+  that loses the whole `border` shorthand, so the table has no border at all. The fallback is HTML's
+  LEGACY colour parse rather than a hash put back: three digits pad out, so `fff` is `#0f0f0f`, and
+  eight lose their alpha, so `dde6f0aa` is `#dd6faa` — both measured. Only six come out the way the
+  hash would have them. A value the legacy parse reads only by turning other characters into zeroes
+  (`chucknorris`, `#c00000` in a browser) is still reported rather than painted.
+- **AngleSharp is STRICTER than a browser about digits.** `<font size="5px">` and `<hr size="9px">`
+  reach nothing through it, where Chrome reads the leading digits. And an `<hr size>` of one or less,
+  or of nothing readable at all — `"0"`, `"abc"`, empty — is a ONE-pixel rule in Chrome, its bottom
+  border dropped, which neither AngleSharp nor the old mapping did.
+- **Two things AngleSharp applies are things Chrome IGNORES, and they are reported rather than
+  undone.** `<table align="middle">` centres the table, and a list type from the other kind of list
+  — `<ol type="disc">`, `<ul type="a">` — replaces the list's own. A value test cannot separate
+  either from an author rule common in its own right (`table { margin: 0 auto }`, `ol { list-style:
+  none }`), so undoing them would break more documents than it fixes.
+- **What AngleSharp does not map at all is small**: `<caption align>`, whose `top` and `bottom`
+  choose `caption-side`; `<img align="center">` and `"abscenter"`, a browser's aliases for `middle`
+  and `absmiddle`; and `height` on a row group, which is reported, a row group's height not being
+  laid out here even when a stylesheet declares one.
+- **`-webkit-baseline-middle` is a value of the CASCADE, not an author's spelling.** AngleSharp
+  maps `<img align="middle">` onto it, as Chromium does, and it parsed as nothing and fell back to
+  baseline. It puts the picture's middle ON the baseline, which is CSS `middle` without the half
+  x-height — a 32px image 16px down rather than 12 — so it is `VerticalAlignKind.BaselineMiddle`
+  rather than an alias. The `-webkit-` alignment keywords on `text-align` arrived by the same route.
+- **The old mapping was WRONG on six**, each found by measuring after the upgrade rather than by
+  reading: `width="0"` on a table or cell, which a browser ignores and the old mapping turned into a
+  table one word wide; a percentage `cellspacing`, likewise ignored; `<caption align="left">`, which
+  leaves a caption centred; a `<font face>` the CSS parser cannot read, which a browser drops WHOLE
+  rather than quoting each name into a family; `<menu type>`, which no browser reads; and the
+  hashless colours above. Hand-written mapping inherits the reading of whoever wrote it; this is the
+  general case of a residual with a stated cause still being a guess until something measures it.
 - **`<font>` was BLOCK-LEVEL**, and that is the largest thing the round found. AngleSharp's sheet
   gives it no `display`, so every run it wrapped went on a line of its own — a whole-document
   difference in exactly the documents that still contain one, and invisible until six `<font size>`
@@ -540,16 +576,21 @@ but `align`, so they used to reach the cascade as nothing at all and were merely
   from the parent, which is what stops a nested `size="+1"` growing without bound. `size="7"` is
   `xxx-large`, a keyword the table did not have: nobody writes it in a stylesheet, and the attribute
   is where documents ask for it.
-- **An attribute stops being REPORTED exactly when it starts being applied.** What is left in
-  `UnsupportedAttributes` is the attributes that reach no property at all — `rules` and `frame` on a
-  table, and body's three link colours, which need a `:link` of their own to land on — while an
-  attribute whose VALUE names nothing (`align="char"`, a `bgcolor` naming no colour) is reported by
-  `PresentationalHints` itself. Which values those are is a question only the CSS parser can answer,
-  since the cascade normalises `silver` into an `rgba()` long before anything here would see it, so
-  the reporting pass writes its candidates into a declaration nothing reads.
+- **An attribute is reported exactly when it is not rendered the way a browser renders it.** What is
+  left in `UnsupportedAttributes` is the attributes that reach no property at all — `rules` and
+  `frame` on a table, body's three link colours, which need a `:link` of their own to land on, and a
+  row group's `height` — while `PresentationalHints` reports a colour only the legacy parse reads
+  and the two things the cascade applies where a browser ignores them.
+- **A value that names NOTHING is silent, and used to be reported.** `align="char"`, `type="q"`,
+  `width="abc"`, `<caption align="left">`, a `face` the CSS parser refuses: measured one at a time,
+  Chrome ignores every one of them exactly as this does, so the output is already the browser's and
+  a report is a false positive — the no-op rule `float: none` follows, applied to markup. It went
+  unnoticed for as long as no corpus scenario carried such a value, and
+  `DiagnosticTests.TheCorpusReportsNothing` caught it the moment one did, which is that test working
+  as designed.
 
-`align` is the exception to "AngleSharp maps none of them", and the rest of this section is about
-it. AngleSharp.Css 1.5 started mapping it on `div`, `td`, `th`, `tr` and the row groups onto
+`align` needs more than a mapping, and the rest of this section is about it. AngleSharp.Css 1.5
+started mapping it on `div`, `td`, `th`, `tr` and the row groups onto
 `text-align: -webkit-left|-webkit-center|-webkit-right`, which is what Chromium does — and in
 Chromium those keywords align more than text. `ua/align_blocks` measures that half, geometry-exact
 and pixel-identical, and every rule below was probed out of the browser one arrangement at a time
@@ -584,8 +625,8 @@ before any of it was written:
 - **AngleSharp gives `<p align>` the PLAIN keyword, and Chromium the `-webkit-` one.** A paragraph
   reaches a block child only through `display`, but it does: `<p align="center">` centres a
   `display: block` span and `<h3 align="center">` does not. So the plain value the attribute produced
-  is overwritten as though it were a user-agent default — `Hints.Set`'s `stale` argument — and that
-  carries the value test's limitation: `<p align="center" style="text-align: center">` aligns the
+  is overwritten as a correction — `Hints.Set`'s `replacing` argument, the same route the bordered
+  table's takes — and that carries a correction's limitation: `<p align="center" style="text-align: center">` aligns the
   span here and not in Chromium, the author's declaration and AngleSharp's mapping arriving as the
   same string. Confined to the paragraph, because `div` and the table parts already arrive with the
   `-webkit-` keyword and need nothing replaced; widening it would make an author's
@@ -1828,7 +1869,7 @@ Both are now reported, and the lesson generalises: a value-by-value fallback wit
 
 The other thing the audit cannot see is a syntax the resolver does not PARSE. `calc()` was the case: it fell through to the unparseable fallback, the property took its default, and no diagnostic could fire because nothing recognised the value as one the engine was getting wrong. **A value nothing recognises is a value nothing can report.**
 
-The presentational attributes left the table wholesale, which is the largest single removal it has had: `<table width>`, `cellpadding`, `cellspacing`, `border`, `bgcolor`, `align`, `valign`, `nowrap`, `<hr>`'s four, `<font>`'s three, `<img align/border/hspace/vspace>` and `type` on both kinds of list are all mapped onto CSS now. What is left in `UnsupportedAttributes` reaches no property at all — `rules` and `frame` on a table, and body's three link colours — and an attribute whose VALUE names nothing is reported by `PresentationalHints` itself.
+The presentational attributes left the table wholesale, which is the largest single removal it has had: `<table width>`, `cellpadding`, `cellspacing`, `border`, `bgcolor`, `align`, `valign`, `nowrap`, `<hr>`'s four, `<font>`'s three, `<img align/border/hspace/vspace>` and `type` on both kinds of list are all mapped onto CSS now — by AngleSharp.Css itself since 1.6, with `PresentationalHints` supplying what its mapping refuses and correcting the bordered table and the paragraph `align` it gets wrong. What is left in `UnsupportedAttributes` reaches no property at all — `rules` and `frame` on a table, body's three link colours, and a row group's `height` — and `PresentationalHints` reports a colour only the legacy parse reads, `<table align="middle">`, and a list `type` that belongs to the other kind of list. A value that names nothing is no longer reported: Chrome ignores each one as this does, which makes the report a false positive.
 
 Still reported rather than implemented: `column-count` and `column-width`, `writing-mode`, `direction`, `unicode-bidi`, `font-variant`, `font-stretch`, `font-size-adjust`, `font-kerning`, `text-justify`, `line-break`, `text-wrap: balance` and `pretty`, `white-space-collapse: preserve-spaces`, `mix-blend-mode` and `background-blend-mode`, `isolation`, `background-attachment`, `border-image-source`, `mask-image`, `content-visibility`, `initial-letter`, `perspective` and `transform-style`, a wavy text decoration, `word-break: keep-all`, a blurred or spread shadow, automatic hyphenation, a `position: fixed` box with neither `top` nor `bottom` given, `visibility: collapse` on a table row, an unrecognised `list-style-type`, an unresolved `list-style-image`, a `content` value that names something unreadable, a non-inline `display` on a pseudo-element of an INLINE host, a named `@page` selector, and a rounded corner on a DASHED, DOTTED or DOUBLE border.
 
