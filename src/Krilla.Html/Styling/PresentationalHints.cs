@@ -141,13 +141,27 @@ static class PresentationalHints
                 Caption(hints);
                 break;
             case "p":
+                // AngleSharp.Css maps a paragraph's `align` itself, onto the PLAIN keyword — where
+                // it gives a div the -webkit- one, and where Chromium gives both the -webkit- one.
+                // The difference is whether a narrower block inside is aligned, which a paragraph
+                // reaches only through `display`, and it was measured: `<p align="center">`
+                // centres a `display: block` span and `<h3 align="center">` does not. So the plain
+                // value the attribute produced is replaced as though it were a user-agent default,
+                // with the limitation that brings: an author rule restating it in the plain
+                // spelling loses to the attribute.
+                hints.Map("align", BlockAlign, Align, "text-align");
+                break;
             case "div":
+                hints.Map("align", BlockAlign, "text-align");
+                break;
             case "h1":
             case "h2":
             case "h3":
             case "h4":
             case "h5":
             case "h6":
+                // The plain keyword, which is Chromium's choice for a heading and AngleSharp's
+                // too: a heading's `align` centres its text and nothing in it.
                 hints.Map("align", Align, "text-align");
                 break;
             case "hr":
@@ -319,11 +333,18 @@ static class PresentationalHints
         /// <summary>
         /// Sets <paramref name="property"/>, unless an author rule already decided it.
         /// </summary>
-        public void Set(string property, string value)
+        /// <remarks>
+        /// <paramref name="stale"/> is a value the cascade may already hold that is the
+        /// ATTRIBUTE's own rather than an author's, and so is overwritten like a user-agent
+        /// default — for an attribute AngleSharp maps itself, onto a value that is not the one a
+        /// browser uses.
+        /// </remarks>
+        public void Set(string property, string value, string? stale = null)
         {
             var declared = declaration.GetPropertyValue(property);
 
             if (declared.Length != 0 &&
+                !declared.Equals(stale, StringComparison.OrdinalIgnoreCase) &&
                 !(defaults.TryGetValue($"{element.LocalName}/{property}", out var fallback) &&
                   fallback.Contains(declared, StringComparer.OrdinalIgnoreCase)))
             {
@@ -337,7 +358,18 @@ static class PresentationalHints
         /// Reads <paramref name="attribute"/>, converts it, and writes the result to every named
         /// property. Reports it when it is present and converts to nothing.
         /// </summary>
-        public void Map(string attribute, Func<string, string?> convert, params string[] properties)
+        public void Map(string attribute, Func<string, string?> convert, params string[] properties) =>
+            Map(attribute, convert, _ => null, properties);
+
+        /// <summary>
+        /// <see cref="Map(string, Func{string, string?}, string[])"/>, overwriting what
+        /// <paramref name="stale"/> says the cascade may already hold for the same attribute.
+        /// </summary>
+        public void Map(
+            string attribute,
+            Func<string, string?> convert,
+            Func<string, string?> stale,
+            params string[] properties)
         {
             if (element.GetAttribute(attribute) is not {} raw)
             {
@@ -352,7 +384,7 @@ static class PresentationalHints
 
             foreach (var property in properties)
             {
-                Set(property, value);
+                Set(property, value, stale(raw));
             }
 
             // A property still empty is one the CSS parser refused the value for, which is the
@@ -424,7 +456,7 @@ static class PresentationalHints
         hints.Map("width", Pixels, "width");
         hints.Map("height", Pixels, "height");
         hints.Map("bgcolor", Color, "background-color");
-        hints.Map("align", Align, "text-align");
+        hints.Map("align", BlockAlign, "text-align");
         hints.Map("valign", VerticalAlign, "vertical-align");
 
         if (hints.Element.HasAttribute("nowrap"))
@@ -463,7 +495,7 @@ static class PresentationalHints
     {
         hints.Map("height", Pixels, "height");
         hints.Map("bgcolor", Color, "background-color");
-        hints.Map("align", Align, "text-align");
+        hints.Map("align", BlockAlign, "text-align");
         hints.Map("valign", VerticalAlign, "vertical-align");
     }
 
@@ -660,6 +692,25 @@ static class PresentationalHints
             "left" => "left",
             "right" => "right",
             "center" or "middle" => "center",
+            "justify" => "justify",
+            _ => null
+        };
+
+    /// <summary>
+    /// <c>align</c> as Chromium maps it on a <c>div</c>, a <c>p</c> and the table parts: the
+    /// <c>-webkit-</c> keywords, which align a narrower block child as well as the text.
+    /// </summary>
+    /// <remarks>
+    /// <c>justify</c> has no such keyword and stays plain, so it justifies the text and aligns no
+    /// block — measured, a fixed-width child of <c>&lt;div align="justify"&gt;</c> stays at the
+    /// start edge.
+    /// </remarks>
+    static string? BlockAlign(string value) =>
+        value.Trim().ToLowerInvariant() switch
+        {
+            "left" => "-webkit-left",
+            "right" => "-webkit-right",
+            "center" or "middle" => "-webkit-center",
             "justify" => "justify",
             _ => null
         };

@@ -208,7 +208,7 @@ It records two independent measurements, and **asserts neither**:
 - **`reference.boxes.json`** — the browser's `getBoundingClientRect()` per element, against our box tree. Integer-exact, localising ("this paragraph is 14px low" is a defect report), and — the practical reason it leads — computable without the native library, so it works on a machine with no Rust toolchain.
 - **`reference_0001.png`** — pixels, via AbsoluteError and SSIM.
 
-**Box geometry currently sits at zero across all 162 scenarios, with nothing unmatched**, and 112
+**Box geometry currently sits at zero across all 163 scenarios, with nothing unmatched**, and 113
 read SSIM 1.0000. Several got there by finding a defect first, which is the argument for adding a
 scenario for anything the engine implements rather than only for what it implements well:
 `block/anonymous` found trailing inline content hoisted above a block sibling, `position/fixed`
@@ -232,8 +232,8 @@ and refuted for every scenario whose text is 16px. FOUR are the browser's rather
 its printer drops a margin the same layout keeps; `block/background_repeat` (0.9842), where it blurs
 a spaced background's tile edges; and `block/translucent`'s `AE`, which is a one-unit rounding
 difference in alpha compositing. A scenario reading SSIM 1.0000 is not necessarily
-pixel-identical — thirty-two differ on a scattering of antialiased pixels, which is what `AE` is
-there to show. Seventy-four are identical outright.
+pixel-identical — thirty-three differ on a scattering of antialiased pixels, which is what `AE` is
+there to show. Eighty are identical outright.
 
 **The unmatched count is an assertion, not a statistic.** `BaselineHealthTests.EveryElementIsMeasured`
 requires every element the browser laid out to have a box on this side. It closes the same hole
@@ -282,7 +282,7 @@ Found by measuring against a browser, not by reading. Each cost a whole category
   CSS comment separates tokens (`a/**/b` is two identifiers). It still reads no strings, so a `/*`
   inside a quoted value starts a comment; that exposure is narrowed rather than removed, the
   alternative being a second CSS parser.
-- **AngleSharp does not apply presentational attributes.** HTML maps `<table width>`, `<td bgcolor>`, `<p align>` and the rest onto CSS as declarations in an origin between the user-agent sheet and the author's; AngleSharp performs none of that mapping, so they reach the cascade as nothing at all. `PresentationalHints` performs it, writing into the declaration `ComputeCascadedStyle` just returned — which is a fresh mutable object per call rather than a view onto the cascade, and is the whole reason this is possible at all. See *Traps in the presentational attributes* for what the missing origin costs. Documents converted to PDF come disproportionately from reporting tools and mail merges, which emit exactly this markup.
+- **AngleSharp does not apply presentational attributes.** HTML maps `<table width>`, `<td bgcolor>`, `<p align>` and the rest onto CSS as declarations in an origin between the user-agent sheet and the author's; AngleSharp performs none of that mapping, so they reach the cascade as nothing at all — except `align`, which AngleSharp.Css has mapped itself since 1.5, and not quite the way Chromium does (see *Traps in the presentational attributes*). `PresentationalHints` performs it, writing into the declaration `ComputeCascadedStyle` just returned — which is a fresh mutable object per call rather than a view onto the cascade, and is the whole reason this is possible at all. See *Traps in the presentational attributes* for what the missing origin costs. Documents converted to PDF come disproportionately from reporting tools and mail merges, which emit exactly this markup.
 
 ## Traps found by importing an external test
 
@@ -501,9 +501,9 @@ There is no specification for any of this. CSS says a marker is placed "outside 
 ## Traps in the presentational attributes
 
 HTML defines `<table width>`, `<td bgcolor>`, `<p align>` and the rest as declarations in an origin
-of their own, above the user-agent sheet and below every author rule. AngleSharp maps none of them,
-so they used to reach the cascade as nothing at all and were merely reported.
-`ua/presentational` and `ua/presentational_text` measure them, both exact.
+of their own, above the user-agent sheet and below every author rule. AngleSharp maps none of them
+but `align`, so they used to reach the cascade as nothing at all and were merely reported.
+`ua/presentational`, `ua/presentational_text` and `ua/align_blocks` measure them, all three exact.
 
 - **The origin has to be faked, and the fake is a VALUE test.** A hint applies where the cascade
   says nothing, which puts it below every author rule; where the user-agent sheet supplies a value
@@ -540,6 +540,51 @@ so they used to reach the cascade as nothing at all and were merely reported.
   `PresentationalHints` itself. Which values those are is a question only the CSS parser can answer,
   since the cascade normalises `silver` into an `rgba()` long before anything here would see it, so
   the reporting pass writes its candidates into a declaration nothing reads.
+
+`align` is the exception to "AngleSharp maps none of them", and the rest of this section is about
+it. AngleSharp.Css 1.5 started mapping it on `div`, `td`, `th`, `tr` and the row groups onto
+`text-align: -webkit-left|-webkit-center|-webkit-right`, which is what Chromium does — and in
+Chromium those keywords align more than text. `ua/align_blocks` measures that half, geometry-exact
+and pixel-identical, and every rule below was probed out of the browser one arrangement at a time
+before any of it was written:
+
+- **A `-webkit-` keyword aligns a narrower BLOCK child as well as the text.** That is what centres a
+  table inside `<div align="center">`, `<center>` or `<td align="center">` — how legacy HTML centres
+  anything — and the plain keyword does not do it: `text-align: center` centres the text and leaves
+  the table at the left edge. Neither the parse nor the margin resolution knew, so every such table
+  was at the left edge with nothing reporting it. `ComputedStyle.BlockAlign` carries the
+  distinction, inherited with `text-align`, and it is the CONTAINER's value that places a box —
+  `BlockLayout.Place` hands it to the margin resolution — so a child declaring `text-align: left`
+  for itself is still centred.
+- **An `auto` margin on EITHER side switches it off.** Only a box whose two horizontal margins were
+  both given is aligned; `margin-right: auto` keeps a child of a centred div at the left edge, and an
+  `<hr>` inside `<div align="right">` stays centred, its user-agent margins being `auto`.
+- **The author's margins are KEPT, and it is the MARGIN box that is aligned.** What is left after
+  both margins is added to the left one: half of it to centre, all of it to align right. So
+  `margin-left: 40px` on a 200px child of an 800px centred container puts it at 320, where centring
+  the border box gives 300 and honouring the margin alone gives 40. Only what is left OVER is
+  shared — a box wider than its container stays at its left margin.
+- **An HTML `<table>` RESETS a `-webkit-` keyword to the initial value**, inherited or declared —
+  Chromium's style adjuster, not CSS. So a table inside `<div align="center">` is centred, while a
+  table in one of its cells sits at the cell's left edge and the cells' TEXT is left-aligned, where
+  `<div style="text-align: center">` would centre that text. By element rather than by `display`:
+  a `div` with `display: table` keeps the keyword. The one rule here no reading of anything
+  predicts, found by a probe that expected the opposite.
+- **Only an in-flow block child is aligned.** A float, an absolute box, a flex item and a table
+  cell are each placed by a rule of their own and none of them moves. `align` on a heading gives the
+  plain keyword in Chromium, and a `th`'s user-agent centring is `-internal-center`, which centres
+  text and aligns no block.
+- **AngleSharp gives `<p align>` the PLAIN keyword, and Chromium the `-webkit-` one.** A paragraph
+  reaches a block child only through `display`, but it does: `<p align="center">` centres a
+  `display: block` span and `<h3 align="center">` does not. So the plain value the attribute produced
+  is overwritten as though it were a user-agent default — `Hints.Set`'s `stale` argument — and that
+  carries the value test's limitation: `<p align="center" style="text-align: center">` aligns the
+  span here and not in Chromium, the author's declaration and AngleSharp's mapping arriving as the
+  same string. Confined to the paragraph, because `div` and the table parts already arrive with the
+  `-webkit-` keyword and need nothing replaced; widening it would make an author's
+  `text-align: center` on a `<div align="center">` centre the tables it was written to leave alone.
+- **`<center>` was the plain keyword too**, in AngleSharp's sheet and in `UserAgentStyles.Corrections`
+  both, so a table inside one stayed at the left edge. It is `-webkit-center` now, Chromium's own rule.
 
 ## Traps in what the corpus's pixels actually measure
 

@@ -156,6 +156,7 @@ text/word_break                  matched 22  offset    0.00  size    0.00  diffe
 text/word_break_opportunity      matched 16  offset    0.00  size    0.00  differing  0  unmatched 0
 text/word_spacing                matched  7  offset    0.00  size    0.00  differing  0  unmatched 0
 ua/acid1                         matched 14  offset    0.00  size    0.00  differing  0  unmatched 0
+ua/align_blocks                  matched 109  offset    0.00  size    0.00  differing  0  unmatched 0
 ua/blockquote_pre                matched  6  offset    0.00  size    0.00  differing  0  unmatched 0
 ua/headings                      matched  8  offset    0.00  size    0.00  differing  0  unmatched 0
 ua/hr                            matched  7  offset    0.00  size    0.00  differing  0  unmatched 0

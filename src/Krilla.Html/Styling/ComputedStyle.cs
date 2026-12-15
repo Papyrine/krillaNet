@@ -1402,6 +1402,29 @@ sealed record ComputedStyle
     public TextAlignKind TextAlign { get; init; } = TextAlignKind.Left;
 
     /// <summary>
+    /// Where a block-level child narrower than this box is placed, or null when it is placed the
+    /// ordinary way. Inherited, with <see cref="TextAlign"/>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Set only by the three <c>-webkit-</c> keywords of <c>text-align</c>, which mean their plain
+    /// counterparts for a line of text and ALSO align a narrower block child — the mechanism behind
+    /// a table centred inside <c>&lt;div align="center"&gt;</c>, <c>&lt;center&gt;</c> or
+    /// <c>&lt;td align="center"&gt;</c>, which is how legacy HTML centres anything. A plain
+    /// <c>center</c> clears it, so <c>text-align: center</c> centres text and nothing else.
+    /// </para>
+    /// <para>
+    /// A separate property rather than three more members of <see cref="TextAlignKind"/>, because
+    /// every reader of line alignment would otherwise have to fold the <c>-webkit-</c> members back
+    /// onto the plain ones — and one that forgot would leave a line unaligned with nothing to say
+    /// so. It is read in one place, by the margin resolution in
+    /// <see cref="BlockLayout"/> and <see cref="TableLayout"/>,
+    /// and it is the CONTAINER's value that is read there, not the child's own.
+    /// </para>
+    /// </remarks>
+    public TextAlignKind? BlockAlign { get; init; }
+
+    /// <summary>
     /// How far the FIRST line of a block container is indented from its start edge.
     /// </summary>
     /// <remarks>

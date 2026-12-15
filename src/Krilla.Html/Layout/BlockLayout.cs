@@ -62,6 +62,13 @@ static class BlockLayout
     /// floats are placed clear of. Null starts a fresh context, which is what a box establishing
     /// its own formatting context wants.
     /// </param>
+    /// <param name="align">
+    /// The CONTAINER's <see cref="ComputedStyle.BlockAlign"/>, which places this box when it is
+    /// narrower than the container and both its horizontal margins were given. Only
+    /// <see cref="Place"/> passes it, because only an in-flow block child is aligned: a float, an
+    /// absolute box, a flex item and a table cell are each placed by a rule of their own, and
+    /// measured, none of them moves.
+    /// </param>
     public static float Layout(
         LayoutBox box,
         float x,
@@ -71,7 +78,8 @@ static class BlockLayout
         float? assignedWidth = null,
         FloatContext? floats = null,
         float? assignedHeight = null,
-        float? containingHeight = null)
+        float? containingHeight = null,
+        TextAlignKind? align = null)
     {
         var style = box.Style;
 
@@ -85,7 +93,7 @@ static class BlockLayout
         // here rather than being a block with unusual children.
         if (style.Display == DisplayKind.Table)
         {
-            return TableLayout.Layout(box, x, y, containingWidth, fonts);
+            return TableLayout.Layout(box, x, y, containingWidth, fonts, align);
         }
 
         var paddingLeft = style.PaddingLeft.Resolve(containingWidth);
@@ -117,8 +125,8 @@ static class BlockLayout
         var (marginLeft, contentWidth) = (assignedWidth, replacedWidth) switch
         {
             ({ } given, _) => (0f, Math.Max(0, given - surround)),
-            (_, { } fixedWidth) => (ResolveReplacedMargin(style, containingWidth, surround, fixedWidth), fixedWidth),
-            _ => ResolveHorizontal(style, containingWidth, surround)
+            (_, { } fixedWidth) => (ResolveReplacedMargin(style, containingWidth, surround, fixedWidth, align), fixedWidth),
+            _ => ResolveHorizontal(style, containingWidth, surround, align)
         };
 
         var borderBoxWidth = contentWidth + paddingLeft + paddingRight + style.BorderWidthX;
@@ -303,7 +311,7 @@ static class BlockLayout
             var clearance = cleared - contentY - y;
             y = cleared - contentY;
 
-            y += Place(child, contentX, contentY + y, contentWidth, fonts, floats, contentHeight);
+            y += Place(child, contentX, contentY + y, contentWidth, fonts, floats, contentHeight, parent.Style.BlockAlign);
 
             // A self-collapsing box does not SEPARATE the margin above it from the margin below:
             // the two join one collapsed set, which is applied once — to whatever comes after it
@@ -385,7 +393,8 @@ static class BlockLayout
         float contentWidth,
         FontSet fonts,
         FloatContext floats,
-        float? contentHeight)
+        float? contentHeight,
+        TextAlignKind? align)
     {
         if (!child.Style.EstablishesContext)
         {
@@ -396,7 +405,8 @@ static class BlockLayout
                 contentWidth,
                 fonts,
                 floats: floats,
-                containingHeight: contentHeight);
+                containingHeight: contentHeight,
+                align: align);
         }
 
         // An infinitesimally thin slice at the child's top edge, rather than a zero-height one:
@@ -410,7 +420,8 @@ static class BlockLayout
         var available = Math.Max(0, right - left);
 
         // No float beside it, so nothing to avoid and the ordinary path applies — which also keeps
-        // `margin: auto` centring a box that happens to carry `overflow: hidden`.
+        // `margin: auto` centring a box that happens to carry `overflow: hidden`, and the
+        // container's block alignment placing one.
         if (available >= contentWidth || child.Style.Width.Kind != LengthKind.Auto)
         {
             return Layout(
@@ -420,7 +431,8 @@ static class BlockLayout
                 contentWidth,
                 fonts,
                 floats: null,
-                containingHeight: contentHeight);
+                containingHeight: contentHeight,
+                align: align);
         }
 
         var margins =
@@ -629,7 +641,8 @@ static class BlockLayout
     static (float MarginLeft, float ContentWidth) ResolveHorizontal(
         ComputedStyle style,
         float containingWidth,
-        float surround)
+        float surround,
+        TextAlignKind? align)
     {
         var available = Math.Max(0, containingWidth - surround);
         var marginLeft = style.MarginLeft.ResolveOrNull(containingWidth);
@@ -659,10 +672,54 @@ static class BlockLayout
         {
             (null, null) => (Math.Max(0, slack / 2), used),
             (null, not null) => (Math.Max(0, slack - marginRight.Value), used),
-            // Both specified is the over-constrained case, and it shares its outcome with the
-            // auto-right case: the left margin is honoured and the right absorbs the difference.
-            // For left-to-right text that is what CSS 2.1 §10.3.3 requires.
+            // Both specified is the over-constrained case. For left-to-right text CSS 2.1 §10.3.3
+            // honours the left margin and lets the right absorb the difference, unless the
+            // container asked for its blocks aligned.
+            (not null, not null) => (AlignedMargin(marginLeft.Value, marginRight.Value, slack, align), used),
+            // An auto right margin absorbs the difference, and is what switches block alignment
+            // OFF — measured, `margin-right: auto` keeps a child of a centred div at the left edge.
             _ => (marginLeft.Value, used)
+        };
+    }
+
+    /// <summary>
+    /// The left margin of a box whose two horizontal margins were both given, in a container whose
+    /// <see cref="ComputedStyle.BlockAlign"/> may place it.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <paramref name="room"/> is what the container's content width leaves beside the box's
+    /// border box, before either margin is taken out of it.
+    /// </para>
+    /// <para>
+    /// Chromium's rule, measured rather than read off a specification — the HTML Standard words
+    /// "align descendants" loosely enough to admit several readings. What is left after BOTH
+    /// margins is ADDED to the left one: half of it to centre, all of it to align right. So the
+    /// author's margins are kept rather than overridden, and it is the MARGIN box that is aligned:
+    /// <c>margin-left: 20px</c> on a 200px child of an 800px centred container puts the border
+    /// box at 310, where centring the border box would give 300 and honouring the margin alone 20.
+    /// The right margin survives the same way, so a right-aligned child with
+    /// <c>margin-right: 20px</c> ends twenty pixels short of the edge.
+    /// </para>
+    /// <para>
+    /// Only what is left OVER is shared. A box wider than its container stays at its left margin,
+    /// which is the rule an over-constrained box follows everywhere else.
+    /// </para>
+    /// </remarks>
+    internal static float AlignedMargin(float marginLeft, float marginRight, float room, TextAlignKind? align)
+    {
+        var leftover = room - marginLeft - marginRight;
+
+        if (leftover <= 0)
+        {
+            return marginLeft;
+        }
+
+        return align switch
+        {
+            TextAlignKind.Center => marginLeft + leftover / 2,
+            TextAlignKind.Right => marginLeft + leftover,
+            _ => marginLeft
         };
     }
 
@@ -678,9 +735,11 @@ static class BlockLayout
         ComputedStyle style,
         float containingWidth,
         float surround,
-        float width)
+        float width,
+        TextAlignKind? align)
     {
-        var slack = Math.Max(0, containingWidth - surround - width);
+        var room = containingWidth - surround - width;
+        var slack = Math.Max(0, room);
         var marginLeft = style.MarginLeft.ResolveOrNull(containingWidth);
         var marginRight = style.MarginRight.ResolveOrNull(containingWidth);
 
@@ -688,6 +747,7 @@ static class BlockLayout
         {
             (null, null) => slack / 2,
             (null, not null) => Math.Max(0, slack - marginRight.Value),
+            (not null, not null) => AlignedMargin(marginLeft.Value, marginRight.Value, room, align),
             _ => marginLeft.Value
         };
     }
