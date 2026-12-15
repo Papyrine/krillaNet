@@ -12,7 +12,9 @@ public enum HtmlDiagnosticKind
     UnsupportedProperty,
 
     /// <summary>
-    /// An HTML attribute that was read and not applied.
+    /// An HTML attribute that is not rendered the way a browser renders it: read and not applied,
+    /// a value that names nothing, or one applied where a browser ignores it.
+    /// <see cref="HtmlDiagnostic.Reason"/> says which.
     /// </summary>
     IgnoredAttribute,
 

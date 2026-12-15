@@ -1,15 +1,65 @@
 namespace Krilla.Html.Styling;
 
 /// <summary>
-/// Maps HTML's presentational content attributes onto the cascade, which AngleSharp does not do.
+/// Completes and corrects the presentational attributes AngleSharp.Css maps onto the cascade.
 /// </summary>
 /// <remarks>
 /// <para>
-/// HTML defines <c>&lt;table width&gt;</c>, <c>&lt;td bgcolor&gt;</c>, <c>&lt;p align&gt;</c> and
-/// the rest as declarations in an origin of their own, above the user-agent sheet and below every
-/// author rule. AngleSharp performs none of that mapping, so before this they reached the cascade
-/// as nothing at all and were merely REPORTED — a poor answer for markup that reporting tools and
-/// mail merges emit by the thousand.
+/// HTML maps <c>&lt;table width&gt;</c>, <c>&lt;td bgcolor&gt;</c>, <c>&lt;p align&gt;</c> and the
+/// rest onto CSS, as declarations below every author rule. AngleSharp.Css 1.6 performs that mapping
+/// itself — author-origin declarations of specificity zero, ahead of every author rule — so for most
+/// attributes there is nothing left to do here, where this class used to do all of it. Every
+/// attribute it handled was measured against Chrome after the upgrade, one value at a time, and
+/// what is left falls into three kinds.
+/// </para>
+/// <para>
+/// FALLBACKS, for values AngleSharp's mapping refuses and a browser does not. A colour written
+/// without its hash, which AngleSharp hands to the CSS parser and the CSS parser rejects in a
+/// standards-mode document; <c>&lt;font size="5px"&gt;</c> and <c>&lt;hr size="9px"&gt;</c>, which
+/// a browser reads by their leading digits; an <c>&lt;hr size&gt;</c> of one or less, or of nothing
+/// readable, which a browser draws as a single pixel; <c>&lt;img align="center"&gt;</c> and
+/// <c>"abscenter"</c>; and <c>&lt;caption align&gt;</c>, which AngleSharp does not map at all. A
+/// fallback is written only where the cascade holds NOTHING for the property, which keeps it below
+/// every author rule and below AngleSharp's own answer.
+/// </para>
+/// <para>
+/// CORRECTIONS, where AngleSharp's answer is not the browser's, and there is one:
+/// <c>&lt;table border&gt;</c>. AngleSharp writes <c>border: 1px outset gray</c> on the table and
+/// <c>1px inset gray</c> on its cells, which is the HTML Standard's rendering section to the
+/// letter; Chrome derives the bevel from <c>currentColor</c> instead, draws a table carrying
+/// <c>bordercolor</c> SOLID, reads that colour with the legacy parser, and reads a percentage by
+/// its digits. A correction is written where the cascade holds AngleSharp's own value — a constant,
+/// since it comes from a fixed string — and the limitation is the familiar one: an author restating
+/// exactly that value loses to the attribute, <c>ComputeCascadedStyle</c> not exposing origin.
+/// </para>
+/// <para>
+/// And REPORTS, for what is still not drawn the way a browser draws it. A colour only HTML's legacy
+/// parse can read — <c>bgcolor="chucknorris"</c>, which a browser paints <c>#c00000</c> — is
+/// deliberately not painted, for the reason <see cref="Legacy"/> gives. And two things AngleSharp
+/// applies where a browser ignores them, where a value test cannot tell the attribute from an author
+/// rule that is common in its own right: <c>&lt;table align="middle"&gt;</c> centres the table
+/// where Chrome does not, and a list type belonging to the other kind of list —
+/// <c>&lt;ol type="disc"&gt;</c>, <c>&lt;ul type="a"&gt;</c> — is applied where Chrome keeps the
+/// list's own. Correcting those by value would undo <c>table { margin: 0 auto }</c> and
+/// <c>ol { list-style: none }</c>.
+/// </para>
+/// <para>
+/// A value that names nothing at all — <c>align="char"</c>, <c>type="q"</c>, <c>width="abc"</c>,
+/// a <c>face</c> the CSS parser refuses — is SILENT. Measured one at a time, Chrome ignores every
+/// one of them exactly as this does, so the output is the browser's and there is nothing to report:
+/// a value that is a no-op in both engines is a no-op, the same rule <c>float: none</c> follows. This
+/// used to report them, which was invisible until a corpus scenario carried one.
+/// </para>
+/// <para>
+/// Everything else this used to map — the widths and heights, <c>cellspacing</c> and
+/// <c>cellpadding</c>, <c>align</c> and <c>valign</c>, <c>nowrap</c>, <c>noshade</c>,
+/// <c>&lt;font face&gt;</c>, the image spacing attributes and the list types — AngleSharp now maps
+/// the way Chrome draws it, including six the old mapping got WRONG: <c>width="0"</c>, which a
+/// browser ignores; a percentage <c>cellspacing</c>, likewise; <c>&lt;caption
+/// align="left"&gt;</c>, which leaves a caption centred; a <c>face</c> the CSS parser cannot read,
+/// which a browser drops whole rather than quoting into a family name; <c>&lt;menu type&gt;</c>,
+/// which no browser reads; and a hashless colour of other than six digits, which is not the colour
+/// the hash would make it.
 /// </para>
 /// <para>
 /// The declaration <see cref="Apply"/> writes into is the one
@@ -17,112 +67,59 @@ namespace Krilla.Html.Styling;
 /// call rather than a view onto the cascade — so setting a property here affects this element's
 /// resolution and nothing else.
 /// </para>
-/// <para>
-/// A hint is applied only where the cascade has NOTHING for the property, which is what puts it
-/// below every author rule. Where the user-agent sheet supplies a value the hint is meant to beat
-/// — <c>table { border-spacing: 2px }</c>, <c>th { text-align: center }</c>,
-/// <c>ol { list-style-type: decimal }</c> and the rest — the cascaded value is compared against
-/// that known default instead, and the hint wins when the two agree. That is the same
-/// separated-by-VALUE heuristic a pseudo-element's own declarations go through, and it carries the
-/// same limitation: an author who restates the user-agent's own value loses to the attribute. The
-/// alternative is filtering declarations by origin, which <c>ComputeCascadedStyle</c> does not
-/// expose.
-/// </para>
 /// </remarks>
 static class PresentationalHints
 {
     static readonly string[] sides = ["top", "right", "bottom", "left"];
 
     /// <summary>
-    /// The user-agent declarations a hint is allowed to overwrite, keyed by element and property.
+    /// The colour AngleSharp gives a bordered table and its cells when <c>bordercolor</c> names
+    /// none, as the cascade serialises it.
     /// </summary>
-    /// <remarks>
-    /// Every entry was measured out of the cascade rather than read off a stylesheet, because two
-    /// sheets contribute: AngleSharp's own, and <see cref="UserAgentStyles.Corrections"/>. An
-    /// entry naming the wrong string silently stops its hint applying, which is why they are
-    /// listed once here rather than spelled out at each call site.
-    /// </remarks>
-    static readonly Dictionary<string, string[]> defaults = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["table/border-spacing"] = ["2px"],
-        ["td/padding-top"] = ["1px"],
-        ["td/padding-right"] = ["1px"],
-        ["td/padding-bottom"] = ["1px"],
-        ["td/padding-left"] = ["1px"],
-        ["th/padding-top"] = ["1px"],
-        ["th/padding-right"] = ["1px"],
-        ["th/padding-bottom"] = ["1px"],
-        ["th/padding-left"] = ["1px"],
-        ["td/vertical-align"] = ["inherit"],
-        ["th/vertical-align"] = ["inherit"],
-        ["tr/vertical-align"] = ["inherit"],
-        ["thead/vertical-align"] = ["inherit"],
-        ["tbody/vertical-align"] = ["inherit"],
-        ["tfoot/vertical-align"] = ["inherit"],
-        ["th/text-align"] = ["center"],
-        ["caption/text-align"] = ["center"],
-        ["hr/margin-left"] = ["auto"],
-        ["hr/margin-right"] = ["auto"],
-        ["hr/border-top-style"] = ["inset"],
-        ["hr/border-right-style"] = ["inset"],
-        ["hr/border-bottom-style"] = ["inset"],
-        ["hr/border-left-style"] = ["inset"],
-        ["hr/border-top-color"] = ["initial"],
-        ["hr/border-right-color"] = ["initial"],
-        ["hr/border-bottom-color"] = ["initial"],
-        ["hr/border-left-color"] = ["initial"],
-
-        // The nesting chain in `UserAgentStyles.Corrections` gives a list one of three markers by
-        // depth, so a `type` attribute has three values to beat rather than one.
-        ["ul/list-style-type"] = ["disc", "circle", "square"],
-        ["menu/list-style-type"] = ["disc", "circle", "square"],
-        ["ol/list-style-type"] = ["decimal"]
-    };
+    const string gray = "rgba(128, 128, 128, 1)";
 
     /// <summary>
-    /// Writes <paramref name="element"/>'s presentational attributes into
-    /// <paramref name="declaration"/>.
+    /// Writes the fallbacks and corrections for <paramref name="element"/>'s presentational
+    /// attributes into <paramref name="declaration"/>, its cascaded style.
     /// </summary>
     public static void Apply(IElement element, ICssStyleDeclaration declaration) =>
-        Populate(new(element, declaration, null));
+        Populate(new(element, declaration));
 
     /// <summary>
-    /// A declaration nothing reads, for the reporting pass to write its candidate values into.
-    /// </summary>
-    /// <remarks>
-    /// Whether a value is usable is a question only the CSS parser can answer — <c>silver</c> is a
-    /// colour and <c>chucknorris</c> is not, and neither is anything this file could tell apart —
-    /// so the reporting pass needs somewhere to try. An element that is never added to the
-    /// document is the same route a page margin box and a pseudo-element's own declarations take.
-    /// </remarks>
-    static ICssStyleDeclaration Scratch(IElement element) =>
-        element.Owner!.CreateElement("div").GetStyle();
-
-    /// <summary>
-    /// Reports the attributes this understands whose VALUE means nothing — <c>align="char"</c>, a
-    /// <c>bgcolor</c> naming no colour.
+    /// Reports a colour only the legacy parse reads, and what the cascade applies where a browser
+    /// ignores it.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// The same walk <see cref="Apply"/> takes, writing nowhere. Running it twice rather than
-    /// reporting from inside the application is what keeps the two gates separate: a hint applies
-    /// to every element, and a report is owed only for an element a browser would have drawn — so
-    /// this is called from the same place, and under the same <c>display: none</c> check, as every
-    /// other attribute report.
+    /// The same walk <see cref="Apply"/> takes, over a cascade of its own. Running it twice rather
+    /// than reporting from inside the application is what keeps the two gates separate: a hint
+    /// applies to every element, and a report is owed only for an element a browser would have
+    /// drawn — so this is called from the same place, and under the same <c>display: none</c>
+    /// check, as every other attribute report.
     /// </para>
     /// <para>
-    /// Reported here rather than by <see cref="UnsupportedAttributes"/>, which is left with the
-    /// attributes that reach no property at all. Splitting it that way is what keeps the
-    /// diagnostic invariant true through the change: an attribute stops being reported exactly
-    /// when it starts being applied.
+    /// The cascade is asked for only when a report needs it, because this runs for every element
+    /// carrying an attribute.
     /// </para>
     /// </remarks>
-    public static void Report(IElement element, Action<HtmlDiagnostic>? sink) =>
-        Populate(new(element, Scratch(element), sink));
+    public static void Report(
+        IElement element,
+        Func<ICssStyleDeclaration> cascade,
+        Action<HtmlDiagnostic>? sink) =>
+        Populate(new(element, cascade, sink));
 
     static void Populate(Hints hints)
     {
-        switch (hints.Element.LocalName)
+        var element = hints.Element;
+
+        // A cell's hints come from its TABLE too, so a bare `<td>` still has something to read.
+        if (element.Attributes.Length == 0 &&
+            element.LocalName is not ("td" or "th"))
+        {
+            return;
+        }
+
+        switch (element.LocalName)
         {
             case "table":
                 Table(hints);
@@ -135,349 +132,164 @@ static class PresentationalHints
             case "thead":
             case "tbody":
             case "tfoot":
-                Row(hints);
+                hints.Colour("bgcolor", "background-color");
                 break;
             case "caption":
                 Caption(hints);
-                break;
-            case "p":
-            case "div":
-            case "h1":
-            case "h2":
-            case "h3":
-            case "h4":
-            case "h5":
-            case "h6":
-                hints.Map("align", Align, "text-align");
                 break;
             case "hr":
                 Rule(hints);
                 break;
             case "font":
-                hints.Map("color", Color, "color");
-                hints.Map("face", Families, "font-family");
-                hints.Map("size", Size, "font-size");
+                hints.Colour("color", "color");
+
+                if (hints.Raw("size") is {} size &&
+                    Size(size) is {} keyword)
+                {
+                    hints.Set("font-size", keyword);
+                }
+
                 break;
             case "body":
-                hints.Map("bgcolor", Color, "background-color");
-                hints.Map("text", Color, "color");
+                hints.Colour("bgcolor", "background-color");
+                hints.Colour("text", "color");
                 break;
             case "img":
                 Image(hints);
                 break;
             case "ol":
-                hints.Map("type", Ordered, "list-style-type");
+                List(hints, ordered: true);
                 break;
             case "ul":
-            case "menu":
-                hints.Map("type", Unordered, "list-style-type");
-                break;
-            case "li":
-                hints.Map("type", Marker, "list-style-type");
+                List(hints, ordered: false);
                 break;
         }
-    }
-
-    /// <summary>
-    /// <c>&lt;hr&gt;</c>, whose four attributes reach six properties between them.
-    /// </summary>
-    /// <remarks>
-    /// A rule is a zero-height box drawn entirely by its 1px border, so <c>size</c> asks for a
-    /// THICKER BOX rather than a thicker line and the two border pixels come out of it. Measured:
-    /// <c>size="9"</c> is nine pixels tall with a colour and nine without one, so the subtraction
-    /// happens either way — where HTML's own wording reads as though a coloured rule keeps the
-    /// whole of the number.
-    /// </remarks>
-    static void Rule(Hints hints)
-    {
-        hints.Map("width", Pixels, "width");
-
-        switch (hints.Raw("align")?.Trim().ToLowerInvariant())
-        {
-            case "left":
-                hints.Set("margin-left", "0");
-                hints.Set("margin-right", "auto");
-                break;
-            case "right":
-                hints.Set("margin-left", "auto");
-                hints.Set("margin-right", "0");
-                break;
-            case "center":
-                hints.Set("margin-left", "auto");
-                hints.Set("margin-right", "auto");
-                break;
-            case {} other:
-                hints.Report("align", other);
-                break;
-        }
-
-        // A rule drawn flat rather than carved: `border-style: solid`, and the box FILLED with the
-        // colour rather than merely outlined in it. Measured, and the fill is the half a reading of
-        // HTML's own wording misses — without it a `size="9"` rule is a nine-pixel white bar with
-        // a hairline around it. `noshade` on its own is grey, which is neither the element's colour
-        // nor the pair a carved rule derives from its own.
-        if (hints.Has("noshade") || hints.Has("color"))
-        {
-            foreach (var side in sides)
-            {
-                hints.Set($"border-{side}-style", "solid");
-            }
-
-            var colour = hints.Raw("color") is {} named ? Color(named) : "gray";
-
-            if (colour is null)
-            {
-                hints.Report("color", hints.Raw("color"));
-            }
-            else
-            {
-                foreach (var side in sides)
-                {
-                    hints.Set($"border-{side}-color", colour);
-                }
-
-                hints.Set("background-color", colour);
-            }
-        }
-
-        if (hints.Raw("size") is not {} declared)
-        {
-            return;
-        }
-
-        if (Integer(declared) is not {} size)
-        {
-            hints.Report("size", declared);
-        }
-        else if (size > 1)
-        {
-            hints.Set("height", $"{size - 2}px");
-        }
-    }
-
-    static void Image(Hints hints)
-    {
-        // `align` is the one attribute here reaching two different properties by value: the
-        // horizontal keywords float the picture and the vertical ones align it on its line.
-        switch (hints.Raw("align")?.Trim().ToLowerInvariant())
-        {
-            case "left":
-                hints.Set("float", "left");
-                break;
-            case "right":
-                hints.Set("float", "right");
-                break;
-            case "top":
-            case "middle":
-            case "bottom":
-                hints.Map("align", VerticalAlign, "vertical-align");
-                break;
-            case {} other:
-                hints.Report("align", other);
-                break;
-        }
-
-        if (hints.Raw("border") is {} border)
-        {
-            if (Integer(border) is not {} width)
-            {
-                hints.Report("border", border);
-            }
-            else
-            {
-                foreach (var side in sides)
-                {
-                    hints.Set($"border-{side}-width", $"{width}px");
-                    hints.Set($"border-{side}-style", "solid");
-                }
-            }
-        }
-
-        hints.Map("hspace", Pixels, "margin-left", "margin-right");
-        hints.Map("vspace", Pixels, "margin-top", "margin-bottom");
-    }
-
-    /// <summary>
-    /// One element's hints in progress: the attributes to read, the declaration to write, and
-    /// where an unusable value is reported. Exactly one of the two is supplied.
-    /// </summary>
-    sealed class Hints(
-        IElement element,
-        ICssStyleDeclaration declaration,
-        Action<HtmlDiagnostic>? sink)
-    {
-        public IElement Element => element;
-
-        /// <summary>Whether <paramref name="attribute"/> is present at all.</summary>
-        public bool Has(string attribute) =>
-            element.HasAttribute(attribute);
-
-        /// <summary>The raw value of <paramref name="attribute"/>, or null when it is absent.</summary>
-        public string? Raw(string attribute) =>
-            element.GetAttribute(attribute);
-
-        /// <summary>
-        /// Sets <paramref name="property"/>, unless an author rule already decided it.
-        /// </summary>
-        public void Set(string property, string value)
-        {
-            var declared = declaration.GetPropertyValue(property);
-
-            if (declared.Length != 0 &&
-                !(defaults.TryGetValue($"{element.LocalName}/{property}", out var fallback) &&
-                  fallback.Contains(declared, StringComparer.OrdinalIgnoreCase)))
-            {
-                return;
-            }
-
-            declaration.SetProperty(property, value);
-        }
-
-        /// <summary>
-        /// Reads <paramref name="attribute"/>, converts it, and writes the result to every named
-        /// property. Reports it when it is present and converts to nothing.
-        /// </summary>
-        public void Map(string attribute, Func<string, string?> convert, params string[] properties)
-        {
-            if (element.GetAttribute(attribute) is not {} raw)
-            {
-                return;
-            }
-
-            if (convert(raw) is not {} value)
-            {
-                Report(attribute, raw);
-                return;
-            }
-
-            foreach (var property in properties)
-            {
-                Set(property, value);
-            }
-
-            // A property still empty is one the CSS parser refused the value for, which is the
-            // only failure this cannot see coming. An author rule winning leaves it non-empty, so
-            // the two cases stay apart without either being tested for.
-            if (declaration.GetPropertyValue(properties[0]).Length == 0)
-            {
-                Report(attribute, raw);
-            }
-        }
-
-        public void Report(string attribute, string? value) =>
-            Diagnostic.Attribute(
-                sink,
-                element.LocalName,
-                attribute,
-                value is {Length: > 0} ? value : null,
-                "names nothing this maps onto CSS");
     }
 
     static void Table(Hints hints)
     {
-        hints.Map("width", Pixels, "width");
-        hints.Map("height", Pixels, "height");
-        hints.Map("bgcolor", Color, "background-color");
-        hints.Map("cellspacing", Spacing, "border-spacing");
+        hints.Colour("bgcolor", "background-color");
 
-        // `align` FLOATS a table, where the same attribute on a paragraph aligns its text.
-        // Centring is the exception and is the auto-margin idiom, a floated box having no centre.
-        if (hints.Raw("align") is {} align)
+        // `align` FLOATS a table, where the same attribute on a paragraph aligns its text, and
+        // centring is the auto-margin idiom. AngleSharp centres on `middle` as well, which Chrome
+        // does not — measured, the table stays at the start edge.
+        if (hints.Reporting &&
+            hints.Raw("align") is {} align &&
+            align.Trim().Equals("middle", StringComparison.OrdinalIgnoreCase) &&
+            hints.Declared("margin-left") == "auto" &&
+            hints.Declared("margin-right") == "auto")
         {
-            switch (align.Trim().ToLowerInvariant())
-            {
-                case "left":
-                    hints.Set("float", "left");
-                    break;
-                case "right":
-                    hints.Set("float", "right");
-                    break;
-                case "center":
-                    hints.Set("margin-left", "auto");
-                    hints.Set("margin-right", "auto");
-                    break;
-                default:
-                    hints.Report("align", align);
-                    break;
-            }
+            hints.Diverges("align", align);
         }
 
-        if (hints.Raw("border") is {} declared)
+        if (hints.Raw("border") is not {} border)
         {
-            if (Integer(declared) is not {} border)
-            {
-                hints.Report("border", declared);
-            }
-            else
-            {
-                foreach (var side in sides)
-                {
-                    hints.Set($"border-{side}-width", $"{border}px");
-                    hints.Set($"border-{side}-style", border > 0 ? "outset" : "none");
-                }
-            }
+            return;
+        }
+
+        var bordercolor = hints.Raw("bordercolor");
+
+        // A percentage is read by its digits, where AngleSharp reads it as one pixel.
+        var width = $"{Integer(border) ?? 1}px";
+        var theirs = width;
+
+        if (Percentage(border))
+        {
+            theirs = "1px";
+        }
+
+        var style = "outset";
+
+        if (bordercolor is {Length: > 0})
+        {
+            style = "solid";
+        }
+
+        var colour = BorderColour(bordercolor);
+
+        foreach (var side in sides)
+        {
+            hints.Set($"border-{side}-width", width, replacing: theirs);
+            hints.Set($"border-{side}-style", style, replacing: "outset");
+            hints.Set($"border-{side}-color", colour, replacing: gray);
+        }
+
+        // Without `border` the colour reaches nothing, in Chrome as here, so it is only worth
+        // reporting where it was meant to draw something.
+        if (hints.Reporting &&
+            bordercolor is not null &&
+            LegacyOnly(bordercolor) &&
+            hints.Declared("border-top-color").Length == 0)
+        {
+            hints.Report("bordercolor", bordercolor);
         }
     }
 
     static void Cell(Hints hints)
     {
-        hints.Map("width", Pixels, "width");
-        hints.Map("height", Pixels, "height");
-        hints.Map("bgcolor", Color, "background-color");
-        hints.Map("align", Align, "text-align");
-        hints.Map("valign", VerticalAlign, "vertical-align");
+        hints.Colour("bgcolor", "background-color");
 
-        if (hints.Element.HasAttribute("nowrap"))
-        {
-            hints.Set("white-space", "nowrap");
-        }
-
-        // `cellpadding` and `border` are declared on the TABLE and land on its cells, which is the
-        // one place a hint is not a property of the element carrying the attribute. A cell reached
-        // through `display: table-cell` rather than through markup has no such ancestor and gets
-        // nothing, which is also what a browser does.
-        if (hints.Element.Closest("table") is not {} table)
+        // `border` is declared on the TABLE and lands on its cells, which is the one place a hint
+        // is not a property of the element carrying the attribute. A cell reached through
+        // `display: table-cell` rather than through markup has no such ancestor and gets nothing,
+        // which is also what a browser does.
+        if (hints.Element.Closest("table") is not {} table ||
+            table.GetAttribute("border") is not {} border ||
+            Integer(border) == 0)
         {
             return;
         }
 
-        if (Integer(table.GetAttribute("cellpadding")) is {} padding)
+        var bordercolor = table.GetAttribute("bordercolor");
+        var style = "inset";
+
+        if (bordercolor is {Length: > 0})
         {
-            foreach (var side in sides)
-            {
-                hints.Set($"padding-{side}", $"{padding}px");
-            }
+            style = "solid";
         }
 
-        if (Integer(table.GetAttribute("border")) > 0)
+        var colour = BorderColour(bordercolor);
+
+        foreach (var side in sides)
         {
-            foreach (var side in sides)
-            {
-                hints.Set($"border-{side}-width", "1px");
-                hints.Set($"border-{side}-style", "inset");
-            }
+            hints.Set($"border-{side}-width", "1px");
+            hints.Set($"border-{side}-style", style, replacing: "inset");
+            hints.Set($"border-{side}-color", colour, replacing: gray);
         }
     }
 
-    static void Row(Hints hints)
+    /// <summary>
+    /// The colour a bordered table draws its own border and its cells' in: the
+    /// <c>bordercolor</c> it names, read the legacy way, or <c>currentColor</c> where it names
+    /// none.
+    /// </summary>
+    /// <remarks>
+    /// <c>currentColor</c> rather than AngleSharp's <c>gray</c> is what puts a table's bevel on the
+    /// shades its own text colour derives: measured, <c>&lt;table border="1"&gt;</c> in black text
+    /// draws <c>#a8a8a8</c> over <c>#545454</c> where grey gives <c>#d4d4d4</c> over
+    /// <c>#2c2c2c</c>, and in <c>#3366cc</c> text it draws <c>#3f7fff</c> over <c>#1e3c78</c>.
+    /// </remarks>
+    static string BorderColour(string? bordercolor)
     {
-        hints.Map("height", Pixels, "height");
-        hints.Map("bgcolor", Color, "background-color");
-        hints.Map("align", Align, "text-align");
-        hints.Map("valign", VerticalAlign, "vertical-align");
+        if (bordercolor is not {Length: > 0})
+        {
+            return "currentcolor";
+        }
+
+        return Legacy(bordercolor) ?? bordercolor.Trim();
     }
 
+    /// <summary>
+    /// <c>&lt;caption align&gt;</c>, which AngleSharp does not map.
+    /// </summary>
+    /// <remarks>
+    /// <c>top</c> and <c>bottom</c> choose the side the caption sits on. <c>left</c> and
+    /// <c>right</c> are not mapped onto <c>text-align</c>, which is what this used to do and what a
+    /// reading of the attribute suggests: measured, Chrome keeps the caption centred.
+    /// </remarks>
     static void Caption(Hints hints)
     {
-        // The only attribute here that maps onto two different properties depending on its value:
-        // `top` and `bottom` choose the side the caption sits on, `left` and `right` align its
-        // text.
-        if (hints.Raw("align") is not {} align)
-        {
-            return;
-        }
-
-        switch (align.Trim().ToLowerInvariant())
+        switch (hints.Raw("align")?.Trim().ToLowerInvariant())
         {
             case "top":
                 hints.Set("caption-side", "top");
@@ -485,93 +297,91 @@ static class PresentationalHints
             case "bottom":
                 hints.Set("caption-side", "bottom");
                 break;
-            case "left":
-            case "right":
-                hints.Map("align", Align, "text-align");
-                break;
-            default:
-                hints.Report("align", align);
-                break;
         }
-    }
-
-    static string? Spacing(string value)
-    {
-        if (Integer(value) is {} spacing)
-        {
-            return $"{spacing}px";
-        }
-
-        return null;
     }
 
     /// <summary>
-    /// <c>&lt;font face&gt;</c>, which is a comma-separated family list already — but of BARE
-    /// names, where CSS needs anything holding a space quoted.
-    /// </summary>
-    static string? Families(string value)
-    {
-        var names = value
-            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(Quoted)
-            .ToArray();
-
-        if (names.Length == 0)
-        {
-            return null;
-        }
-
-        return string.Join(", ", names);
-    }
-
-    static string Quoted(string name)
-    {
-        if (name.StartsWith('"') || name.StartsWith('\''))
-        {
-            return name;
-        }
-
-        return $"\"{name}\"";
-    }
-
-    /// <summary>
-    /// <c>&lt;font size&gt;</c>, which is a level from 1 to 7 rather than a length, and may be
-    /// written relative to the middle of that range.
+    /// <c>&lt;hr&gt;</c>, whose <c>size</c> AngleSharp reads more strictly than a browser does.
     /// </summary>
     /// <remarks>
-    /// The relative form is relative to 3 rather than to the parent's own level, which is what
-    /// HTML says and what stops a nested <c>&lt;font size="+1"&gt;</c> growing without bound.
+    /// A rule is a zero-height box drawn entirely by its 1px border, so <c>size</c> asks for a
+    /// THICKER BOX rather than a thicker line and the two border pixels come out of it. AngleSharp
+    /// gets that right for a plain positive number and maps nothing else, where Chrome reads the
+    /// leading digits — <c>size="9px"</c> is nine pixels tall — and treats a size of one or less, or
+    /// of nothing it can read, as a single-pixel rule: the bottom border goes and the top one stays.
+    /// So a rule whose <c>size</c> is <c>"0"</c>, <c>"abc"</c> or empty is one pixel tall rather
+    /// than the two an unsized rule is.
     /// </remarks>
-    static string? Size(string value)
+    static void Rule(Hints hints)
     {
-        var text = value.Trim();
+        hints.Colour("color", "color", "background-color");
 
-        if (text.Length == 0)
+        if (hints.Raw("size") is not {} declared)
         {
-            return null;
+            return;
         }
 
-        var relative = text[0] is '+' or '-';
+        var size = Signed(declared);
 
-        if (Integer(relative ? text[1..] : text) is not {} number)
+        if (size > 1)
         {
-            return null;
+            hints.Set("height", $"{size - 2}px");
+        }
+        else
+        {
+            hints.Set("border-bottom-width", "0", replacing: "1px");
+        }
+    }
+
+    /// <summary>
+    /// <c>&lt;img align&gt;</c>, of which AngleSharp maps the floats and seven of the vertical
+    /// keywords — <c>middle</c> onto <c>-webkit-baseline-middle</c>, as Chromium does — and misses
+    /// two of a browser's aliases.
+    /// </summary>
+    static void Image(Hints hints)
+    {
+        switch (hints.Raw("align")?.Trim().ToLowerInvariant())
+        {
+            case "center":
+                hints.Set("vertical-align", "-webkit-baseline-middle");
+                break;
+            case "abscenter":
+                hints.Set("vertical-align", "middle");
+                break;
+        }
+    }
+
+    /// <summary>
+    /// <c>type</c> on a list, which AngleSharp maps from either list's values and Chrome only from
+    /// the list's own.
+    /// </summary>
+    /// <remarks>
+    /// Measured: <c>&lt;ol type="disc"&gt;</c>, <c>"none"</c> and <c>"CIRCLE"</c> are numbered, and
+    /// <c>&lt;ul type="a"&gt;</c> and <c>"i"</c> keep their disc. The cascade carries AngleSharp's
+    /// answer, and it is reported rather than undone, because the value undoing it would have to be
+    /// told apart from <c>ol { list-style: none }</c>. An item takes either list's values, in
+    /// Chrome as in AngleSharp, an item not knowing which kind of list it is in.
+    /// </remarks>
+    static void List(Hints hints, bool ordered)
+    {
+        if (!hints.Reporting ||
+            hints.Raw("type") is not {} type)
+        {
+            return;
         }
 
-        var level = relative
-            ? 3 + (text[0] == '-' ? -number : number)
-            : number;
+        var foreign = Ordered(type);
 
-        return Math.Clamp(level, 1, 7) switch
+        if (ordered)
         {
-            1 => "x-small",
-            2 => "small",
-            3 => "medium",
-            4 => "large",
-            5 => "x-large",
-            6 => "xx-large",
-            _ => "xxx-large"
-        };
+            foreign = Unordered(type);
+        }
+
+        if (foreign is not null &&
+            string.Equals(hints.Declared("list-style-type"), foreign, StringComparison.OrdinalIgnoreCase))
+        {
+            hints.Diverges("type", type);
+        }
     }
 
     static string? Ordered(string value) =>
@@ -591,44 +401,58 @@ static class PresentationalHints
             "disc" => "disc",
             "circle" => "circle",
             "square" => "square",
+            "none" => "none",
             _ => null
         };
 
     /// <summary>
-    /// <c>&lt;li type&gt;</c>, which takes either list's values, an item not knowing which kind of
-    /// list it is in.
+    /// <c>&lt;font size&gt;</c>, which is a level from 1 to 7 rather than a length, and may be
+    /// written relative to the middle of that range.
     /// </summary>
-    static string? Marker(string value) =>
-        Ordered(value) ?? Unordered(value);
-
-    /// <summary>
-    /// A dimension attribute as a CSS length: a bare number is pixels, and a percentage stays one.
-    /// </summary>
-    static string? Pixels(string value)
+    /// <remarks>
+    /// The relative form is relative to 3 rather than to the parent's own level, which is what
+    /// HTML says and what stops a nested <c>&lt;font size="+1"&gt;</c> growing without bound. Read
+    /// by its leading digits, as a browser reads it: AngleSharp requires the whole value to be a
+    /// number, so <c>size="5px"</c> reached nothing where Chrome draws it <c>x-large</c>.
+    /// </remarks>
+    static string? Size(string value)
     {
         var text = value.Trim();
 
-        if (text.EndsWith('%'))
+        if (text.Length == 0)
         {
-            if (Integer(text[..^1]) is {} percent)
-            {
-                return $"{percent}%";
-            }
-
             return null;
         }
 
-        if (Integer(text) is {} pixels)
+        var relative = text[0] is '+' or '-';
+
+        if (Integer(relative ? text[1..] : text) is not {} number)
         {
-            return $"{pixels}px";
+            return null;
         }
 
-        return null;
+        var level = number;
+
+        if (relative)
+        {
+            level = 3 + (text[0] == '-' ? -number : number);
+        }
+
+        return Math.Clamp(level, 1, 7) switch
+        {
+            1 => "x-small",
+            2 => "small",
+            3 => "medium",
+            4 => "large",
+            5 => "x-large",
+            6 => "xx-large",
+            _ => "xxx-large"
+        };
     }
 
     /// <summary>
     /// HTML's non-negative integer parse: leading digits win and trailing rubbish is ignored,
-    /// which is what makes <c>width="300px"</c> in a legacy document mean 300.
+    /// which is what makes <c>size="9px"</c> in a legacy document mean 9.
     /// </summary>
     static int? Integer(string? value)
     {
@@ -651,71 +475,165 @@ static class PresentationalHints
             return null;
         }
 
-        return int.Parse(text[..length]);
+        if (int.TryParse(text.AsSpan(0, length), out var number))
+        {
+            return number;
+        }
+
+        return int.MaxValue;
     }
 
-    static string? Align(string value) =>
-        value.Trim().ToLowerInvariant() switch
-        {
-            "left" => "left",
-            "right" => "right",
-            "center" or "middle" => "center",
-            "justify" => "justify",
-            _ => null
-        };
+    /// <summary>
+    /// A signed integer by its leading digits, and zero where there are none — how a browser reads
+    /// <c>&lt;hr size&gt;</c>.
+    /// </summary>
+    static int Signed(string value)
+    {
+        var text = value.Trim();
+        var negative = text.StartsWith('-');
 
-    static string? VerticalAlign(string value) =>
-        value.Trim().ToLowerInvariant() switch
+        if (negative ||
+            text.StartsWith('+'))
         {
-            "top" => "top",
-            "middle" => "middle",
-            "bottom" => "bottom",
-            "baseline" => "baseline",
-            _ => null
-        };
+            text = text[1..];
+        }
+
+        var number = Integer(text) ?? 0;
+
+        if (negative)
+        {
+            return -number;
+        }
+
+        return number;
+    }
+
+    /// <summary>Whether a dimension attribute's digits are followed by a percent sign.</summary>
+    static bool Percentage(string value)
+    {
+        var text = value.Trim();
+        var length = 0;
+
+        while (length < text.Length &&
+               char.IsAsciiDigit(text[length]))
+        {
+            length++;
+        }
+
+        return length > 0 &&
+               length < text.Length &&
+               text[length] == '%';
+    }
 
     /// <summary>
-    /// HTML's legacy colour parse, narrowed to what a document actually contains: the value as
-    /// written, and a bare <c>ff0000</c> given the hash it omitted.
+    /// HTML's rules for parsing a legacy colour value, for a value made of hex digits alone, or
+    /// null for anything else.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Whether the value is a colour at all is left to the CSS parser, which is the only thing
-    /// that knows the named ones — and it has to be, because the cascade normalises <c>silver</c>
-    /// into an <c>rgba()</c> long before anything here would see it.
+    /// The value a browser draws for a colour attribute AngleSharp hands to the CSS parser and the
+    /// CSS parser refuses. Not merely the value with a hash added: the legacy algorithm pads the
+    /// digits to a multiple of three and takes the first two of each third, so
+    /// <c>bgcolor="fff"</c> is <c>#0f0f0f</c> rather than white and <c>"dde6f0aa"</c> is
+    /// <c>#dd6faa</c> — both measured. Only six digits come out the way the hash would have them.
     /// </para>
     /// <para>
-    /// The full legacy algorithm truncates, pads and reinterprets anything at all as a colour —
-    /// <c>bgcolor="chucknorris"</c> famously being red. That is faithful and useless: a value
-    /// nothing recognises is far more likely to be a mistake than a colour, and turning it into one
-    /// would paint a background nobody asked for. It is reported instead.
+    /// The full algorithm turns anything at all into a colour, by reading every character that is
+    /// not a hex digit as a zero — <c>bgcolor="chucknorris"</c> is famously red. That is faithful
+    /// and unhelpful: a value naming nothing is far more likely to be a mistake than a colour, and
+    /// turning it into one would paint a background nobody asked for. It is reported instead,
+    /// which is why this takes nothing but hex digits.
     /// </para>
     /// </remarks>
-    static string? Color(string value)
+    static string? Legacy(string value)
     {
         var text = value.Trim();
 
-        if (text.Length == 0)
+        if (text.Length == 4 &&
+            text[0] == '#' &&
+            IsHex(text.AsSpan(1)))
+        {
+            return $"#{text[1]}{text[1]}{text[2]}{text[2]}{text[3]}{text[3]}";
+        }
+
+        if (text.Length > 128)
+        {
+            text = text[..128];
+        }
+
+        if (text.StartsWith('#'))
+        {
+            text = text[1..];
+        }
+
+        if (text.Length == 0 ||
+            !IsHex(text))
         {
             return null;
         }
 
-        if (Hex(text))
+        while (text.Length % 3 != 0)
         {
-            return $"#{text}";
+            text += '0';
         }
 
-        return text;
+        var length = text.Length / 3;
+        var red = text[..length];
+        var green = text.Substring(length, length);
+        var blue = text[(length * 2)..];
+
+        if (length > 8)
+        {
+            red = red[^8..];
+            green = green[^8..];
+            blue = blue[^8..];
+            length = 8;
+        }
+
+        while (length > 2 &&
+               red[0] == '0' &&
+               green[0] == '0' &&
+               blue[0] == '0')
+        {
+            red = red[1..];
+            green = green[1..];
+            blue = blue[1..];
+            length--;
+        }
+
+        if (length > 2)
+        {
+            red = red[..2];
+            green = green[..2];
+            blue = blue[..2];
+        }
+
+        return $"#{Channel(red):x2}{Channel(green):x2}{Channel(blue):x2}";
     }
 
-    /// <summary>Whether <paramref name="text"/> is a hash colour written without its hash.</summary>
-    static bool Hex(string text)
+    /// <summary>
+    /// Whether a browser's legacy parse reads <paramref name="value"/> as a colour at all, which it
+    /// does for anything but an empty value and <c>transparent</c>.
+    /// </summary>
+    /// <remarks>
+    /// The test for whether a colour attribute nothing here applied is worth reporting. A value
+    /// the legacy parse refuses is ignored by a browser as well — measured, <c>bgcolor=""</c> and
+    /// <c>bgcolor="transparent"</c> paint nothing in Chrome — so the output is already the
+    /// browser's.
+    /// </remarks>
+    static bool LegacyOnly(string value)
     {
-        if (text.Length is not (3 or 4 or 6 or 8))
-        {
-            return false;
-        }
+        var text = value.Trim();
 
+        return text.Length != 0 &&
+               !text.Equals("transparent", StringComparison.OrdinalIgnoreCase);
+    }
+
+    static int Channel(string digits) =>
+        int.Parse(digits, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+
+    static bool IsHex(ReadOnlySpan<char> text)
+    {
         foreach (var digit in text)
         {
             if (!char.IsAsciiHexDigit(digit))
@@ -725,5 +643,107 @@ static class PresentationalHints
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// One element's hints in progress: the attributes to read, the cascade to write, and where a
+    /// report goes when there is one to make.
+    /// </summary>
+    sealed class Hints
+    {
+        readonly Func<ICssStyleDeclaration>? resolve;
+        readonly Action<HtmlDiagnostic>? sink;
+        ICssStyleDeclaration? declaration;
+
+        public Hints(IElement element, ICssStyleDeclaration declaration)
+        {
+            Element = element;
+            this.declaration = declaration;
+        }
+
+        public Hints(IElement element, Func<ICssStyleDeclaration> resolve, Action<HtmlDiagnostic>? sink)
+        {
+            Element = element;
+            this.resolve = resolve;
+            this.sink = sink;
+        }
+
+        public IElement Element { get; }
+
+        /// <summary>Whether this pass reports, rather than applies.</summary>
+        public bool Reporting => sink is not null;
+
+        ICssStyleDeclaration Declaration => declaration ??= resolve!();
+
+        /// <summary>The raw value of <paramref name="attribute"/>, or null when it is absent.</summary>
+        public string? Raw(string attribute) =>
+            Element.GetAttribute(attribute);
+
+        /// <summary>What the cascade holds for <paramref name="property"/>, empty for nothing.</summary>
+        public string Declared(string property) =>
+            Declaration.GetPropertyValue(property);
+
+        /// <summary>
+        /// Sets <paramref name="property"/> where the cascade holds nothing for it, or holds
+        /// <paramref name="replacing"/> — the value a correction exists to overwrite.
+        /// </summary>
+        public void Set(string property, string value, string? replacing = null)
+        {
+            var declared = Declared(property);
+
+            if (declared.Length != 0 &&
+                !string.Equals(declared, replacing, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            Declaration.SetProperty(property, value);
+        }
+
+        /// <summary>
+        /// A colour attribute: AngleSharp's own mapping where the CSS parser accepted the value,
+        /// the legacy reading of its hex digits where it did not, and a report where only the
+        /// legacy parse's reading of other characters would name one.
+        /// </summary>
+        public void Colour(string attribute, params string[] properties)
+        {
+            if (Raw(attribute) is not {} raw)
+            {
+                return;
+            }
+
+            if (Legacy(raw) is {} legacy)
+            {
+                foreach (var property in properties)
+                {
+                    Set(property, legacy);
+                }
+            }
+
+            // Still empty is a value nothing here could read. An author rule winning leaves it
+            // non-empty, so the two cases stay apart without either being tested for.
+            if (Reporting &&
+                LegacyOnly(raw) &&
+                Declared(properties[0]).Length == 0)
+            {
+                Report(attribute, raw);
+            }
+        }
+
+        public void Report(string attribute, string value) =>
+            Diagnostic.Attribute(
+                sink,
+                Element.LocalName,
+                attribute,
+                value,
+                "a colour only HTML's legacy parse reads, which is not applied");
+
+        public void Diverges(string attribute, string value) =>
+            Diagnostic.Attribute(
+                sink,
+                Element.LocalName,
+                attribute,
+                value,
+                "applied by the cascade, where a browser ignores it");
     }
 }

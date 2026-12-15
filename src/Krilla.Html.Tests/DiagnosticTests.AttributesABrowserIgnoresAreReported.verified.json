@@ -1,0 +1,23 @@
+﻿[
+  {
+    "Kind": "IgnoredAttribute",
+    "Element": "table",
+    "Name": "align",
+    "Value": "middle",
+    "Reason": "applied by the cascade, where a browser ignores it"
+  },
+  {
+    "Kind": "IgnoredAttribute",
+    "Element": "ol",
+    "Name": "type",
+    "Value": "disc",
+    "Reason": "applied by the cascade, where a browser ignores it"
+  },
+  {
+    "Kind": "IgnoredAttribute",
+    "Element": "ul",
+    "Name": "type",
+    "Value": "a",
+    "Reason": "applied by the cascade, where a browser ignores it"
+  }
+]

@@ -1846,6 +1846,8 @@ static class StyleResolver
                 return VerticalAlignKind.TextTop;
             case "text-bottom":
                 return VerticalAlignKind.TextBottom;
+            case "-webkit-baseline-middle":
+                return VerticalAlignKind.BaselineMiddle;
             case "baseline":
                 return VerticalAlignKind.Baseline;
         }

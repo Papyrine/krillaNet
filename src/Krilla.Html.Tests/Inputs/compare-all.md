@@ -1,4 +1,4 @@
-# All scenarios (162)
+# All scenarios (163)
 
 The browser reference (left) beside the page Krilla.Html produced (right). `AE` is the fraction of pixels that differ and `SSIM` is structural similarity; neither is asserted. The worst offset is the largest positional disagreement in CSS pixels between the rendered element geometry and the browser's, and is the number to watch — it reaches zero exactly when the layout is right.
 
@@ -166,6 +166,7 @@ The browser reference (left) beside the page Krilla.Html produced (right). `AE` 
 - [ua/list_markers](#ua-list_markers)
 - [ua/paragraphs](#ua-paragraphs)
 - [ua/presentational](#ua-presentational)
+- [ua/presentational_images](#ua-presentational_images)
 - [ua/presentational_text](#ua-presentational_text)
 
 </details>
@@ -6002,9 +6003,12 @@ before the corrections every gap in an unstyled document was 12% too large.
 
 # ua/presentational
 
-The presentational content attributes, which HTML maps onto CSS in an origin of their own —
-above the user-agent sheet, below every author rule — and which AngleSharp maps not at all. Before
-this they reached the cascade as nothing and were merely reported.
+The presentational content attributes on a table, which HTML maps onto CSS as declarations below
+every author rule. AngleSharp.Css 1.6 performs most of that mapping itself; `PresentationalHints`
+supplies the values its mapping refuses and corrects the one it gets wrong, which is the bordered
+table's colour. Every row here was measured against Chrome with both halves in place, and with
+each removed: with AngleSharp's mapping alone the scenario is up to 54px out, and with the hints as
+they stood before they were rewritten over it, 106px.
 
 It is a `ua/` scenario because it has to be. `flatten.css` writes `* { margin: 0; padding: 0 }` and
 a `table, td, th` rule beside it, which are author declarations and therefore beat a hint outright
@@ -6017,46 +6021,60 @@ What each row is for:
   `valign` on a row, `align`, `bgcolor` and `nowrap` on the cells. `#held` and `#loose` hold the
   same phrase and only one of them may wrap, which is what makes `nowrap` visible in the row's
   height rather than only in its width.
-- `#framed` — `border="2"`, which is the one attribute mapping onto three properties at once and
-  the only one that reaches an element it was not written on: the table gets a 2px `outset` and
-  every cell inside it a 1px `inset`. `cellspacing="6"` separates them so both are measurable.
-  A `border-color` is declared for both in `input.css`, deliberately — see below.
-- `#captioned` — `<caption align="bottom">`, which is `caption-side` and nothing else. It found
-  that the property was read off the TABLE's style alone, so a declaration on the caption itself —
-  which is what this attribute is — reached nothing at all. It is inherited now and read off the
-  caption, so the usual spelling on the table still works.
+- `#framed` — `border="2"`, the one attribute that reaches elements it was not written on: the
+  table gets a 2px `outset` and every cell inside it a 1px `inset`. `cellspacing="6"` separates them
+  so both are measurable. Its colours are declared in `input.css`, which is the case of an author
+  rule beating the colour the attribute implies.
+- `#captioned` — `<caption align="bottom">`, which is `caption-side` and nothing else, and which
+  AngleSharp does not map. It found that the property was read off the TABLE's style alone, so a
+  declaration on the caption itself — which is what this attribute is — reached nothing at all.
 - `#centred`, `#ragged` — `align` on a paragraph and a heading, where the same attribute means
   `text-align` rather than `float`.
 - `#beaten` — the point of the whole design. Both a `width` and a `bgcolor` attribute, both beaten
   by an author rule of the lowest possible specificity. A hint applied as an inline style would
   win here, and that is the mistake this row exists to catch.
-
-## The declared border colour
-
-`border="2"` maps onto a width and a bevelled style and NOT onto a colour, so what colour the
-bevel is derived from is a user-agent question rather than an attribute one. Chromium shades such
-a table `#a8a8a8` over `#545454`, which is neither the derivation from `gray` that `Bevel` produces
-nor the `#eeeeee` over `#9a9a9a` pair a plain `<hr>` gets — so it is a third rule this engine does
-not know, and a separate question from the mapping. `input.css` declares a colour for the table and
-its cells to keep the two engines on the derivation both already agree about; the disagreement is
-recorded in `todo.md` rather than hidden here.
+- `#bevelled`, `#blue` — `border` with no colour named. AngleSharp maps it onto `gray`, which is
+  the HTML Standard's rendering section to the letter; Chrome derives the bevel from
+  `currentColor`, `#a8a8a8` over `#545454` in black text and `#3f7fff` over `#1e3c78` in
+  `#3366cc` text, where grey gives `#d4d4d4` over `#2c2c2c`. The cells derive theirs from their
+  OWN colour, which is the same one here.
+- `#ruled` — `bordercolor`, which makes the table and every cell SOLID in that colour rather than
+  bevelled. AngleSharp keeps the bevel.
+- `#hashless` — `bordercolor`, `bgcolor` and a cell's `bgcolor` written without the hash. The CSS
+  parser refuses them in a standards-mode document, and for the border that loses the whole
+  shorthand: AngleSharp alone draws no border at all. `#eight` is the one that proves the legacy
+  colour parse rather than a hash put back: eight digits read as `#dd6faa`, not as `#dde6f0` at
+  two-thirds opacity.
+- `#percent` — `border="5%"`, which Chrome reads by its digits and AngleSharp as one pixel.
+- `#zero` — `width="0"` on a table and a cell, which Chrome IGNORES; the mapping this engine used
+  to have wrote a zero width and squeezed the table to its longest word.
+- `#spaced` — `cellspacing="10%"`, which Chrome ignores too, leaving the user agent's 2px. The
+  background is there to make the spacing visible.
+- `#lefted` — `<caption align="left">`, which leaves the caption CENTRED. The old mapping put it on
+  `text-align`, which is what a reading of the attribute suggests and not what a browser draws.
 
 ## Residuals
 
-Geometry is exact on all 26 boxes. The pixels differ in two places and neither is this feature:
-twelve pixels on `#framed`'s corners, where two antialiased trapezia meet on a mitre, and the
-right-aligned heading, which is sub-pixel glyph positioning. Both are general residuals recorded in
-`todo.md`.
+Geometry is exact on all 62 boxes, and SSIM is 0.9999 on 1,407 differing pixels, none of them this
+feature: one or two pixels on each corner of every bevelled border, where two antialiased
+trapezia meet on a mitre (`block/bevelled_borders` records the cause), and the right-aligned
+heading's glyphs, which are among the corpus's unattributed residuals.
+
+`#lefted` has no background for a reason. With one, this engine paints the table's background
+under the CAPTION as well, where Chrome paints only the grid — 4,171 pixels, and a table-painting
+defect rather than an attribute one, so it is a follow-up rather than a residual of this scenario.
 
 ## What to look at when it moves
 
-A table at its shrink-to-fit width rather than 300 is the `width` hint not applying, most likely
-because something in the cascade now declares `width` for a table and the value test in
-`PresentationalHints.defaults` no longer recognises it. Cells two pixels narrower than expected is
-`cellpadding` losing to the user-agent's own `td { padding: 1px }` the same way. `#beaten` at 300px
-wide is the reverse mistake: a hint that has stopped being a hint.
+A table at its shrink-to-fit width rather than 300 is the `width` mapping gone; cells two pixels
+narrower than expected is `cellpadding` losing to the user agent's own `td { padding: 1px }`.
+`#beaten` at 300px wide is the reverse mistake: a hint that has stopped being a hint. Grey bevels
+on `#bevelled` are the correction no longer recognising AngleSharp's `gray` — the constant in
+`PresentationalHints` is the cascade's serialisation of it, `rgba(128, 128, 128, 1)`, and a change
+to that serialisation silently stops the correction. `#hashless` with no border is the fallback
+gone, and `#zero` narrow is the old mapping back.
 
-**Boxes**: 26 matched, worst offset 0.00px, worst size 0.00px.
+**Boxes**: 62 matched, worst offset 0.00px, worst size 0.00px.
 
 | Reference (Chrome) | Krilla.Html |
 | --- | --- |
@@ -6064,39 +6082,98 @@ wide is the reverse mistake: a hint that has stopped being a hint.
 | <img src="ua/presentational/reference_0001.png" width="480"> | <img src="ua/presentational/result%23page_0001.verified.png" width="480"> |
 
 
+## ua/presentational_images
+
+# ua/presentational_images
+
+`align` on an inline image, one value per line so each is measured on its own. Exact on all 22
+boxes and pixel-identical to Chrome.
+
+The horizontal values float the picture and `ua/presentational_text` measures one of them. These
+are the vertical ones, which align it on its line, and they are where AngleSharp.Css's mapping and
+a browser's part company. AngleSharp maps seven: `top`, `texttop`, `absmiddle`, `absbottom`,
+`bottom` and `baseline` onto the obvious keywords, and `middle` onto `-webkit-baseline-middle`, as
+Chromium does. It misses `center`, which Chrome reads as `middle`, and `abscenter`, which it reads
+as `absmiddle`; `PresentationalHints` supplies both.
+
+What each row is for:
+
+- `#middle` and `#center` — the image's MIDDLE on the baseline. That is `-webkit-baseline-middle`,
+  not CSS `middle`: a 32px image sits 16px below where baseline alignment puts it, and the line is
+  32px rather than 36. `VerticalAlignKind.BaselineMiddle` is the value this needed; before it the
+  cascade's `-webkit-baseline-middle` parsed as nothing and fell back to baseline.
+- `#absmiddle` and `#abscenter` — CSS `middle`, which takes off half the parent's x-height as
+  well, so the picture sits about 4px higher than the two above. The line is 32px all the same:
+  what separates the two pairs is where the TEXT sits, which only the pixels see.
+- `#texttop`, `#top` and `#absbottom` — CSS `text-top`, `top` and `bottom`, each of which hangs a
+  32px line from the picture and puts the text somewhere different on it.
+- `#bottom` — BASELINE in a browser, whatever the name says, so its line is the 36px one
+  `#baseline` and `#unaligned` have: the picture standing on the baseline with the descent below.
+- `#baseline` and `#unaligned` — the control, and the attribute that changes nothing.
+
+With AngleSharp's mapping alone `#center` and `#abscenter` are each 4px too tall, falling back to
+baseline, and every row below them moves with them.
+
+## What to look at when it moves
+
+`#middle` 16px high and level with `#baseline` is `-webkit-baseline-middle` no longer parsing.
+`#center` there too, with `#middle` right, is the fallback gone. `#absmiddle` level with `#middle`
+is the two kinds of middle merged.
+
+**Boxes**: 22 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="ua/presentational_images/reference_0001.png" width="480"> | <img src="ua/presentational_images/result%23page_0001.verified.png" width="480"> |
+
+
 ## ua/presentational_text
 
 # ua/presentational_text
 
 The presentational attributes that are not a table's: `<font>`, `<hr>`, a list's `type`, and an
-image's spacing and border. Exact on all 29 boxes, at SSIM 0.9999.
+image's spacing and border. Exact on all 38 boxes, at SSIM 0.9999.
 
 The sibling scenario `ua/presentational` covers the table attributes and carries the design note
 about why these have to be `ua/` scenarios at all — `flatten.css` writes author declarations that
-beat a hint outright, correctly and in both engines.
+beat a hint outright, correctly and in both engines. `ua/presentational_images` covers an image's
+`align`.
+
+AngleSharp.Css maps most of these itself now. What `PresentationalHints` adds here is the values its
+mapping is stricter about than a browser — a `size` read by its leading digits, a colour written
+without its hash — and the rows for those are the second `<font>` paragraph and the last three
+rules. With AngleSharp's mapping alone this scenario is 46px out; with the hints as they stood
+before they were rewritten over it, 17px.
 
 What each row is for:
 
-- The `<font>` paragraph — the size levels, which are a table of seven keywords rather than a
+- The first `<font>` paragraph — the size levels, which are a table of seven keywords rather than a
   length, and the two relative forms, which count from 3 rather than from the parent. Measured
   against Chrome at every one: `size="1"` is `x-small`, `size="6"` is `xx-large`, `size="+2"` is
-  `x-large` and `size="-1"` is `small`. `size="7"` needed `xxx-large`, which the keyword table did
-  not have — nobody writes it in a stylesheet, and this attribute is where documents ask for it.
-  `color` and `face` are here too, the latter because a bare family name has to be quoted before
-  CSS will take it.
+  `x-large` and `size="-1"` is `small`. `color` and `face` are here too.
+- The second — `size="5px"`, which Chrome reads as 5 and AngleSharp refuses outright;
+  `face="3D Font, Liberation Serif"`, which the CSS parser refuses as a whole, an identifier not
+  being allowed to start with a digit — Chrome drops it and the text keeps its inherited family,
+  where the old mapping quoted each name and drew it in serif; and `color="cc3333"`, without the
+  hash.
 - `#plain` — the control: a rule with no attributes, drawn by its 1px `inset` border.
 - `#thick` — `size="9"`. A rule is a zero-height box drawn entirely by its border, so `size` asks
   for a thicker BOX and the two border pixels come out of it. Nine pixels tall, not eleven.
 - `#solid` — `noshade`, which turns the carved rule into a flat one. It is a solid GREY bar,
-  measured: not the element's colour, and not the shades a carved rule derives. The fill is the
-  half that a reading of HTML's own wording misses — without it the rule is a nine-pixel white bar
-  with a hairline around it.
+  measured: not the element's colour, and not the shades a carved rule derives.
 - `#painted` — `color` and `width`, which is the same flat rule with the colour named.
 - `#short` — `align="left"`, which is a margin pair rather than `text-align`, and `width`, which
   the border is added to: 182px for a `width="180"`.
+- `#loosely` — `size="9px"`, nine pixels tall in Chrome and untouched by AngleSharp, which reads
+  only a plain number.
+- `#hairline` — `size="0"`, which is ONE pixel tall, not the two an unsized rule is: a size of one
+  or less, or of nothing a browser can read, drops the bottom border and keeps the top one.
+- `#legacy` — `color="3366cc"`, without the hash, on a flat rule.
 - The four lists — `type` in both spellings and on an `<li>` rather than its list. `#mixed` is the
-  one that matters: the item's own `type` has to beat the marker its list already gave it, which
-  is a value the user-agent sheet supplies rather than an absent one.
+  one that matters: the item's own `type` has to beat the marker its list already gave it.
+- `#menu` — `type="square"` on a `<menu>`, which keeps its disc. No browser reads it, and the old
+  mapping did.
 - `#wrapped` — `hspace`, `vspace` and `border` on an inline image, which reach the box model an
   atomic inline was not being given at all. `image/inline_surround` measures that half in CSS.
 - `#around` — `align="right"`, which FLOATS a picture where the same attribute on a paragraph
@@ -6104,24 +6181,24 @@ What each row is for:
 
 ## Residuals
 
-543 pixels differ and none of them is this feature: twelve on the rules' bevelled corners, forty on
-the two list markers' antialiased circles, and the rest sub-pixel glyph positioning — most of it in
-the `<font>` paragraph, which carries six sizes on three lines and so has more glyph edges than
-anything else in the corpus of its size.
+611 pixels differ and none of them is this feature: one or two on each corner of the bevelled
+rules, a few on the list markers' antialiased circles, and the rest glyph edges among the corpus's
+unattributed residuals — most of them in the first `<font>` paragraph, which carries six sizes on
+three lines.
 
 ## What to look at when it moves
 
 Six `<font>` runs on six separate lines is the element back to block-level: it has no `display` in
 AngleSharp's sheet, and `UserAgentStyles` is what supplies one. A rule two pixels too tall is the
-`size` subtraction gone; a hollow one is `noshade` no longer filling. A bullet where a letter
-belongs is `type` losing to the user-agent's own `list-style-type`, which it is allowed to beat and
-an author rule is not.
+`size` subtraction gone; a hollow one is `noshade` no longer filling. `#loosely` two pixels tall is
+the leading-digits fallback gone, and `#hairline` two pixels tall is the single-pixel rule gone. A
+bullet where a letter belongs is `type` losing to the user agent's own `list-style-type`.
 
-**Boxes**: 29 matched, worst offset 0.00px, worst size 0.00px.
+**Boxes**: 38 matched, worst offset 0.00px, worst size 0.00px.
 
 | Reference (Chrome) | Krilla.Html |
 | --- | --- |
-| **Page 1** | **Page 1. AE 0.0006 · SSIM 0.9999** |
+| **Page 1** | **Page 1. AE 0.0007 · SSIM 0.9999** |
 | <img src="ua/presentational_text/reference_0001.png" width="480"> | <img src="ua/presentational_text/result%23page_0001.verified.png" width="480"> |
 
 

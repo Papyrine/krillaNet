@@ -493,7 +493,7 @@ static class BoxBuilder
         // nothing: `display: none` is not a loss.
         if (context.Reports)
         {
-            UnsupportedAttributes.Report(element, context.OnDiagnostic);
+            UnsupportedAttributes.Report(element, context);
         }
 
         // `float` does not apply to the boxes inside a table. Honouring it would take a row or a

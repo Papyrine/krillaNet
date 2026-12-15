@@ -79,7 +79,7 @@ public class Samples
         // <@font-face> src: Corporate — not read, so the document's own font is not loaded
         // <div> display: grid — laid out as a block
         // <div> column-count: 2 — laid out in one column
-        // <table> rules: all — not applied, because presentational attributes are not mapped onto CSS
+        // <table> rules: all — not applied: neither the cascade nor this engine maps it onto CSS
         // <img> src: logo.png — did not resolve to an image, so no box was generated
         // <p> bidirectional text: ש (U+05E9) — laid out left to right, so it comes out in the wrong order
 
@@ -107,7 +107,7 @@ public class Samples
             "<@font-face> src: Corporate — not read, so the document's own font is not loaded",
             "<div> display: grid — laid out as a block",
             "<div> column-count: 2 — laid out in one column",
-            "<table> rules: all — not applied, because presentational attributes are not mapped onto CSS",
+            "<table> rules: all — not applied: neither the cascade nor this engine maps it onto CSS",
             "<img> src: logo.png — did not resolve to an image, so no box was generated",
             "<p> bidirectional text: ש (U+05E9) — laid out left to right, so it comes out in the wrong order"
         ]);

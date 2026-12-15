@@ -1581,6 +1581,8 @@ static class InlineLayout
             VerticalAlignKind.TextBottom => strut.Descent(size) - tokenBelow,
             VerticalAlignKind.Middle =>
                 tokenAbove - (tokenAbove + tokenBelow) / 2 - strut.XHeight(size) / 2,
+            VerticalAlignKind.BaselineMiddle =>
+                tokenAbove - (tokenAbove + tokenBelow) / 2,
             // The exception to the paragraph above: a length is the box's OWN, because `em` and a
             // percentage are ordinary CSS value resolution against the element that declared them
             // rather than the user-agent arithmetic the keywords are. Negated because a positive
