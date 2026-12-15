@@ -46,7 +46,18 @@ static class TableLayout
     /// <param name="y">Top edge of the table's border box.</param>
     /// <param name="containingWidth">The containing block's content width.</param>
     /// <param name="fonts">The faces available for measuring text.</param>
-    public static float Layout(LayoutBox table, float x, float y, float containingWidth, FontSet fonts)
+    /// <param name="align">
+    /// The container's <see cref="ComputedStyle.BlockAlign"/>, which is what centres a table
+    /// inside <c>&lt;div align="center"&gt;</c> or <c>&lt;center&gt;</c>. A table is the box that
+    /// alignment is nearly always written for, being narrower than its container by default.
+    /// </param>
+    public static float Layout(
+        LayoutBox table,
+        float x,
+        float y,
+        float containingWidth,
+        FontSet fonts,
+        TextAlignKind? align = null)
     {
         var grid = TableGrid.Build(table);
 
@@ -85,7 +96,7 @@ static class TableLayout
             surround);
         var widths = Distribute(columns, contentWidth - gaps);
 
-        var marginLeft = ResolveMargin(style, containingWidth, surround, contentWidth);
+        var marginLeft = ResolveMargin(style, containingWidth, surround, contentWidth, align);
         var borderBoxX = x + marginLeft;
         var contentX = borderBoxX + style.BorderLeft + paddingLeft;
         var contentY = y + style.BorderTop + paddingTop;
@@ -671,9 +682,11 @@ static class TableLayout
         ComputedStyle style,
         float containingWidth,
         float surround,
-        float contentWidth)
+        float contentWidth,
+        TextAlignKind? align)
     {
-        var slack = Math.Max(0, containingWidth - surround - contentWidth);
+        var room = containingWidth - surround - contentWidth;
+        var slack = Math.Max(0, room);
         var marginLeft = style.MarginLeft.ResolveOrNull(containingWidth);
         var marginRight = style.MarginRight.ResolveOrNull(containingWidth);
 
@@ -681,6 +694,7 @@ static class TableLayout
         {
             (null, null) => slack / 2,
             (null, not null) => Math.Max(0, slack - marginRight.Value),
+            (not null, not null) => BlockLayout.AlignedMargin(marginLeft.Value, marginRight.Value, room, align),
             _ => marginLeft.Value
         };
     }

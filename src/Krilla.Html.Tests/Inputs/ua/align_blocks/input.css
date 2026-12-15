@@ -1,0 +1,24 @@
+/*
+  Every aligned thing is narrower than what holds it, and every container is tinted, so a box at
+  the wrong edge is visible in the pixels as well as in the geometry.
+*/
+.row {
+  background-color: #eeeeee;
+  margin-bottom: 4px;
+}
+
+.box {
+  width: 200px;
+  height: 12px;
+  background-color: #3366cc;
+}
+
+.frame {
+  width: 400px;
+  margin-bottom: 4px;
+  background-color: #e8e0d0;
+}
+
+table table {
+  background-color: #d8c8a8;
+}

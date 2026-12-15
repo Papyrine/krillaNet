@@ -1,0 +1,39 @@
+<div class="row" align="center"><table id="table_centre"><tbody><tr><td>a table centred by its container</td></tr></tbody></table></div>
+<div class="row" align="center"><div id="box_centre" class="box"></div></div>
+<div class="row" align="right"><table id="table_right"><tbody><tr><td>and one aligned right</td></tr></tbody></table></div>
+<div class="row" align="right"><div id="box_right" class="box"></div></div>
+<center class="row"><table id="table_center_element"><tbody><tr><td>inside a center element</td></tr></tbody></table></center>
+<center class="row"><div id="box_center_element" class="box"></div></center>
+<div class="row" align="middle"><div id="box_middle" class="box"></div></div>
+
+<div class="row" align="center"><div id="margin_left" class="box" style="margin-left: 40px"></div></div>
+<div class="row" align="right"><div id="margin_right" class="box" style="margin-right: 40px"></div></div>
+<div class="row" align="center"><div id="auto_right" class="box" style="margin-right: auto"></div></div>
+<div class="row" align="center"><div id="auto_left" class="box" style="margin-left: auto"></div></div>
+
+<div class="row" align="center"><div><div id="grandchild" class="box"></div></div></div>
+<div class="row" align="center"><div align="left"><div id="nested_left" class="box"></div></div></div>
+<div class="row" align="center"><div id="own_left" class="box" style="text-align: left"></div></div>
+
+<table class="frame"><tbody><tr><td align="center"><table id="cell_table"><tbody><tr><td>nested in a centred cell</td></tr></tbody></table></td></tr></tbody></table>
+<table class="frame"><tbody><tr align="right"><td><div id="row_box" class="box"></div></td></tr></tbody></table>
+<div class="row" align="center"><table class="frame"><tbody><tr><td><table id="inherited_table"><tbody><tr><td>through a table</td></tr></tbody></table></td></tr></tbody></table></div>
+<div class="row" align="center"><table class="frame"><tbody><tr><td><span id="table_text">a table resets the keyword</span></td></tr></tbody></table></div>
+<div class="row" style="text-align: center"><table class="frame"><tbody><tr><td><span id="plain_table_text">where a plain one inherits</span></td></tr></tbody></table></div>
+<div class="row" align="center"><div class="frame" style="display: table"><div style="display: table-row"><div style="display: table-cell"><div id="display_table" class="box"></div></div></div></div></div>
+
+<p align="center"><span id="paragraph_centre" class="box" style="display: block"></span></p>
+<p align="right"><span id="paragraph_right" class="box" style="display: block"></span></p>
+<h3 align="center"><span id="heading" class="box" style="display: block"></span></h3>
+
+<div class="row" align="center"><img id="image" src="../../image/swatch.png" style="display: block"></div>
+<div class="row" align="center"><div id="capped" class="box" style="width: auto; max-width: 200px"></div></div>
+<div class="row" align="center" style="width: 150px"><div id="overflowing" class="box"></div></div>
+
+<div class="row" align="center" style="text-align: center"><div id="author_plain" class="box"></div></div>
+<div class="row" align="justify"><div id="justified" class="box"></div></div>
+<div class="row" align="right"><hr id="rule" width="50%"></div>
+<table class="frame"><tbody><tr><th><div id="header_cell" class="box"></div></th></tr></tbody></table>
+<div class="row" align="center" style="height: 12px"><div id="floated" class="box" style="float: left"></div></div>
+<div class="row" align="center" style="position: relative; height: 12px"><div id="absolute" class="box" style="position: absolute"></div></div>
+<div class="row" align="center" style="display: flex"><div id="flex_item" class="box"></div></div>
