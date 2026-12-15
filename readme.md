@@ -828,7 +828,8 @@ Content that is decoration rather than meaning — running heads, page numbers, 
  * The surface origin is the **top-left** corner, with Y increasing downward. PDF's own coordinate system is Y-up; krilla applies the flip.
  * Sizes are in points — 72 to the inch. `PageSettings.A4` is 595 x 842 and `PageSettings.Letter` is 612 x 792.
  * **One page can be open at a time.** krilla keeps global serialization state while a page is open, so starting a second page before closing the first throws. `Page` is `IDisposable`, so a `using` statement handles it.
- * `Finish()` consumes the document. Nothing can be added afterwards.
+ * `Finish()` consumes the document. Nothing can be added afterwards. The same goes for `Finish(Stream)` and `Save(path)`.
+ * `Finish(Stream)` and `Save(path)` write the PDF straight from krilla's native buffer, so a large PDF is not held twice, once natively and once as a managed array, and is not limited to the 2 GB a byte array holds. krilla serializes the whole document at once, so the PDF is still held in native memory while it is written. `Save` creates the file only after the document has serialized, so a rejected document leaves no file.
  * A document with no pages still produces a valid PDF: krilla writes a single empty page, because a page-less PDF is invalid.
  * **krilla has no font database**, and does not match on family or style. `Font.Load` takes bytes; `Font.Find` and `FontRepository` find them by family and style, from a scan written in managed code. See [Fonts and text](#fonts-and-text).
  * Documents are **not thread safe** and carry no internal locking — unlike Morph.PDFium, which serializes on a process-wide lock because PDFium has global state. Krilla has none, so separate documents are genuinely independent and can be built in parallel; a single document must be used from one thread at a time.

@@ -134,4 +134,29 @@ static partial class KrillaNative
             krilla_buffer_free(ptr, len);
         }
     }
+
+    /// <summary>
+    /// The most <see cref="WriteBuffer"/> hands a stream at once.
+    /// </summary>
+    internal const int WriteChunk = 1 << 20;
+
+    /// <summary>
+    /// Writes a native buffer to a stream, leaving the buffer for the caller to free.
+    /// </summary>
+    /// <remarks>
+    /// A piece at a time rather than as one span: a stream that does not override the span
+    /// overload of <see cref="Stream.Write(ReadOnlySpan{byte})"/> rents a managed array the size
+    /// of what it is handed and copies into it, which for a whole PDF is the copy this exists to
+    /// avoid.
+    /// </remarks>
+    internal static unsafe void WriteBuffer(IntPtr ptr, nuint len, Stream output)
+    {
+        var bytes = (byte*) ptr;
+
+        for (nuint offset = 0; offset < len; offset += WriteChunk)
+        {
+            var count = (int) Math.Min(WriteChunk, len - offset);
+            output.Write(new(bytes + offset, count));
+        }
+    }
 }
