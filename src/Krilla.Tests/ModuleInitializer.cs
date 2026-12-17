@@ -3,6 +3,8 @@ public static class ModuleInitializer
     [ModuleInitializer]
     public static void Init()
     {
+        VerifierSettings.AddExtraSettings(_ => _.OmitTrailingIndentSpace = true);
+
         // Verify.PDFium renders each page to PNG and compares those, so a snapshot asserts
         // what a reader actually draws rather than the exact bytes krilla emitted. Without it
         // a PDF is an opaque blob whose diff tells you nothing.

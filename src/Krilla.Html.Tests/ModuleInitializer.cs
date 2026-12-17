@@ -3,6 +3,8 @@ public static class ModuleInitializer
     [ModuleInitializer]
     public static void Init()
     {
+        VerifierSettings.AddExtraSettings(_ => _.OmitTrailingIndentSpace = true);
+
         // Snapshots the result object as strict JSON in a .verified.json rather than Verify's
         // relaxed .verified.txt dialect. Required, not cosmetic: CorpusMarkdownGenerator reads
         // those numbers back to build compare.md, and the relaxed dialect is not JSON any parser
