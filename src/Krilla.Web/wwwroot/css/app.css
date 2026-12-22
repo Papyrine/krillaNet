@@ -1,7 +1,7 @@
 ﻿/*
-    The whole app: shell (header, footer, theme toggle, boot spinner) and the converter's two
-    panes. Unlike Morph.Web there is no component package to theme through custom properties —
-    the converter is part of this app, so its rules live here beside the shell's.
+    The whole app: shell (header, footer, theme toggle, loading screen colours) and the
+    converter's two panes. Unlike Morph.Web there is no component package to theme through custom
+    properties — the converter is part of this app, so its rules live here beside the shell's.
 */
 
 :root {
@@ -43,26 +43,13 @@ html, body {
 
 /* -- Boot ------------------------------------------------------------------------------- */
 
-.loading {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    height: 100vh;
-    color: var(--primary-color);
-}
-
-.spinner {
-    width: 50px;
-    height: 50px;
-    border: 4px solid var(--border-color);
-    border-top-color: var(--primary-color);
-    border-radius: 50%;
-    animation: spin 1s linear infinite;
-}
-
-@keyframes spin {
-    to { transform: rotate(360deg); }
+/* BlazorBoot's loading screen (boot.css), in the app's colours. Set on the screen itself rather than
+   on :root, so each resolves against whichever theme is in force where it is used. */
+.blazor-boot {
+    --blazor-boot-accent: var(--primary-color);
+    --blazor-boot-track: var(--border-color);
+    --blazor-boot-muted: var(--muted-color);
+    --blazor-boot-text: var(--text-color);
 }
 
 #blazor-error-ui {

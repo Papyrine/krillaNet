@@ -20,6 +20,33 @@ static class ModuleInitializer
                 "blazor:elementreference=\"scrubbed\"",
                 RegexOptions.IgnoreCase));
 
+        // The build fills index.html's preload link and import map (OverrideHtmlAssetPlaceholders)
+        // with the framework's fingerprinted file names and their hashes, which change with every
+        // build of the app, and differ between a local Debug build and CI's Release one. The map's
+        // integrity entries are sorted by those names, so even their order varies: pin the map's
+        // content whole, leaving an empty map empty. The component (bUnit) snapshots carry none of
+        // these, so the patterns simply don't match there.
+        VerifierSettings.AddScrubber(
+            "html",
+            builder =>
+            {
+                var html = Regex.Replace(
+                    builder.ToString(),
+                    "(<script type=\"importmap\">).+?(</script>)",
+                    "$1scrubbed$2",
+                    RegexOptions.Singleline);
+                html = Regex.Replace(
+                    html,
+                    @"(_framework/[\w.]+?)\.[a-z0-9]{10}\.js",
+                    "$1.{fingerprint}.js");
+                html = Regex.Replace(
+                    html,
+                    "sha256-[A-Za-z0-9+/]+=*",
+                    "sha256-scrubbed");
+                builder.Clear();
+                builder.Append(html);
+            });
+
         // The footer's version, download total and RAM figure vary from capture to capture, but
         // they are pinned in the DOM before the page is captured (SnapshotTests.PinFooterAsync)
         // rather than scrubbed here — a scrubber can only fix the HTML, and those figures are

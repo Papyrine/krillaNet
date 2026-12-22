@@ -4,8 +4,11 @@
     
     <link rel="icon" type="image/svg+xml" href="favicon.svg">
     <base href="/">
+    <!-- The build (OverrideHtmlAssetPlaceholders) fills in the webassembly link, which fetches the
+         fingerprinted dotnet.js alongside the page's scripts, and the import map of the framework's
+         fingerprinted modules. -->
+    <link href="_framework/dotnet.{fingerprint}.js" rel="preload" as="script" fetchpriority="high" crossorigin="anonymous" integrity="sha256-scrubbed">
     <link rel="preload" href="css/app.css" as="style">
-    <link rel="preload" href="_framework/blazor.webassembly.js" as="script">
     <link rel="preload" href="js/interop.js" as="script">
     <!-- The six faces every conversion draws with (~2.4 MB, see FontStore). They are fetched by
          HttpClient once the app is running, which is well after the runtime has finished
@@ -19,7 +22,9 @@
     <link rel="preload" href="fonts/LiberationSans-BoldItalic.ttf" as="fetch" crossorigin="">
     <link rel="preload" href="fonts/LiberationSerif-Regular.ttf" as="fetch" crossorigin="">
     <link rel="preload" href="fonts/LiberationMono-Regular.ttf" as="fetch" crossorigin="">
+    <link rel="stylesheet" href="_content/BlazorBoot/boot.css">
     <link rel="stylesheet" href="css/app.css">
+    <script type="importmap">scrubbed</script>
 <!--!--><!--!--><!--!--><title><!--!-->Krilla — HTML to PDF</title><!--!--><!--!--><!--!--></head>
 
 <body>
@@ -59,10 +64,13 @@
         <a href="" class="reload">Reload</a>
         <a class="dismiss">X</a>
     </div>
-    <script src="_framework/blazor.webassembly.js"></script>
+    <script src="_framework/blazor.webassembly.js" autostart="false"></script>
     <script src="js/interop.js"></script>
+    <script src="blazor-boot-version.js"></script>
+    <script src="_content/BlazorBoot/boot.js"></script>
     <script>
         window.themeManager.initializeTheme();
+        BlazorBoot.start({ name: 'Krilla' });
     </script>
 
 
