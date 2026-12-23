@@ -20,6 +20,14 @@ static class ModuleInitializer
                 "blazor:elementreference=\"scrubbed\"",
                 RegexOptions.IgnoreCase));
 
+        // Blazor's component markers are comments in the page, but one in the title reads back as text when the
+        // pretty print parses the html, since a title cannot hold a comment. Verify runs this kind of scrubber
+        // before the pretty print, so they are gone by then.
+        VerifierSettings.ScrubReplace("html", "<!--!-->", "");
+
+        // Added before the scrubber below, so runs after it: that one matches the html as captured.
+        HtmlPrettyPrint.All();
+
         // The build fills index.html's preload link and import map (OverrideHtmlAssetPlaceholders)
         // with the framework's fingerprinted file names and their hashes, which change with every
         // build of the app, and differ between a local Debug build and CI's Release one. The map's
