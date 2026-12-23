@@ -83,16 +83,18 @@ jobs:
           # Per-arch rather than a lipo'd universal binary: NuGet wants separate RID slots, so
           # a universal file would double the package size for nothing.
           #
-          # osx-x64 builds on the Intel label because the arm64 runners are the scarce ones: a job
-          # that cannot get one within 15 minutes is cancelled, and that fails the whole build. If
-          # the Intel labels go, macos-15 cross-compiles this target without any other change.
+          # Both build on the Intel label, osx-arm64 cross-compiled, because the arm64 runners are
+          # the scarce ones: a job that cannot get one within 15 minutes is cancelled, and without
+          # every native there is nothing to pack or smoke test. The arm64 binary still runs on
+          # Apple Silicon, in build.yml's osx-arm64 smoke leg. If the Intel labels go, macos-15
+          # builds both targets without any other change.
           - rid: osx-x64
             os: macos-15-intel
             target: x86_64-apple-darwin
             file: libkrilla_capi.dylib
 
           - rid: osx-arm64
-            os: macos-15
+            os: macos-15-intel
             target: aarch64-apple-darwin
             file: libkrilla_capi.dylib
 
