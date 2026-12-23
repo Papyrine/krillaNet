@@ -14,7 +14,7 @@
          solution builds in Krilla.slnx, because a WasmBuildNative app needs the wasm-tools
          workload; they are built by path in deploy-blazor.yml instead. -->
     <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly" Version="11.0.1" />
-    <PackageVersion Include="BlazorBoot" Version="1.0.5" />
+    <PackageVersion Include="BlazorBoot" Version="1.1.1" />
     <PackageVersion Include="Microsoft.AspNetCore.TestHost" Version="11.0.1" />
     <PackageVersion Include="bunit" Version="2.15.2" />
     <PackageVersion Include="Sbom" Version="1.0.0" />
