@@ -39,6 +39,13 @@ static class ModuleInitializer
                     html,
                     @"(_framework/[\w.]+?)\.[a-z0-9]{10}\.js",
                     "$1.{fingerprint}.js");
+                // BlazorBoot's boot.js preloads its module through the absolute URL the import map
+                // resolves to, so the link carries the test server's port, which is picked per run,
+                // as well as the module's fingerprint.
+                html = Regex.Replace(
+                    html,
+                    @"http://localhost:\d+/(_content/BlazorBoot/BlazorBoot)\.[a-z0-9]{10}\.lib\.module\.js",
+                    "http://localhost:{port}/$1.{fingerprint}.lib.module.js");
                 html = Regex.Replace(
                     html,
                     "sha256-[A-Za-z0-9+/]+=*",
