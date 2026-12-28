@@ -30,6 +30,11 @@ on:
   workflow_call:
   workflow_dispatch:
 
+# build.yml already passes a read only token when it calls this. Declared here as well because a
+# manual run has no caller, and would otherwise get whatever the repository default is.
+permissions:
+  contents: read
+
 env:
   CARGO_TERM_COLOR: always
 
