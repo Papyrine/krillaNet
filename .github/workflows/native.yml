@@ -91,8 +91,8 @@ jobs:
           # Both build on the Intel label, osx-arm64 cross-compiled, because the arm64 runners are
           # the scarce ones: a job that cannot get one within 15 minutes is cancelled, and without
           # every native there is nothing to pack or smoke test. The arm64 binary still runs on
-          # Apple Silicon, in build.yml's osx-arm64 smoke leg. If the Intel labels go, macos-15
-          # builds both targets without any other change.
+          # Apple Silicon before it ships, in build.yml's smoke-osx-arm64 job, which runs on tags
+          # only. If the Intel labels go, macos-15 builds both targets without any other change.
           - rid: osx-x64
             os: macos-15-intel
             target: x86_64-apple-darwin
