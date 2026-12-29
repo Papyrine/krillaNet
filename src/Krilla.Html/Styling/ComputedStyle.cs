@@ -1801,6 +1801,15 @@ sealed record ComputedStyle
         // vertical pair, so a top margin here is not a reason to give the element edges.
         !IsZeroLength(MarginLeft) || !IsZeroLength(MarginRight);
 
+    /// <summary>
+    /// Whether this element has a margin, a border or a padding on its left or its right, which is
+    /// what an inline element takes up along the line besides its content.
+    /// </summary>
+    public bool HasHorizontalSurround =>
+        BorderRight > 0 || BorderLeft > 0 ||
+        !IsZeroLength(PaddingRight) || !IsZeroLength(PaddingLeft) ||
+        !IsZeroLength(MarginLeft) || !IsZeroLength(MarginRight);
+
     static bool IsZeroLength(CssLength length) =>
         length is {Value: 0, Percent: 0};
 

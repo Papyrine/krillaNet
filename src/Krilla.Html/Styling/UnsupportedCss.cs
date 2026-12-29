@@ -480,6 +480,9 @@ static class UnsupportedCss
     /// engine does not distinguish — so it reads as unparseable and would otherwise be dropped in
     /// silence. A single number is dropped by AngleSharp before it arrives and cannot be reported
     /// at all.
+    ///
+    /// Not on an <c>img</c>, where it already has the answer the browser gives: a picture that
+    /// loaded keeps its own ratio, and one that did not is reported for that.
     /// </remarks>
     static void Ratio(
         ICssStyleDeclaration declaration,
@@ -488,6 +491,7 @@ static class UnsupportedCss
         Action<HtmlDiagnostic> sink)
     {
         if (style.AspectRatio <= 0 &&
+            element != "img" &&
             Set(declaration, "aspect-ratio") is {} value &&
             value != "auto" &&
             !IsInitial(value))

@@ -1,0 +1,10 @@
+.f { width: 190px; height: 108px; margin: 0 0 6px; background: #eeeeee; }
+.f:nth-child(4n+2) { margin: -114px 0 6px 196px; }
+.f:nth-child(4n+3) { margin: -114px 0 6px 392px; }
+.f:nth-child(4n) { margin: -114px 0 6px 588px; }
+table { border-spacing: 0; background: #cccccc; }
+tr { background: #99bbdd; }
+tr:nth-child(2n) { background: #ddbb99; }
+thead tr { background: #bbdd99; }
+td { width: 30px; height: 10px; padding: 0; border-bottom: 1px solid #333333; }
+.p { display: block; width: 10px; height: 50%; background: #cc3333; }

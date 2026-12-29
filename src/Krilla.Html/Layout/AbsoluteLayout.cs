@@ -229,15 +229,16 @@ static class AbsoluteLayout
         var marginRight = style.MarginRight.Resolve(width);
         var marginTop = style.MarginTop.Resolve(width);
 
-        var assigned = Width(box, containing, left, right, marginLeft, marginRight, fonts);
-
         var stretched = Height(
             box,
             containing,
+            (left, right),
             top,
             bottom,
             marginTop,
             style.MarginBottom.Resolve(width));
+
+        var assigned = Width(box, containing, left, right, marginLeft, marginRight, stretched, fonts);
 
         // The containing block's height goes down with its width: an absolute box's containing
         // block is a laid-out rectangle, so a percentage height on one always has something
@@ -265,7 +266,7 @@ static class AbsoluteLayout
         // margin to absorb.
         if (left is not null &&
             right is not null &&
-            Definite(box, style.Width))
+            (Definite(box, style.Width) || style is {AspectRatio: > 0, Height.IsAuto: false}))
         {
             (marginLeft, marginRight) = Share(
                 width - left.Value - right.Value - box.BorderBox.Width,
@@ -389,10 +390,15 @@ static class AbsoluteLayout
     /// needed to be, which is what a browser does and what makes this a sizing change rather than
     /// an alignment one.
     /// </para>
+    /// <para>
+    /// Nor is a box whose width is settled and whose height an <c>aspect-ratio</c> can take from it.
+    /// The offsets give a height only where the ratio needs one to find the width.
+    /// </para>
     /// </remarks>
     static float? Height(
         LayoutBox box,
         Rect containing,
+        (float? Left, float? Right) sides,
         float? top,
         float? bottom,
         float marginTop,
@@ -406,6 +412,12 @@ static class AbsoluteLayout
             bottom is null ||
             Definite(box, style.Height) ||
             style.Display == DisplayKind.Table)
+        {
+            return null;
+        }
+
+        if (style.AspectRatio > 0 &&
+            (!style.Width.IsAuto || sides is (not null, not null)))
         {
             return null;
         }
@@ -434,6 +446,7 @@ static class AbsoluteLayout
         float? right,
         float marginLeft,
         float marginRight,
+        float? height,
         FontSet fonts)
     {
         if (box.Image is not null || box.Style.Width.Kind != LengthKind.Auto)
@@ -451,10 +464,10 @@ static class AbsoluteLayout
         if (left is not null &&
             right is not null)
         {
-            return available;
+            return BlockLayout.Fill(box, available, containing.Width, containing.Height, fonts);
         }
 
-        return BlockLayout.ShrinkToFit(box, available, fonts);
+        return BlockLayout.ShrinkToFit(box, available, fonts, containing.Height, height);
     }
 
     /// <summary>

@@ -61,6 +61,12 @@ sealed class FlexItem
     /// <summary>The main size the item starts from, before growing or shrinking.</summary>
     public float Base { get; set; }
 
+    /// <summary>
+    /// Whether that came from a <c>flex-basis</c> or a main size property, rather than from the
+    /// item's content.
+    /// </summary>
+    public bool IsDeclared { get; set; }
+
     /// <summary>The base size clamped by the item's own minimum and maximum.</summary>
     public float Hypothetical { get; set; }
 

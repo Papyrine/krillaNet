@@ -42,6 +42,12 @@ sealed class LayoutBox
     public string? Selector { get; init; }
 
     /// <summary>
+    /// Whether this box is only a run of its parent's inline content, wrapped because the run has a
+    /// block beside it.
+    /// </summary>
+    public bool IsAnonymous { get; init; }
+
+    /// <summary>
     /// Whether this is the root element's box.
     /// </summary>
     /// <remarks>

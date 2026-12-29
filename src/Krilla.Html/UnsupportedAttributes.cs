@@ -25,19 +25,9 @@ static class UnsupportedAttributes
 {
     const string unmapped = "not applied: neither the cascade nor this engine maps it onto CSS";
 
-    static readonly (string Attribute, string Reason)[] tableParts =
-    [
-        // Chrome sizes a row group to its `height`; AngleSharp maps it onto nothing, and a row
-        // group's height is not laid out here even where a stylesheet declares one.
-        ("height", "not applied: a row group's height is not laid out")
-    ];
-
     static readonly Dictionary<string, (string Attribute, string Reason)[]> byElement = new(StringComparer.Ordinal)
     {
         ["table"] = [("rules", unmapped), ("frame", unmapped)],
-        ["thead"] = tableParts,
-        ["tbody"] = tableParts,
-        ["tfoot"] = tableParts,
 
         // The three colours a document gives its links, which need a `:link`, `:visited` and
         // `:active` of their own to land on. Nothing here reads a pseudo-class, so unlike every

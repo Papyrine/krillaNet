@@ -67,6 +67,15 @@ static class BlockLayout
     /// absolute box, a flex item and a table cell are each placed by a rule of their own, and
     /// measured, none of them moves.
     /// </param>
+    /// <param name="loose">
+    /// Whether <paramref name="assignedHeight"/> only says how tall the box is, and is not a height
+    /// a percentage inside it can be a part of. A column flex item with no definite basis is given
+    /// one of those.
+    /// </param>
+    /// <param name="natural">
+    /// Whether to leave a declared height out, for a caller asking how tall the content would be, or
+    /// one that has flexed the box away from what it declared.
+    /// </param>
     public static float Layout(
         LayoutBox box,
         float x,
@@ -77,7 +86,9 @@ static class BlockLayout
         FloatContext? floats = null,
         float? assignedHeight = null,
         float? containingHeight = null,
-        TextAlignKind? align = null)
+        TextAlignKind? align = null,
+        bool loose = false,
+        bool natural = false)
     {
         var style = box.Style;
 
@@ -106,6 +117,15 @@ static class BlockLayout
         var paddingBottom = style.PaddingBottom.Resolve(containingWidth);
 
         var surround = paddingLeft + paddingRight + style.BorderWidthX;
+        var surroundY = paddingTop + paddingBottom + style.BorderWidthY;
+
+        // Settled BEFORE the subtree, which is the whole reason a percentage height works at all:
+        // a child resolves its own percentage against this box's content height, and that answer
+        // has to exist before the child is laid out. It can, because a definite height is one this
+        // box was TOLD — declared, resolved against its own containing block, or handed down by an
+        // absolute box's offsets — rather than one its content came to. And before the width, which
+        // an `aspect-ratio` may take from it.
+        var asked = natural ? null : Definite(style.Height, containingHeight, style, surroundY);
 
         // A replaced box sizes from its own content rather than from its container: an auto width
         // takes the image's intrinsic width instead of filling the line, and the two dimensions
@@ -121,7 +141,7 @@ static class BlockLayout
                 replaced,
                 containingWidth,
                 surround,
-                paddingTop + paddingBottom + style.BorderWidthY,
+                surroundY,
                 containingHeight);
             replacedWidth = size.Width;
             replacedHeight = size.Height;
@@ -131,7 +151,12 @@ static class BlockLayout
         {
             ({ } given, _) => (0f, Math.Max(0, given - surround)),
             (_, { } fixedWidth) => (ResolveReplacedMargin(style, containingWidth, surround, fixedWidth, align), fixedWidth),
-            _ => ResolveHorizontal(style, containingWidth, surround, align)
+            _ => ResolveHorizontal(
+                style,
+                containingWidth,
+                surround,
+                align,
+                RatioSizing.Widths(box, fonts, asked, containingHeight, surround, surroundY))
         };
 
         var borderBoxWidth = contentWidth + paddingLeft + paddingRight + style.BorderWidthX;
@@ -139,33 +164,41 @@ static class BlockLayout
         var contentX = borderBoxX + style.BorderLeft + paddingLeft;
         var contentY = y + style.BorderTop + paddingTop;
 
-        var surroundY = paddingTop + paddingBottom + style.BorderWidthY;
-
-        // Settled BEFORE the subtree, which is the whole reason a percentage height works at all:
-        // a child resolves its own percentage against this box's content height, and that answer
-        // has to exist before the child is laid out. It can, because a definite height is one this
-        // box was TOLD — declared, resolved against its own containing block, or handed down by an
-        // absolute box's offsets — rather than one its content came to.
-        var asked = Definite(style.Height, containingHeight, style, surroundY);
         var isCell = style.Display == DisplayKind.TableCell;
         var declared = replacedHeight ?? asked ?? assignedHeight;
 
         // A cell is the exception. Its own height is the least it may be, so nothing in it can be a
-        // part of that, and `TableLayout` lays it out again once its rows say how tall it is.
+        // part of that, and `TableLayout` lays it out again once its rows say how tall it is. A
+        // `min-height` and a `max-height` do nothing to one, which CSS 2.1 §10.7 leaves undefined.
         if (isCell)
         {
             declared = assignedHeight;
         }
 
-        var ratio = isCell ? null : Ratio(style, borderBoxWidth, surroundY);
+        var ratio = isCell ? null : RatioSizing.Height(style, contentWidth, surround, surroundY);
 
         // And what the children see. Clamped, because the used height is what they resolve
         // against; null when this box has no definite height of its own, which stops the
         // percentage in its tracks exactly as CSS asks. A height out of an `aspect-ratio` is
         // definite, and stays so where the content then makes the box taller.
-        var inner = (declared ?? ratio) is { } settled
-            ? ClampHeight(settled, style, surroundY, containingHeight)
-            : (float?) null;
+        var inner = declared ?? ratio;
+
+        if (inner is { } settled)
+        {
+            inner = Limit(settled);
+        }
+
+        // What a flex container arranges its items in where it has no definite height, which is
+        // anything its limits allow. A loose height leaves it no choice and still is not definite.
+        var (least, most) = (Limit(0), Limit(float.PositiveInfinity));
+
+        if (loose &&
+            asked is null &&
+            inner is { } taken)
+        {
+            (least, most) = (taken, taken);
+            inner = null;
+        }
 
         float contentHeight;
 
@@ -184,7 +217,15 @@ static class BlockLayout
             // Its floats are placed by nobody, because it has none: `float` does not apply to a
             // flex item, and `BoxBuilder` keeps them out of `Floats` rather than leaving them for
             // this to ignore.
-            contentHeight = FlexLayout.Layout(box, contentX, contentY, contentWidth, fonts, declared is null ? null : inner);
+            contentHeight = FlexLayout.Layout(
+                box,
+                contentX,
+                contentY,
+                contentWidth,
+                fonts,
+                declared is null ? null : inner,
+                least,
+                most);
 
             // With only a ratio to go by, how tall the items come to is asked first, because the
             // container may not be shorter than that, and then they are arranged in what it gets.
@@ -197,7 +238,9 @@ static class BlockLayout
                     contentY,
                     contentWidth,
                     fonts,
-                    KeepsContent(style) ? Math.Max(proportioned, contentHeight) : proportioned);
+                    KeepsContent(style) ? Math.Max(proportioned, contentHeight) : proportioned,
+                    0,
+                    float.PositiveInfinity);
             }
         }
         else if (box.IsInlineContainer)
@@ -235,11 +278,7 @@ static class BlockLayout
 
         box.FlowHeight = contentHeight;
 
-        var height = ClampHeight(
-            declared ?? Undeclared(style, contentHeight, isCell ? asked : ratio),
-            style,
-            surroundY,
-            containingHeight);
+        var height = Limit(declared ?? Undeclared(style, contentHeight, isCell ? asked : ratio));
 
         var borderBoxHeight = height + paddingTop + paddingBottom + style.BorderWidthY;
 
@@ -259,6 +298,16 @@ static class BlockLayout
         Relocate(box, containingWidth, containingHeight);
 
         return borderBoxHeight;
+
+        float Limit(float value)
+        {
+            if (isCell)
+            {
+                return value;
+            }
+
+            return ClampHeight(value, style, surroundY, containingHeight);
+        }
     }
 
     /// <summary>
@@ -478,9 +527,10 @@ static class BlockLayout
                 align: align);
         }
 
-        var margins =
-            child.Style.MarginLeft.Resolve(contentWidth) +
-            child.Style.MarginRight.Resolve(contentWidth);
+        // A margin on the side of a float is the room the float is in, and moves the box only as far
+        // as it reaches past it.
+        left = Math.Max(left, contentX + child.Style.MarginLeft.Resolve(contentWidth));
+        right = Math.Min(right, contentX + contentWidth - child.Style.MarginRight.Resolve(contentWidth));
 
         return Layout(
             child,
@@ -488,7 +538,7 @@ static class BlockLayout
             top,
             contentWidth,
             fonts,
-            assignedWidth: Math.Max(0, available - margins),
+            assignedWidth: Fill(child, right - left, contentWidth, contentHeight, fonts),
             floats: null,
             containingHeight: contentHeight);
     }
@@ -636,7 +686,7 @@ static class BlockLayout
             0,
             contentWidth,
             fonts,
-            ShrinkToFit(box, contentWidth, fonts),
+            ShrinkToFit(box, contentWidth, fonts, contentHeight),
             containingHeight: contentHeight);
         var width = box.BorderBox.Width;
 
@@ -671,7 +721,12 @@ static class BlockLayout
     /// its longest unbreakable word, which is why a narrow container leaves a float overflowing
     /// rather than mangled.
     /// </remarks>
-    public static float? ShrinkToFit(LayoutBox box, float contentWidth, FontSet fonts)
+    public static float? ShrinkToFit(
+        LayoutBox box,
+        float contentWidth,
+        FontSet fonts,
+        float? contentHeight,
+        float? height = null)
     {
         // A replaced float sizes from its image, and a declared width needs no help. Both are
         // handled by the ordinary path, which also applies the aspect ratio.
@@ -686,8 +741,23 @@ static class BlockLayout
             box.Style.MarginLeft.Resolve(contentWidth) -
             box.Style.MarginRight.Resolve(contentWidth));
 
-        var (min, max) = IntrinsicWidths.Measure(box, fonts);
+        var (min, max) = IntrinsicWidths.Measure(box, fonts, contentHeight, height, contentWidth);
         return Math.Min(Math.Max(min, available), max);
+    }
+
+    /// <summary>
+    /// The border-box width of a box that takes all of <paramref name="room"/>, unless its
+    /// <c>aspect-ratio</c> and a height say otherwise.
+    /// </summary>
+    public static float Fill(LayoutBox box, float room, float contentWidth, float? contentHeight, FontSet fonts)
+    {
+        var style = box.Style;
+        var surround = style.SurroundX(contentWidth);
+        var surroundY = style.SurroundY(contentWidth);
+        var height = Definite(style.Height, contentHeight, style, surroundY);
+        var (least, most) = RatioSizing.Widths(box, fonts, height, contentHeight, surround, surroundY);
+
+        return Math.Clamp(Math.Max(0, room), least + surround, most + surround);
     }
 
     /// <summary>
@@ -699,12 +769,16 @@ static class BlockLayout
     /// something has to give, and which one depends on what was left <c>auto</c> — an auto width
     /// absorbs everything, two auto margins centre the box, and if nothing is auto the right
     /// margin is overridden to make the sum work out.
+    ///
+    /// <paramref name="proportioned"/> is what an <c>aspect-ratio</c> allows an auto width to be. A
+    /// box it stops from filling its container is placed like one a <c>max-width</c> stopped.
     /// </remarks>
     static (float MarginLeft, float ContentWidth) ResolveHorizontal(
         ComputedStyle style,
         float containingWidth,
         float surround,
-        TextAlignKind? align)
+        TextAlignKind? align,
+        (float Least, float Most) proportioned)
     {
         var available = Math.Max(0, containingWidth - surround);
         var marginLeft = style.MarginLeft.ResolveOrNull(containingWidth);
@@ -715,7 +789,11 @@ static class BlockLayout
         var width = style.ContentSize(style.Width.ResolveOrNull(containingWidth), surround);
 
         var tentative = width ?? Math.Max(0, available - (marginLeft ?? 0) - (marginRight ?? 0));
-        var used = Clamp(tentative, style, containingWidth, surround);
+        var used = Clamp(
+            Math.Clamp(tentative, proportioned.Least, proportioned.Most),
+            style,
+            containingWidth,
+            surround);
 
         // An auto width that survived clamping absorbs the remaining space, and auto margins
         // become zero rather than competing with it. But if min/max-width overrode it, the
@@ -868,32 +946,6 @@ static class BlockLayout
     /// </remarks>
     static bool KeepsContent(ComputedStyle style) =>
         style is {Height.IsAuto: true, MinHeight.IsAuto: true, Overflow: OverflowKind.Visible};
-
-    /// <summary>
-    /// The content height an <c>aspect-ratio</c> asks for, or null when there is none.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// The ratio applies to the box named by <c>box-sizing</c>, which for the default
-    /// <c>content-box</c> means the content box and for <c>border-box</c> the border box — so it
-    /// goes through the same deflation a declared height does rather than beside it. Measured with
-    /// a 200px box at <c>4 / 1</c>, which is 50px tall.
-    /// </para>
-    /// <para>
-    /// Only when the height is AUTO. A declared height wins outright, the ratio supplying what was
-    /// not given — which is what makes <c>aspect-ratio</c> safe to put on a rule that some elements
-    /// also size explicitly.
-    /// </para>
-    /// </remarks>
-    static float? Ratio(ComputedStyle style, float borderBoxWidth, float surroundY)
-    {
-        if (style.AspectRatio <= 0)
-        {
-            return null;
-        }
-
-        return style.ContentSize(borderBoxWidth / style.AspectRatio, surroundY);
-    }
 
     /// <summary>Applies <c>min-height</c> and <c>max-height</c>, in that precedence.</summary>
     /// <remarks>

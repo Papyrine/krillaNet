@@ -209,7 +209,7 @@ It records two independent measurements, and **asserts neither**:
 - **`reference.boxes.json`** — the browser's `getBoundingClientRect()` per element, against our box tree. Integer-exact, localising ("this paragraph is 14px low" is a defect report), and — the practical reason it leads — computable without the native library, so it works on a machine with no Rust toolchain.
 - **`reference_0001.png`** — pixels, via AbsoluteError and SSIM.
 
-**Box geometry currently sits at zero across all 193 scenarios, with nothing unmatched**, and 142
+**Box geometry currently sits at zero across all 209 scenarios, with nothing unmatched**, and 158
 read SSIM 1.0000. Several got there by finding a defect first, which is the argument for adding a
 scenario for anything the engine implements rather than only for what it implements well:
 `block/anonymous` found trailing inline content hoisted above a block sibling, `position/fixed`
@@ -229,12 +229,12 @@ colours meet on a mitre,
 antialiasing on an image edge at a fractional position, and the rest are UNATTRIBUTED — they were
 recorded as the same glyph positioning seen on fewer words, and that cause has since been measured
 and refuted for every scenario whose text is 16px. FOUR causes are the browser's rather than this engine's: `table/cell_baseline`
-(0.9926) and `table/cell_baseline_empty` (0.9872), where Chromium's printer disagrees with its own layout; `page/tall_image` (0.9750), where
+(0.9926), `table/cell_baseline_empty` (0.9872) and `flex/min_height` (0.9992), where Chromium's printer disagrees with its own layout; `page/tall_image` (0.9750), where
 its printer drops a margin the same layout keeps; `block/background_repeat` (0.9842), where it blurs
 a spaced background's tile edges; and `block/translucent`'s `AE`, which is a one-unit rounding
 difference in alpha compositing. A scenario reading SSIM 1.0000 is not necessarily
-pixel-identical — thirty-five differ on a scattering of antialiased pixels, which is what `AE` is
-there to show. A hundred and seven are identical outright.
+pixel-identical — thirty-seven differ on a scattering of antialiased pixels, which is what `AE` is
+there to show. A hundred and twenty-one are identical outright.
 
 **The unmatched count is an assertion, not a statistic.** `BaselineHealthTests.EveryElementIsMeasured`
 requires every element the browser laid out to have a box on this side. It closes the same hole
@@ -367,6 +367,14 @@ Every rule here was measured out of headless Chrome before it was written, becau
 - **The flow position is where the margin box goes, not the border box.** Adding the top margin when choosing the position AND again when translating the box into place puts a float with `margin-top: 10px` twenty pixels down. It cost a debugging round; `float/basic` would not have caught it, because its floats have no margins.
 - **A line is shortened by the floats its box OVERLAPS, not by those under its top edge.** The two readings agree on every arrangement where floats begin and end on line boundaries, which is nearly all of them, and diverge when a float starts midway down a line. The discriminating case is the last in `FloatGeometryTests`: sampling at the top alone puts that line 150px too far left. The band is sampled over the strut height, since the real line height is not known until the line has been filled.
 - **A box that establishes a formatting context grows to contain its floats; nothing else does.** In `float/basic` the root reaches 304px to enclose a float hanging out of a wrapper that ends at 260px, and the wrapper stays 260px. `BlockLayout` keys this off whether it created the `FloatContext` rather than off a separate flag, which makes the root, a float, and a table cell all behave correctly for the same reason.
+- **A float counts towards the width of a box sized by its content.** Floats were left out of
+  `IntrinsicWidths`, so a cell holding only a float got a column of no width. Floats in a row add up,
+  and so do they and the text after them up to its first line break, or an `overflow` box after them,
+  which goes beside them. An ordinary block overlaps a float, so the two do not add up. For the least
+  width each float is on a row of its own. `table/float_columns` measures it.
+- **The margin of an `overflow` box beside a float is measured from the CONTAINER**, with the float
+  inside it, so it does nothing until it reaches past the float. The margin on the other side does
+  come out of the width. `float/context_margins` measures it.
 - **A second float descends; it does not shrink and it does not overlap.** `FloatContext.Place` walks the candidate positions — the requested top, then each float bottom below it — and takes the first that fits. Handing each float the next free position along one axis passes the side-by-side case and fails the drop-below one, which is why `float/stacking` contains both.
 - **Right floats stack right to left**, so the float written first in the source sits furthest right.
 - **A float too wide to fit anywhere is placed at the top and allowed to overflow**, rather than descending forever looking for room that does not exist. The paragraph beside it then has no band at all, and its lines descend below it instead of being drawn in zero width.
@@ -515,6 +523,17 @@ below; both are exact against Chrome.
 - **A percentage width resolves against the CONTAINER, not against what is left of it.** `width: 50%` on an image in a 600px block is 300px of picture whatever padding the image carries — taking the image's own padding and border off the 600 first makes a padded image narrower than an unpadded one asking for the same share. Measured; `image/percent_width` keeps it, in both box-sizing modes, and its heights are what check that the aspect ratio is applied to the content box on both.
 - **The vertical surround is its own quantity, not the horizontal one.** `box-sizing: border-box` takes the padding and border out of a declared `height` as well as a declared `width`, and the two pairs differ the moment the padding is not uniform — so deflating a height by the horizontal pair feeds a wrong number into the aspect ratio and the WIDTH comes out wrong too, on the axis nobody declared. `image/percent_width`'s `#ratio` is 250x120 against the 170x120 that mistake produces.
 - **Clamping a width has to rescale an auto height.** `max-width: 100%` on a photograph in a narrow container must shrink both dimensions; rescaling only the width is how images end up distorted in responsive layouts. `ReplacedSizing` does it, and `image/max_width` exists to catch a regression.
+- **And so does clamping a HEIGHT**, which it did not, so `max-height` on a photograph squashed it.
+  With neither dimension given, CSS 2.1 §10.4's table decides: of two limits on one side the one
+  broken by more wins and the other dimension follows, and two pulling opposite ways are both kept and
+  distort. With one given, it takes its own limits first, the other follows from the ratio and then
+  takes its own, without changing the first. An `aspect-ratio` replaces the picture's, and under
+  `border-box` is of the border box. `image/limits` and `image/limits_sized` measure it.
+- **A percentage width on an image is `auto` while its container is being sized from it.** It was taken
+  of nothing, so a picture with `width: 100%` in a float was not drawn. It counts at its own size
+  towards the most the container wants and as nothing towards the least, which is what lets
+  `max-width: 100%` keep it inside a narrow column. An SVG with only a `viewBox` asks for nothing at
+  all, and for 300px where it has a percentage width. `image/shrink_to_fit` measures it.
 - **Corpus options are per scenario, not shared.** `CorpusRunner.Options(directory)` sets the base URL a relative `src` resolves against. Calling the parameterless overload for a scenario silently drops every image and reports the absence as a layout difference — which is exactly how a wrong `BoxFidelityTests` baseline nearly got promoted.
 - **`OS/2` bit 7 (`USE_TYPO_METRICS`) changes which vertical metrics win.** When set, `sTypo*` beats `hhea`. Browsers honour it, so `OpenTypeMetrics` does too; ignoring it puts every line box a few percent out, which compounds into a wrong page count.
 - **Text is shaped, not summed.** `krilla_font_shape` exposes the rustybuzz krilla already links, so advances carry kerning and ligatures. Reusing krilla's shaper rather than adding a second one is the point: two shapers would eventually disagree, and a measurement that disagrees with the drawing is worse than no measurement. `ShapedText` shapes each inline item once and answers sub-range questions by summing known advances — shaping per candidate substring instead would make laying out a paragraph quadratic in its length.
@@ -522,6 +541,13 @@ below; both are exact against Chrome.
 - **A glyph run is freed by `krilla_glyphs_free`, not `krilla_buffer_free`.** A glyph is 40 bytes with 8-byte alignment, so returning it through the `u8` path would hand the allocator the wrong layout.
 - **Whitespace-only inline content generates no box.** The newline between two block elements is collapsible whitespace, and wrapping it in an anonymous block gives every indented document a blank line before each section.
 - **An anonymous block is one per contiguous RUN, not one per container.** `BoxBuilder.CloseRun` closes a run at a block-level sibling and appends it, so the children stay in source order. Gathering every run into a single block and putting it first is cheaper and is right until a container has text AFTER a block child, at which point the document is reordered — which is what `block/anonymous` measures. A float or an absolute box does NOT close a run: it is out of flow, so the text either side of it is one paragraph flowing around it, and that is also what keeps the child index each out-of-flow box recorded correct without any shifting afterwards.
+- **A run with no text in it can still be content.** `HasContent` looked for text, images and forced
+  breaks, so an inline-block alone between two blocks was dropped with everything in it. It counts
+  however small it is, and so do a `<wbr>` and an empty inline element with a horizontal margin, border
+  or padding, each of which makes a line. `inline/inline_block_alone` measures it.
+- **Text in an anonymous block is still its container's own text.** It has no selector, which is what
+  tells it from an inline element's in `InlineAlign`. Told apart by its style alone, a cell's inherited
+  `middle` moved the text beside a block by half an x-height.
 
 ## Traps around list markers
 
@@ -583,8 +609,7 @@ they are up to 54px out, and with the hand-written mapping the upgrade replaced,
   none }`), so undoing them would break more documents than it fixes.
 - **What AngleSharp does not map at all is small**: `<caption align>`, whose `top` and `bottom`
   choose `caption-side`; `<img align="center">` and `"abscenter"`, a browser's aliases for `middle`
-  and `absmiddle`; and `height` on a row group, which is reported, a row group's height not being
-  laid out here even when a stylesheet declares one.
+  and `absmiddle`; and `height` on a row group.
 - **`-webkit-baseline-middle` is a value of the CASCADE, not an author's spelling.** AngleSharp
   maps `<img align="middle">` onto it, as Chromium does, and it parsed as nothing and fell back to
   baseline. It puts the picture's middle ON the baseline, which is CSS `middle` without the half
@@ -614,9 +639,9 @@ they are up to 54px out, and with the hand-written mapping the upgrade replaced,
   is where documents ask for it.
 - **An attribute is reported exactly when it is not rendered the way a browser renders it.** What is
   left in `UnsupportedAttributes` is the attributes that reach no property at all — `rules` and
-  `frame` on a table, body's three link colours, which need a `:link` of their own to land on, and a
-  row group's `height` — while `PresentationalHints` reports a colour only the legacy parse reads
-  and the two things the cascade applies where a browser ignores them.
+  `frame` on a table, and body's three link colours, which need a `:link` of their own to land on —
+  while `PresentationalHints` reports a colour only the legacy parse reads and the two things the
+  cascade applies where a browser ignores them.
 - **A value that names NOTHING is silent, and used to be reported.** `align="char"`, `type="q"`,
   `width="abc"`, `<caption align="left">`, a `face` the CSS parser refuses: measured one at a time,
   Chrome ignores every one of them exactly as this does, so the output is already the browser's and
@@ -761,7 +786,20 @@ says the specification was read correctly, which on four counts it had not been.
   through `ResolveOrNull` or tests for an absolute length and `auto` falls out of both. Its two
   halves are the CONTENT size suggestion (the min-content size) and the SPECIFIED one (the declared
   main size), and it is the SMALLER of them: reading it as the content minimum alone makes a
-  deliberately narrow item wide again.
+  deliberately narrow item wide again. In a column the first of them takes a layout of its own with
+  the declared height left out, which `NaturalHeight` does only where the container can squeeze the
+  item. A picture keeps the height it declared, and an item with an `overflow` has no minimum at all.
+  `flex/automatic_minimum` measures it.
+- **A `min-height` or a `max-height` on the container is part of the arrangement**, not a clamp
+  applied after it. Items are aligned, justified, grown and wrapped in the height the limits leave, so
+  `min-height` with `align-items: center` centres. It is still not a DEFINITE height: a percentage in
+  an item is of nothing, where one in an item stretched across a row is of that item's height.
+  `flex/min_height` measures it.
+- **What a column item grows or shrinks to is definite only sometimes**: where the container has a
+  height, or where the item's own basis is one, `flex: 1 1 0px` included and `flex: 1` not, its basis
+  being a percentage. `BlockLayout.Layout` takes the other kind as `loose`.
+- **Lines share out the container's height BEFORE items stretch**, so a stretched item in a wrapped
+  row takes in what its line was given.
 - **A flex LINE is not a table row, and that was measured rather than reasoned.** It looks like one
   — items side by side, so a break through the middle seems certain to leave the shorter items'
   backgrounds on the page before and their content on the page after — and it was written as an
@@ -898,6 +936,14 @@ Like list markers, almost none of this is specified in usable detail. CSS 2.1 §
   to rows with no height of their own, then to all of them. A percentage on a row is of its section's
   FINAL height. A flex container stretches a table and a `top` with a `bottom` does not.
   `table/height` measures thirty-six arrangements.
+- **A row group has a height too**, by property or by attribute, and it is the least height of that
+  group. Its rows share what they do not need by the rules above. Out of the table's height,
+  percentage groups are served first, then groups with no height, then those with one. A percentage
+  group in a table with no height is `auto`. It gives a percentage in a cell nothing to be of.
+  `table/group_height` and `table/group_shares` measure sixty arrangements.
+- **A share is in whole 1/64ths of a pixel, the remainder going to the last**, on rows as on columns.
+- **`min-height` and `max-height` do nothing on a cell, a row or a group**, which CSS 2.1 §10.7 leaves
+  undefined. On the table they count. `table/cell_limits` measures it.
 - **A group with no rows is still a section.** It is shared with like the others, so an only `tbody`
   with nothing in it takes all of the extra height and an empty one beside a full one takes none, its
   height being zero. The gaps are beside ROWS, so it has none of its own. Its background is never
@@ -1034,11 +1080,24 @@ cannot express, each of which is about something NOT being repeated.
   comes to nothing, so what is tested is the declaration rather than its value. A flex container with
   only a ratio is arranged twice, its items being aligned in a height that depends on theirs.
   `block/aspect_ratio_content` measures both.
+- **An `aspect-ratio` gives a WIDTH where only the height is definite**, and the box then fills
+  nothing: its margins take the slack. It is no narrower than its longest word, until an `overflow` or
+  any `min-width` says otherwise. With no height at all, a `min-height` and a `max-height` still bound
+  the width through the ratio, so `max-height: 40px` at `2 / 1` stops a block at 80px.
+  `RatioSizing` answers both, and every site that sizes a box asks it. `block/aspect_ratio_width`,
+  `block/aspect_ratio_limits` and `flex/aspect_ratio` measure it.
+- **The ratio is of the box `box-sizing` names**, so a padded `content-box` at 100px and `2 / 1` is
+  120x60 with 10px and 5px of padding. The border box was used under both.
 
 
 ## Traps in box-sizing
 
 `block/box_sizing` and `image/percent_width` measure these, both exact against Chrome.
+
+- **A percentage padding goes ROUND the content of a box sized by it.** `IntrinsicWidths` takes one as
+  nothing, its container being what is worked out, so a box measured that way and then padded had too
+  little room and wrapped. Where the caller knows the container it passes the width in.
+  `block/shrink_padding` measures it.
 
 - **It applies to all six of `width`, `height` and the two min/max pairs**, not to `width` and `height` alone. So `max-width: 400px` under `border-box` caps the BORDER box, and the clamp has to happen before the auto margins are resolved — otherwise `max-width` with `margin: 0 auto`, the standard centring idiom, centres a box that is padding-and-border wider than it asked to be.
 - **A declared size narrower than the box's own padding and border floors the content at zero**, leaving the box exactly as wide as its surround. Not negative, and not the declared value either: `width: 30px` with 50px of surround is a 50px box, which is what Chrome gives.
@@ -1763,7 +1822,13 @@ serialisation had to be worked around, and both were found by measuring.
   measured wrong for exactly this reason.
 - **Layers paint FARTHEST FIRST**, so the one written first ends up on top. Invisible until two of
   them overlap, which is the only time anyone writes two.
-- **A shadow is behind its own background**, which is how the scenario found that `rgba()` was not honoured at all. `Krilla.Color` has no fourth channel — krilla models opacity as a fill property — so the alpha travels alongside the colour, and every property carrying one needs somewhere to put it: the four border sides, the outline, the decoration and a collapsed table's grid lines all do now.
+- **An OUTER shadow is never under its own box.** It is clipped to outside the border box, so a box
+  with no background, a translucent one or a gap in a dashed border shows what is behind the box there
+  and not the shadow. This said the opposite for a long time, that a translucent background shows the
+  shadow through, and `block/shadows` recorded the difference as antialiasing. Under an opaque
+  background colour Chromium clips one pixel further in, which only shows where `background-clip` keeps
+  the colour from the edge. `block/shadow_clip` measures it.
+- **That scenario is how `rgba()` was found not to be honoured at all.** `Krilla.Color` has no fourth channel — krilla models opacity as a fill property — so the alpha travels alongside the colour, and every property carrying one needs somewhere to put it: the four border sides, the outline, the decoration and a collapsed table's grid lines all do now.
 - **The one-ring shortcut has to agree about the OPACITY as well as the colour.** Four mitred trapezia at one alpha are not the same picture as one ring at that alpha — the diagonals antialias against each other and composite to more than either — so `UniformColor` compares the four alphas before taking it.
 - **A decoration's opacity follows the DECORATION, not the text**, the same rule its colour already followed. An element declaring a translucent underline and then a different `color` for its words draws the rule at the opacity the rule was given.
 - **A translucent colour has to be measured over something SATURATED.** Over white it is merely a lighter version of itself and a property that lost its alpha reads as a slightly wrong shade; over a saturated backdrop it is a different colour entirely. `block/translucent` uses one for that reason, and its `AE` is high and means nothing — this engine and the browser round the composite differently by one of 255 across large flat areas, the same situation `block/gradients` records.
@@ -1991,7 +2056,7 @@ Both are now reported, and the lesson generalises: a value-by-value fallback wit
 
 The other thing the audit cannot see is a syntax the resolver does not PARSE. `calc()` was the case: it fell through to the unparseable fallback, the property took its default, and no diagnostic could fire because nothing recognised the value as one the engine was getting wrong. **A value nothing recognises is a value nothing can report.**
 
-The presentational attributes left the table wholesale, which is the largest single removal it has had: `<table width>`, `cellpadding`, `cellspacing`, `border`, `bgcolor`, `align`, `valign`, `nowrap`, `<hr>`'s four, `<font>`'s three, `<img align/border/hspace/vspace>` and `type` on both kinds of list are all mapped onto CSS now — by AngleSharp.Css itself since 1.6, with `PresentationalHints` supplying what its mapping refuses and correcting the bordered table and the paragraph `align` it gets wrong. What is left in `UnsupportedAttributes` reaches no property at all — `rules` and `frame` on a table, body's three link colours, and a row group's `height` — and `PresentationalHints` reports a colour only the legacy parse reads, `<table align="middle">`, and a list `type` that belongs to the other kind of list. A value that names nothing is no longer reported: Chrome ignores each one as this does, which makes the report a false positive.
+The presentational attributes left the table wholesale, which is the largest single removal it has had: `<table width>`, `cellpadding`, `cellspacing`, `border`, `bgcolor`, `align`, `valign`, `nowrap`, `<hr>`'s four, `<font>`'s three, `<img align/border/hspace/vspace>` and `type` on both kinds of list are all mapped onto CSS now — by AngleSharp.Css itself since 1.6, with `PresentationalHints` supplying what its mapping refuses and correcting the bordered table and the paragraph `align` it gets wrong. What is left in `UnsupportedAttributes` reaches no property at all — `rules` and `frame` on a table, and body's three link colours — and `PresentationalHints` reports a colour only the legacy parse reads, `<table align="middle">`, and a list `type` that belongs to the other kind of list. A value that names nothing is no longer reported: Chrome ignores each one as this does, which makes the report a false positive.
 
 Still reported rather than implemented: `column-count` and `column-width`, `writing-mode`, `direction`, `unicode-bidi`, `font-variant`, `font-stretch`, `font-size-adjust`, `font-kerning`, `text-justify`, `line-break`, `text-wrap: balance` and `pretty`, `white-space-collapse: preserve-spaces`, `mix-blend-mode` and `background-blend-mode`, `isolation`, `background-attachment`, `border-image-source`, `mask-image`, `content-visibility`, `initial-letter`, `perspective` and `transform-style`, a wavy text decoration, `word-break: keep-all`, a blurred or spread shadow, automatic hyphenation, a `position: fixed` box with neither `top` nor `bottom` given, `visibility: collapse` on a table row, an unrecognised `list-style-type`, an unresolved `list-style-image`, a `content` value that names something unreadable, a non-inline `display` on a pseudo-element of an INLINE host, a named `@page` selector, and a rounded corner on a DASHED, DOTTED or DOUBLE border.
 
@@ -2219,7 +2284,7 @@ reading twice are the four where the build SUCCEEDS and the result is wrong anyw
 - **MarkdownSnippets must stay out of `rust/target`.** Two projects reference MarkdownSnippets, their scans run concurrently during a solution build, and both would open `rust/target/.cargo-artifact-lock` — which fails the build with "another process has locked a portion of the file". Since 28.4.4 MarkdownSnippets skips any directory holding a `CACHEDIR.TAG`, which cargo writes into `target`, so no `mdsnippets.json` exclusion is needed. It only reproduces once the native has been built, so a clean checkout will not show a regression.
 - **The showcase specimen's page baseline is compared by SSIM, so it can drift without failing.** `VerifierSettings.UseSsimForPng()` applies to it as well as to the corpus, and a change confined to one inline element passed as "equal" while the committed PNG — the image the readme shows — no longer matched the render. The corpus is the real gate; when a change alters the specimen, delete `ShowcaseTests.Specimen#page_0001.verified.png` and let it be regenerated rather than trusting the comparison to notice.
 - **The PAGE's own shift is snapped too, and that is what makes every other snap work.** Every rectangle is snapped in LAYOUT units, which lands on a device pixel only if the page's own offset is a whole number of them — and a page begins at an unbreakable unit's top edge, which under `border-collapse` is half a rule below a whole pixel. Such a page came out antialiased down both sides of every edge: SSIM 0.9286 with the geometry exact, which is the signature of a rasterisation problem rather than a layout one. Invisible until `page/table_footer`, because a repeated HEADER's band carries the same half pixel and cancels it.
-- **Everything that fills a rectangle is SNAPPED to whole pixels**: a block background, an inline fill, a background image, a border, and an image draw. All of them because that is what the browser fills. They were found in that order, each by a different scenario, and the last two took four scenarios to pixel-identical at once — `table/columns`, `table/spacing_borders`, `inline/inline_block` and `ua/acid1`. Snapping in LAYOUT units does not guarantee whole DEVICE pixels, though — coordinates round-trip through PDF points, so a fractional width can still leave a faint extra column, which is why `PageRuleTests` asserts a measured box rather than where the ink stops.
+- **Everything that fills a rectangle is SNAPPED to whole pixels**: a block background, an inline fill, a background image, a border, an image draw, and a collapsed table's rule. All of them because that is what the browser fills. They were found in that order, each by a different scenario, and the last two took four scenarios to pixel-identical at once — `table/columns`, `table/spacing_borders`, `inline/inline_block` and `ua/acid1`. The rules came much later, a row that takes a share of a height being what puts one between two pixels, and took `page/table_header`'s second page from 0.9921 to 0.9986. Snapping in LAYOUT units does not guarantee whole DEVICE pixels, though — coordinates round-trip through PDF points, so a fractional width can still leave a faint extra column, which is why `PageRuleTests` asserts a measured box rather than where the ink stops.
 - **A border is snapped at each EDGE, never by rounding its width.** A 3px border at x=10.5 stays 3px wide; rounding the width instead makes it 2 or 4 depending on where it fell. Table columns make that case common, being fractional by nature.
 - **The OUTER rectangle has to be snapped along with the inner one.** Snapping only the padding box leaves a uniform border a fraction wider on one side than the other, which is worse than leaving both fractional: it turns a soft edge into an asymmetric one. Doing both is what took `table/columns` and `table/spacing_borders` from 0.9999 to identical, where snapping the inner edge alone had moved them only from 0.9997.
 - **`BaselineHealthTests`' degeneracy threshold is 1, not Morph's 16.** Morph reasons that a rendered page always carries anti-aliased text and so has hundreds of colours. This corpus deliberately contains flat-fill scenarios with three colours total, precisely so they carry no rasterisation noise — anything above two fails them. The guard is correspondingly narrower, which it can afford to be because every page here is also compared against a browser reference.

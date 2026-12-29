@@ -284,7 +284,7 @@ public class DiagnosticTests
                 """
                 <body link="blue" vlink="purple" alink="red">
                 <table rules="all" frame="box" border="1" bordercolor="chucknorris">
-                  <tbody height="90"><tr><td bgcolor="chucknorris">a</td></tr></tbody>
+                  <tbody><tr><td bgcolor="chucknorris">a</td></tr></tbody>
                 </table>
                 <hr color="chucknorris">
                 """));
@@ -333,7 +333,7 @@ public class DiagnosticTests
                     """
                     <table width="300" cellpadding="8" cellspacing="0" border="1" bgcolor="silver">
                       <caption align="bottom">c</caption>
-                      <tr height="40" valign="top"><td align="right" nowrap bgcolor="#eee">a</td></tr>
+                      <tbody height="60"><tr height="40" valign="top"><td align="right" nowrap bgcolor="#eee">a</td></tr></tbody>
                     </table>
                     <p align="center">c</p>
                     <h2 align="right">h</h2>

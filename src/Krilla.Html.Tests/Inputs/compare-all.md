@@ -1,4 +1,4 @@
-# All scenarios (193)
+# All scenarios (209)
 
 The browser reference (left) beside the page Krilla.Html produced (right). `AE` is the fraction of pixels that differ and `SSIM` is structural similarity; neither is asserted. The worst offset is the largest positional disagreement in CSS pixels between the rendered element geometry and the browser's, and is the number to watch — it reaches zero exactly when the layout is right.
 
@@ -8,6 +8,8 @@ The browser reference (left) beside the page Krilla.Html produced (right). `AE` 
 - [block/anonymous](#block-anonymous)
 - [block/aspect_ratio](#block-aspect_ratio)
 - [block/aspect_ratio_content](#block-aspect_ratio_content)
+- [block/aspect_ratio_limits](#block-aspect_ratio_limits)
+- [block/aspect_ratio_width](#block-aspect_ratio_width)
 - [block/auto_margins](#block-auto_margins)
 - [block/auto_width](#block-auto_width)
 - [block/background_color](#block-background_color)
@@ -49,22 +51,28 @@ The browser reference (left) beside the page Krilla.Html produced (right). `AE` 
 - [block/percent_height_flow](#block-percent_height_flow)
 - [block/pseudo_block](#block-pseudo_block)
 - [block/shadows](#block-shadows)
+- [block/shadow_clip](#block-shadow_clip)
+- [block/shrink_padding](#block-shrink_padding)
 - [block/transform](#block-transform)
 - [block/translucent](#block-translucent)
 - [block/viewport_units](#block-viewport_units)
 - [block/visibility](#block-visibility)
 - [flex/absolute_static](#flex-absolute_static)
 - [flex/align](#flex-align)
+- [flex/aspect_ratio](#flex-aspect_ratio)
+- [flex/automatic_minimum](#flex-automatic_minimum)
 - [flex/basic](#flex-basic)
 - [flex/column](#flex-column)
 - [flex/direction](#flex-direction)
 - [flex/justify](#flex-justify)
+- [flex/min_height](#flex-min_height)
 - [flex/min_size](#flex-min_size)
 - [flex/nested](#flex-nested)
 - [flex/wrap](#flex-wrap)
 - [float/basic](#float-basic)
 - [float/clear](#float-clear)
 - [float/clearance](#float-clearance)
+- [float/context_margins](#float-context_margins)
 - [float/flow_position](#float-flow_position)
 - [float/margins](#float-margins)
 - [float/mid_line](#float-mid_line)
@@ -78,10 +86,13 @@ The browser reference (left) beside the page Krilla.Html produced (right). `AE` 
 - [image/inline_surround](#image-inline_surround)
 - [image/inline_svg](#image-inline_svg)
 - [image/intrinsic](#image-intrinsic)
+- [image/limits](#image-limits)
+- [image/limits_sized](#image-limits_sized)
 - [image/max_width](#image-max_width)
 - [image/object_fit](#image-object_fit)
 - [image/object_position](#image-object_position)
 - [image/percent_width](#image-percent_width)
+- [image/shrink_to_fit](#image-shrink_to_fit)
 - [image/sized](#image-sized)
 - [image/svg](#image-svg)
 - [inline/backgrounds](#inline-backgrounds)
@@ -92,6 +103,7 @@ The browser reference (left) beside the page Krilla.Html produced (right). `AE` 
 - [inline/gradient](#inline-gradient)
 - [inline/hyphen_breaks](#inline-hyphen_breaks)
 - [inline/inline_block](#inline-inline_block)
+- [inline/inline_block_alone](#inline-inline_block_alone)
 - [inline/inline_block_sizing](#inline-inline_block_sizing)
 - [inline/justify](#inline-justify)
 - [inline/line_height](#inline-line_height)
@@ -153,6 +165,7 @@ The browser reference (left) beside the page Krilla.Html produced (right). `AE` 
 - [table/caption_side](#table-caption_side)
 - [table/cell_baseline](#table-cell_baseline)
 - [table/cell_baseline_empty](#table-cell_baseline_empty)
+- [table/cell_limits](#table-cell_limits)
 - [table/collapse](#table-collapse)
 - [table/collapse_group_borders](#table-collapse_group_borders)
 - [table/collapse_group_moved](#table-collapse_group_moved)
@@ -163,6 +176,9 @@ The browser reference (left) beside the page Krilla.Html produced (right). `AE` 
 - [table/empty_cells](#table-empty_cells)
 - [table/empty_sections](#table-empty_sections)
 - [table/fixed_layout](#table-fixed_layout)
+- [table/float_columns](#table-float_columns)
+- [table/group_height](#table-group_height)
+- [table/group_shares](#table-group_shares)
 - [table/height](#table-height)
 - [table/hyphen_columns](#table-hyphen_columns)
 - [table/percent_content](#table-percent_content)
@@ -317,6 +333,65 @@ The blue bar after each box is where flow resumes.
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
 | <img src="block/aspect_ratio_content/reference_0001.png" width="480"> | <img src="block/aspect_ratio_content/result%23page_0001.verified.png" width="480"> |
+
+
+## block/aspect_ratio_limits
+
+# The limits on a width taken from an aspect-ratio
+
+`block/aspect_ratio_width` has the ordinary cases. These are the limits, and the boxes placed by rules
+of their own.
+
+- **`#minpercent` and `#maxpercentwidth`** are percentages of the container.
+- **`#words` to `#wordsinline`** are the least width, which is the longest word. `min-width: auto` is
+  the same as none, and a `max-width` beats it.
+- **`#max` to `#maxfloat`** are a `max-height` or a `min-height` with no height. A block stops at the
+  width the limit gives. A float is as wide as its content, held to the same.
+- **`#cell`** is a cell, which ignores the property.
+- **`#padded` to `#paddedauto`** are the height out of a width, under each `box-sizing`.
+- **`#minwide` to `#maxdeclared`** are more of those limits, with padding, with `margin: auto`, with a
+  word wider than the limit allows, and in percentages.
+- **`#floatpadded` and `#floatpercent`** are padded floats.
+- **`#absolutepercent` to `#absolutecentre`** are absolute boxes. With an offset on all four sides the
+  width is taken from the sides and the height from the ratio.
+- **`#inlinepercent` to `#shrinkpadded`** are inline-blocks, and floats round such a box.
+
+**Boxes**: 133 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="block/aspect_ratio_limits/reference_0001.png" width="480"> | <img src="block/aspect_ratio_limits/result%23page_0001.verified.png" width="480"> |
+
+
+## block/aspect_ratio_width
+
+# The width an aspect-ratio takes from a height
+
+`block/aspect_ratio` is the height out of a width. With a `height` and no `width` it goes the other
+way, and such a box filled its container.
+
+- **`#plain` to `#margin`** are a block. What it does not fill goes to its margins, so `auto` centres
+  it, as it does a box stopped by a `max-width`.
+- **`#padded` and `#sized`** are the box the ratio is of, which is the one `box-sizing` names.
+- **`#max` to `#minheight`** are the limits. Those on the height are applied before the ratio and those
+  on the width after.
+- **`#wide`** hangs out of its container and **`#both`** has a width, so there is nothing to take.
+- **`#percent` and `#loose`** are a percentage height, with and without something to be of.
+- **`#word` to `#childauto`** are the least width, the longest word in the box. An `overflow` or any
+  `min-width` turns it off.
+- **`#floated` to `#absoluteall`** are floats, inline-blocks and absolute boxes. An offset at each end
+  gives a height too, but only where the width is not settled the same way.
+- **`#item` to `#columnstart`** are flex items, and **`#shrink` and `#cell`** what sizes itself from one.
+- **`#minonly` to `#maxonlyfloat`** have no height, only a limit on one. It still bounds the width.
+- **`#flexbox` to `#aligned`** are other kinds of block, and **`#floatfree`** has only the ratio.
+
+**Boxes**: 135 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="block/aspect_ratio_width/reference_0001.png" width="480"> | <img src="block/aspect_ratio_width/result%23page_0001.verified.png" width="480"> |
 
 
 ## block/auto_margins
@@ -1867,8 +1942,8 @@ height, and the position of everything below.
 # block/shadows
 
 `text-shadow` and `box-shadow`, both of which were reported and neither painted. Geometry is exact —
-a shadow changes no box — and the page reads SSIM 0.9985 with no pixel differing by more than two of
-255, the residual being antialiasing on the rounded corner of `#rounded`.
+a shadow changes no box — and the page reads SSIM 1.0000. No pixel differs by more than eight of 255,
+where a shadow is cut to a curve, or by more than one where two translucent fills are blended.
 
 **Offsets only. No blur, and no spread.** Those are two different limits with two different causes,
 and the second was found here rather than reasoned about:
@@ -1889,21 +1964,77 @@ and the second was found here rather than reasoned about:
 written first ends up on top — the reverse of the order they appear in, and invisible until two of
 them overlap, which is the only time anyone writes two.
 
-`#translucent` is why this scenario found a second feature. A shadow is behind the box that casts it
-INCLUDING behind its own background, so a translucent background shows the shadow through — and
-`rgba()` was not honoured at all. `background-color` and `color` now carry their alpha, which
+`#translucent` is why this scenario found a second feature: `rgba()` was not honoured at all.
+`background-color` and `color` now carry their alpha, which
 `Krilla.Color` cannot hold: krilla models opacity as a fill property rather than as a fourth channel,
 so the alpha travels alongside. Every other colour property is still drawn opaque and is reported.
 
-What to look at: the green band under `#translucent`, which should show through the panel rather than
-stopping at its edge.
+What to look at: the green band beside `#translucent`, which should stop at the panel's edge. This
+said for a long time that it should show through the panel, and the page read 0.9985 for it. CSS clips
+an outer shadow to outside the border box, and `block/shadow_clip` measures that.
 
 **Boxes**: 8 matched, worst offset 0.00px, worst size 0.00px.
 
 | Reference (Chrome) | Krilla.Html |
 | --- | --- |
-| **Page 1** | **Page 1. AE 0.0057 · SSIM 0.9985** |
+| **Page 1** | **Page 1. AE 0.0057 · SSIM 1.0000** |
 | <img src="block/shadows/reference_0001.png" width="480"> | <img src="block/shadows/result%23page_0001.verified.png" width="480"> |
+
+
+## block/shadow_clip
+
+# An outer shadow is never under its own box
+
+An outer `box-shadow` was drawn as a whole rectangle and the box painted over it. Under a box with no
+background, or a translucent one, the shadow showed through. CSS clips it to outside the border box.
+
+- **`#clear`, `#translucent` and `#opaque`** are the three kinds of background. Only the last one
+  looks the same either way.
+- **`#border` to `#dashed`** are the other places it showed: inside a border, through a translucent
+  one, and through the gaps of a dashed one.
+- **`#radius`, `#radiusfill`, `#radiushalf` and `#ellipse`** cut the shadow to a curve.
+- **`#far`, `#back`, `#two` and `#layers`** are the offset, which may take the shadow clear of the
+  box, and more than one shadow.
+- **`#text`, `#table`, `#cell`, `#float` and `#moved`** are other boxes that cast one.
+- **`#clipped`** is the odd one. Under an opaque background colour Chromium cuts the shadow one pixel
+  inside the border box, to hide the seam. It does so even where `background-clip` keeps that colour
+  away from the edge, and the pixel shows.
+- **`#fraction`, `#fractionfill` and `#half`** put the box or the offset between two pixels. The box
+  is snapped before the shadow is moved.
+
+Geometry is exact. What is left of the pixels is antialiasing along the curves and the rotated edge,
+at most 16 of 255, and one unit of alpha rounding under the translucent boxes.
+
+**Boxes**: 65 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0072 · SSIM 1.0000** |
+| <img src="block/shadow_clip/reference_0001.png" width="480"> | <img src="block/shadow_clip/result%23page_0001.verified.png" width="480"> |
+
+
+## block/shrink_padding
+
+# Percentage padding on a box sized by its content
+
+A percentage padding was measured as nothing, and then taken out of the width that gave. The content
+was left too little room and wrapped.
+
+- **`#float`, `#inline`, `#absolute`, `#item` and `#column`** are the boxes sized that way. The
+  padding goes round the content.
+- **`#itemgrown`** is flexed, so its padding comes out of a width already settled.
+- **`#declared` and `#sized`** declare a width, under each `box-sizing`.
+- **`#narrow` and `#max`** have less room than the content and the padding want.
+- **`#nested`** has the padding on a child. The float does not know its own width yet when it measures
+  that, so the padding does count as nothing there and the words wrap.
+- **`#one`** is padded on one side.
+
+**Boxes**: 32 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="block/shrink_padding/reference_0001.png" width="480"> | <img src="block/shrink_padding/result%23page_0001.verified.png" width="480"> |
 
 
 ## block/transform
@@ -2160,6 +2291,59 @@ auto margins that outrank all of them. Geometry-exact on all 24 boxes and pixel-
 | <img src="flex/align/reference_0001.png" width="480"> | <img src="flex/align/result%23page_0001.verified.png" width="480"> |
 
 
+## flex/aspect_ratio
+
+# aspect-ratio on a flex item
+
+- **`#word` and `#basis`** are a row item with a height. Its width comes from it, and it is no
+  narrower than its longest word.
+- **`#stretch`** is stretched across a container with a height, and that height counts as its own. In
+  **`#stretchmin`** the container has only a `min-height`, and it does not. Nor does it in
+  **`#start`**, which is not stretched, or **`#wrap`**, where the line could have been any height.
+- **`#shrink` to `#shrinkzero`** are squeezed. The width the ratio gives is a floor until a
+  `min-width` is written.
+- **`#max` to `#width`** are the limits and a declared width.
+- **`#columnmin` to `#columnwidth`** are a column, where the ratio decides the cross size of an item
+  that is not stretched.
+
+**Boxes**: 53 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="flex/aspect_ratio/reference_0001.png" width="480"> | <img src="flex/aspect_ratio/result%23page_0001.verified.png" width="480"> |
+
+
+## flex/automatic_minimum
+
+# How far a flex item can be squeezed
+
+The least size of an item is that of its content, or its declared size where that is smaller. In a
+column the content was not measured when a height was declared, so such an item did not shrink.
+
+- **`#declared` to `#ratio`** declare a height, on items with no content, less content than that, and
+  content of several kinds. A picture keeps the height it declares.
+- **`#basis`, `#minimum` and `#none`** are a `flex-basis`, a `min-height` and `flex-shrink: 0`.
+- **`#hidden`, `#hiddenauto` and `#row`** clip. Nothing holds up an item with an `overflow`, on either
+  axis, and **`#rowvisible`** is the same row without one.
+- **`#zero` to `#grown`** grow from a basis, past the height that was declared.
+- **`#limit`** is squeezed by a `max-height`.
+- **`#percent` to `#percentdefinite`** have a percentage inside an item that has been grown or shrunk.
+  It is of the final height where the container has one, or where the item declared one. Otherwise
+  the item's height is not one a percentage can be of.
+- **`#growncentre` and `#grownend`** put a flex container in such an item. It aligns its own items in
+  that height all the same.
+- **`#lines` to `#linesmaximum`** are wrapped lines in a container with a height. They share the room
+  out first, and items are stretched to the result.
+
+**Boxes**: 138 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="flex/automatic_minimum/reference_0001.png" width="480"> | <img src="flex/automatic_minimum/result%23page_0001.verified.png" width="480"> |
+
+
 ## flex/basic
 
 # flex/basic
@@ -2318,6 +2502,38 @@ puts 40 at each edge and 80 between, and `space-evenly` puts 60 everywhere.
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
 | <img src="flex/justify/reference_0001.png" width="480"> | <img src="flex/justify/result%23page_0001.verified.png" width="480"> |
+
+
+## flex/min_height
+
+# min-height and max-height on a flex container
+
+Items were aligned in the height the content came to, and the limits were applied to the container
+afterwards. So `min-height: 60px` with `align-items: center`, which is how a banner is centred, left
+the item at the top.
+
+- **`#centre` to `#baseline`** are the four alignments, and **`#small` to `#loose`** the ways the
+  limit can be given or come to nothing.
+- **`#column` to `#columnreverse`** are the main axis of a column. An item can grow into the room, and
+  a reversed one starts from its end.
+- **`#wrap` to `#wrapone`** are lines, which share the room out before anything is stretched.
+- **`#max` to `#maxwrap`** are the other limit. A row's items are aligned in it and a column's are
+  shrunk or wrapped to it.
+- **`#both`** has a minimum above its maximum, and the minimum wins.
+- **`#inline` to `#absolute`** are the same container placed in other ways.
+- **`#child` to `#childgrow`** have a percentage inside. A `min-height` is not a height for one to be
+  of, and nor is what an item grows to. An item stretched across a row is.
+- **`#margins`, `#text` and `#static`** are an auto margin, bare text and an absolute child.
+
+Geometry is exact. `#maxstretch` differs in pixels: Chromium lays its stretched item out 30px tall and
+prints it 50px tall, so its printer disagrees with its own layout.
+
+**Boxes**: 158 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0007 · SSIM 0.9992** |
+| <img src="flex/min_height/reference_0001.png" width="480"> | <img src="flex/min_height/result%23page_0001.verified.png" width="480"> |
 
 
 ## flex/min_size
@@ -2589,6 +2805,30 @@ Exact on all 34 boxes and pixel-identical.
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0001 · SSIM 1.0000** |
 | <img src="float/clearance/reference_0001.png" width="480"> | <img src="float/clearance/result%23page_0001.verified.png" width="480"> |
+
+
+## float/context_margins
+
+# The margins of a box beside a float
+
+A box with an `overflow` goes beside a float. Its margins were taken out of the room that was left, on
+both sides, and it was not moved by the left one.
+
+A margin on the side of the float is measured from the container, and the float is inside it. So it
+does nothing until it reaches past the float.
+
+- **`#plain` to `#negative`** are that margin: none, less than the float, more, and below zero.
+- **`#far` and `#both`** are the margin on the other side, which does come out of the width.
+- **`#auto`** is nothing.
+- **`#right` to `#rightnegative`** are the same with the float on the right.
+- **`#ratio` and `#padded`** are a box that does not fill the room, and one with padding.
+
+**Boxes**: 38 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="float/context_margins/reference_0001.png" width="480"> | <img src="float/context_margins/result%23page_0001.verified.png" width="480"> |
 
 
 ## float/flow_position
@@ -2959,6 +3199,59 @@ page.
 | <img src="image/intrinsic/reference_0001.png" width="480"> | <img src="image/intrinsic/result%23page_0001.verified.png" width="480"> |
 
 
+## image/limits
+
+# min and max limits on an image
+
+A limit on an image's height did not rescale its width, so `max-height` on a photograph squashed it.
+And an `aspect-ratio` on an image was ignored.
+
+- **`#maxheight` to `#minbothwidth`** are CSS 2.1 §10.4's table. Of two limits on the same side, the
+  one broken by more decides, and the other dimension follows it.
+- **`#minwidthmaxheight` and `#maxwidthminheight`** pull opposite ways. Both are kept and the picture
+  is distorted.
+- **`#widthmax` to `#widthmaxwidth`** give one dimension. The other follows it, after its own limits,
+  and then takes its limits without changing the first.
+- **`#padded` to `#looseminimum`** are padding, `border-box` and percentages, one of which has nothing
+  to be of.
+- **`#block` to `#shrink`** are the places an image can be.
+- **`#ratio` to `#ratioblock`** give a ratio, which replaces the picture's own. Under `border-box` it
+  is the ratio of the border box, where the picture's own is always of the picture.
+- **`#zero` and `#maxzero`** limit it to nothing.
+- **`#svg` to `#svgminimum`** are drawings, with and without a size of their own.
+
+Two of the drawings carry `preserveAspectRatio="none"`. A drawing in a box of another shape is
+otherwise fitted inside it by a browser and stretched here, which is not what this measures.
+
+**Boxes**: 102 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="image/limits/reference_0001.png" width="480"> | <img src="image/limits/result%23page_0001.verified.png" width="480"> |
+
+
+## image/limits_sized
+
+# Limits on an image, combined
+
+`image/limits` takes the limits one or two at a time. These are the combinations left over.
+
+- **`#bothmax` to `#three`** are two on one side, two on opposite sides, and three with a height.
+- **`#sized` to `#sizedwidth`** are `border-box`, with the picture's own ratio and with one given.
+- **`#percentmax` and `#percentwidth`** mix a percentage of the width with a limit on the height.
+- **`#heightmax`** has a height and a `max-width`, and is distorted.
+- **`#autoratio`** is `aspect-ratio: auto 1/1`, which is only for a picture with no ratio of its own.
+- **`#line`** has an image limited both ways between words.
+
+**Boxes**: 27 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="image/limits_sized/reference_0001.png" width="480"> | <img src="image/limits_sized/result%23page_0001.verified.png" width="480"> |
+
+
 ## image/max_width
 
 max-width clamping with the height left auto. The declared 600px width is clamped to the 150px
@@ -3079,6 +3372,33 @@ the bug this scenario caught while it was being written.
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
 | <img src="image/percent_width/reference_0001.png" width="480"> | <img src="image/percent_width/result%23page_0001.verified.png" width="480"> |
+
+
+## image/shrink_to_fit
+
+# An image with a percentage in a box sized by its content
+
+A percentage width on an image in a float, or in a table with no width, is of something that is
+itself sized by the image. It came to nothing, and the picture was not drawn.
+
+- **`#width` to `#blockhalf`** are a float. The image counts at its own size, as though the percentage
+  were not there, and the percentage is then of the result.
+- **`#capped` to `#narrowheight`** are a float with less room than that. The least width of an image
+  with a percentage is nothing, so `max-width: 100%` keeps it inside, where **`#narrowplain`** hangs
+  out.
+- **`#table` to `#itemnarrow`** are the same in a cell and in a flex item.
+- **`#limited` to `#padded`** are a second limit, two images, and margins and padding, which are
+  added to the image and not taken from it.
+- **`#vector` to `#vectorcell`** are drawings with a `viewBox` and no size. Such a drawing asks for
+  nothing, so it is only there where a height gives it a width.
+- **`#vectorwidth` to `#vectorlimited`** give one a percentage width, and it then asks for 300px.
+
+**Boxes**: 135 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="image/shrink_to_fit/reference_0001.png" width="480"> | <img src="image/shrink_to_fit/result%23page_0001.verified.png" width="480"> |
 
 
 ## image/sized
@@ -3446,6 +3766,36 @@ few pixels low with its text still aligned is half-leading, not this.
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
 | <img src="inline/inline_block/reference_0001.png" width="480"> | <img src="inline/inline_block/result%23page_0001.verified.png" width="480"> |
+
+
+## inline/inline_block_alone
+
+# An inline-block with no text beside it
+
+An inline-block between two blocks was not drawn, and its content went with it. A run of inline
+content is dropped when nothing in it survives white-space collapsing, and only text, images and
+forced breaks were counted.
+
+- **`#after` to `#twospaced`** put one before, after and between blocks, with and without white
+  space round it, and two together.
+- **`#empty`, `#zerowidth`, `#zeroheight` and `#hidden`** are how little is enough. An inline-block
+  with no content and no size still makes a line 18px tall.
+- **`#padded`, `#edge` and `#border`** are an empty inline element with horizontal padding, a margin
+  or a border, any of which makes a line too.
+- **`#words` and `#flex`** have content, and the second is an `inline-flex`.
+- **`#wbr`** is a `<wbr>` alone. It makes a line too, 18px of nothing.
+- **`#centre`, `#margins` and `#relative`** align one, give it margins and move it.
+- **`#cell`, `#item`, `#float` and `#pre`** are other containers it can be alone in.
+
+A `<b></b>` with no horizontal padding makes no line, in a browser and here. It is not in the
+scenario because a browser reports a rectangle for it and the box dump does not.
+
+**Boxes**: 101 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="inline/inline_block_alone/reference_0001.png" width="480"> | <img src="inline/inline_block_alone/result%23page_0001.verified.png" width="480"> |
 
 
 ## inline/inline_block_sizing
@@ -4609,6 +4959,9 @@ group is 61px tall, and the half pixel is the top rule the table draws above it.
 header's own height instead puts every horizontal rule on the page one device pixel high, which is
 what page two looked like before it was measured — 0.9185, against 0.9934 after.
 
+The rules are snapped to whole pixels too, as every filled rectangle is. That came later and took page
+two from 0.9921 to 0.9986.
+
 ## Residuals
 
 Sub-pixel glyph positioning, at 24 and 30px, and nothing else: no pixel on any of the three pages
@@ -4619,9 +4972,9 @@ its edges. Page three has none at all.
 
 | Reference (Chrome) | Krilla.Html |
 | --- | --- |
-| **Page 1** | **Page 1. AE 0.0049 · SSIM 0.9900** |
+| **Page 1** | **Page 1. AE 0.0031 · SSIM 0.9977** |
 | <img src="page/table_header/reference_0001.png" width="480"> | <img src="page/table_header/result%23page_0001.verified.png" width="480"> |
-| **Page 2** | **Page 2. AE 0.0119 · SSIM 0.9921** |
+| **Page 2** | **Page 2. AE 0.0104 · SSIM 0.9986** |
 | <img src="page/table_header/reference_0002.png" width="480"> | <img src="page/table_header/result%23page_0002.verified.png" width="480"> |
 | **Page 3** | **Page 3. AE 0.0000 · SSIM 1.0000** |
 | <img src="page/table_header/reference_0003.png" width="480"> | <img src="page/table_header/result%23page_0003.verified.png" width="480"> |
@@ -5468,6 +5821,31 @@ the same difference `table/cell_baseline` records.
 | <img src="table/cell_baseline_empty/reference_0001.png" width="480"> | <img src="table/cell_baseline_empty/result%23page_0001.verified.png" width="480"> |
 
 
+## table/cell_limits
+
+# min-height and max-height on a table cell
+
+CSS 2.1 §10.7 leaves both undefined on a cell, a row and a group. Chromium ignores them, and a
+`min-height` on a cell was honoured here.
+
+- **`#min` to `#maxheight`** are the two on a cell, with and without a `height`, which still counts.
+- **`#minpercent`** is a percentage of a table that has a height.
+- **`#row` and `#rowmax`** are the two on a row.
+- **`#child`, `#childmin` and `#capped`** put a percentage in the cell. It is of the cell's `height`,
+  neither raised nor lowered by the limit.
+- **`#beside` and `#baseline`** are a second cell in the row.
+- **`#table`, `#tablemax` and `#tablemaxheight`** are the two on the table itself, where they do count.
+- **`#border`, `#collapsed` and `#hidden`** are a cell with a border, in each model, and one that
+  clips, which is no reason to honour the limit either.
+
+**Boxes**: 110 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="table/cell_limits/reference_0001.png" width="480"> | <img src="table/cell_limits/result%23page_0001.verified.png" width="480"> |
+
+
 ## table/collapse
 
 # table/collapse
@@ -5843,6 +6221,97 @@ which is small enough to look like a rounding error and is not one.
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
 | <img src="table/fixed_layout/reference_0001.png" width="480"> | <img src="table/fixed_layout/result%23page_0001.verified.png" width="480"> |
+
+
+## table/float_columns
+
+# A float in a cell counts towards its column
+
+A cell holding only a float got a column of no width, and the float hung out of the table. Floats
+were left out of a box's intrinsic widths altogether.
+
+- **`#one` to `#margins`** are floats alone. Side by side they add up, on whichever side each is, and
+  their margins count.
+- **`#text` to `#words`** add text, which goes beside them. **`#break` and `#breaklong`** show that
+  only its first line does.
+- **`#blockwide` to `#blockbetween`** have a block in the cell. It overlaps a float rather than going
+  beside it, so the two do not add up, and a float after it starts again.
+- **`#context` to `#contextright`** have an `overflow` box, which does go beside a float. A margin on
+  that side is the room the float is in and is not counted twice.
+- **`#clear` to `#clearblock`** start a side again.
+- **`#auto`, `#autos`, `#narrow` and `#narrowwords`** are the least width. Each float can go on a row
+  of its own, so it is the widest of them.
+- **`#float` to `#menu`** are the other boxes sized by their content, and the last of them is how a
+  navigation bar is built.
+- **`#empties` and `#spaced`** have white space between floats, which is nothing.
+
+**Boxes**: 261 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="table/float_columns/reference_0001.png" width="480"> | <img src="table/float_columns/result%23page_0001.verified.png" width="480"> |
+
+
+## table/group_height
+
+# A height on a row group
+
+A `height` on a `tbody`, a `thead` or a `tfoot` did nothing. It is the least height of the group, and
+what the rows do not need is shared among them as a table shares it.
+
+- **`#one` to `#small`** are one group: a row alone, two that share by height, a row with a height of
+  its own, which keeps it, and a percentage row, which is of the group.
+- **`#head`, `#foot` and `#bodies`** are the other groups and two at once.
+- **`#percent`** is a percentage with nothing to be of, and does nothing.
+- **`#tablefixed` to `#tableheadfixed`** give the table a height too. A percentage is then of that.
+  The rest goes to a body before a head or a foot, and to a group with no height before one with.
+- **`#spaced` and `#spacedbodies`** count the gaps between rows as part of the group, and
+  **`#collapsed`** is the other border model.
+- **`#min` and `#max`** are a `min-height` and a `max-height`, which do nothing.
+- **`#empty` and `#emptyonly`** are a group with no rows.
+- **`#span`** has a cell across two rows, and **`#child` and `#childtable`** a percentage in a cell.
+  These cells declare a height, so it is of the one they end up with.
+- **`#attribute` to `#attributehead`** are the `height` attribute, which a browser reads the same way.
+
+`#collapsed` found that a collapsed table's rules were not snapped to whole pixels. A row takes a
+share of its group, so its rule can fall anywhere.
+
+**Boxes**: 260 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="table/group_height/reference_0001.png" width="480"> | <img src="table/group_height/result%23page_0001.verified.png" width="480"> |
+
+
+## table/group_shares
+
+# How a table's height is shared among its groups
+
+`table/group_height` has one group with a height at a time, in cells that declare a height of their
+own. These have several, of every kind, and cells sized by their content.
+
+- **`#mixed` to `#whole`** are the order. A percentage group takes its share first. Groups with no
+  height take what is left, then groups with one in proportion to it. Percentages that come to more
+  than the table are squeezed in proportion to how far each would grow.
+- **`#headover` to `#headfoot`** mix heads and feet in. A percentage on a head counts like any other,
+  and one in pixels waits until there is no body to take the rest.
+- **`#over`, `#five` and `#hundred`** ask for too much and too little.
+- **`#spaced` and `#spacedempty`** leave the gaps out of what is shared.
+- **`#emptyfixed` to `#emptypercent`** are groups with no rows, which take a share as the others do.
+- **`#rows`** gives the rows heights as well.
+- **`#child` and `#childrow`** are a percentage in a cell with no height of its own. The group's is
+  not one it can be of.
+- **`#minimum` and `#unsized`** are a percentage on a group whose table has a `min-height`, or nothing.
+- **`#nested` and `#inner`** put such a table in a cell.
+
+**Boxes**: 237 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="table/group_shares/reference_0001.png" width="480"> | <img src="table/group_shares/result%23page_0001.verified.png" width="480"> |
 
 
 ## table/height

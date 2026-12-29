@@ -864,16 +864,23 @@ static class PdfPainter
     }
 
     /// <summary>One collapsed grid line, at whatever opacity its colour carried.</summary>
+    /// <remarks>
+    /// Snapped at each edge like every other rectangle this fills. A row takes a share of its
+    /// table's height, so a line can fall anywhere between two pixels.
+    /// </remarks>
     static void Rule(Surface surface, CollapsedLine line)
     {
         using var paint = Krilla.Paint.Solid(line.Color);
 
+        var left = Snap(line.Bounds.X);
+        var top = Snap(line.Bounds.Y);
+
         using var path = PdfPath.Rectangle(
             Rectangle.FromSize(
-                line.Bounds.X,
-                line.Bounds.Y,
-                line.Bounds.Width,
-                line.Bounds.Height));
+                left,
+                top,
+                Snap(line.Bounds.Right) - left,
+                Snap(line.Bounds.Bottom) - top));
 
         surface.SetFill(new Fill(paint, line.Alpha)).DrawPath(path);
     }
@@ -2129,6 +2136,9 @@ static class PdfPainter
     {
         var style = box.Style;
 
+        // Whatever `background-clip` says, which is about the background alone.
+        PaintShadows(surface, style, box.Frame);
+
         // `background-clip` decides where the whole background may be painted, and defaults to the
         // border box — which is why the strip under a border is painted at all.
         var rect = Area(box, style.BackgroundClip);
@@ -2136,17 +2146,6 @@ static class PdfPainter
         if (rect.Width <= 0 || rect.Height <= 0)
         {
             return;
-        }
-
-        // OUTER shadows first of all, because a shadow is BEHIND the box that casts it — including
-        // behind its own background, which is what makes a translucent background show the shadow
-        // through where the two overlap.
-        foreach (var shadow in style.BoxShadows)
-        {
-            if (!shadow.Inset)
-            {
-                PaintShadow(surface, style, box.Frame, shadow);
-            }
         }
 
         // A row's background and a row group's are behind their cells, so with none there is nothing
@@ -2673,38 +2672,86 @@ static class PdfPainter
     }
 
     /// <summary>
-    /// Paints one box shadow: the border box, moved by the offset.
+    /// Paints the OUTER box shadows: the border box, moved by each offset, and only the part of it
+    /// that falls outside the border box itself.
     /// </summary>
     /// <remarks>
-    /// It keeps the box's corner radii, so a rounded box casts a rounded shadow — square corners
-    /// under a rounded box show at every corner.
+    /// <para>
+    /// A shadow is never drawn UNDER the box that casts it, whatever the box is filled with: CSS
+    /// Backgrounds 3 §7.1.1 clips it inside the border box, so a box with no background, a
+    /// translucent one or a gap in a dashed border shows what is behind the box there and not the
+    /// shadow. Drawing the whole rectangle is the same picture only under an opaque box.
+    /// </para>
+    /// <para>
+    /// It keeps the box's corner radii, so a rounded box casts a rounded shadow, and is cut to a
+    /// rounded edge as well. The box is snapped to whole pixels before it is moved, as its own
+    /// background is, or the two would part along the edge they share.
+    /// </para>
+    /// <para>
+    /// Under an OPAQUE background colour Chromium cuts a pixel further in, so that no seam shows
+    /// between the antialiased edge of the one and of the other. It asks about the colour alone:
+    /// where <c>background-clip</c> keeps that colour away from the edge, the pixel is there to see.
+    /// </para>
     /// </remarks>
-    static void PaintShadow(Surface surface, ComputedStyle style, Rect border, BoxShadow shadow)
+    static void PaintShadows(Surface surface, ComputedStyle style, Rect border)
     {
-        var rect = border.Offset(shadow.OffsetX, shadow.OffsetY);
-
-        if (rect.Width <= 0 || rect.Height <= 0)
+        if (border.Width <= 0 || border.Height <= 0)
         {
             return;
         }
 
-        using var paint = Krilla.Paint.Solid(shadow.Color);
-        var fill = new Fill(paint, shadow.Alpha);
+        var box = new Rect(
+            Snap(border.X),
+            Snap(border.Y),
+            Snap(border.Right) - Snap(border.X),
+            Snap(border.Bottom) - Snap(border.Y));
 
-        if (!style.HasRadius)
+        var inset = style is {BackgroundColor: not null, BackgroundAlpha: >= 1} ? 1 : 0;
+
+        // Farthest first, so the layer written first ends up on top. `BoxShadows` is already in
+        // that order.
+        foreach (var shadow in style.BoxShadows)
         {
-            using var rectangle = PdfPath.Rectangle(
-                Rectangle.FromSize(rect.X, rect.Y, rect.Width, rect.Height));
+            if (shadow.Inset)
+            {
+                continue;
+            }
 
-            surface.SetFill(fill).DrawPath(rectangle);
-            return;
+            var cast = box.Offset(shadow.OffsetX, shadow.OffsetY);
+
+            // The box as a hole in something that covers everything the shadow could reach.
+            using var clipBuilder = new PathBuilder();
+            AddRectangle(
+                clipBuilder,
+                Math.Min(box.X, cast.X) - 1,
+                Math.Min(box.Y, cast.Y) - 1,
+                Math.Max(box.Right, cast.Right) + 1,
+                Math.Max(box.Bottom, cast.Bottom) + 1,
+                clockwise: true);
+            Contour(clipBuilder, box, inset, clockwise: false);
+            using var clipPath = clipBuilder.Build();
+            using var clip = surface.PushClip(clipPath);
+
+            using var builder = new PathBuilder();
+            Contour(builder, cast, 0, clockwise: true);
+
+            using var path = builder.Build();
+            using var paint = Krilla.Paint.Solid(shadow.Color);
+            surface.SetFill(new Fill(paint, shadow.Alpha)).DrawPath(path);
         }
 
-        using var builder = new PathBuilder();
-        RoundedBox.Resolve(style, rect).Trace(builder, rect, clockwise: true);
+        void Contour(PathBuilder into, Rect whole, float by, bool clockwise)
+        {
+            var rect = whole.Deflate(by, by, by, by);
 
-        using var path = builder.Build();
-        surface.SetFill(fill).DrawPath(path);
+            if (style.HasRadius)
+            {
+                RoundedBox.Resolve(style, whole).Deflate(by, by, by, by).Trace(into, rect, clockwise);
+                return;
+            }
+
+            AddRectangle(into, rect.X, rect.Y, rect.Right, rect.Bottom, clockwise);
+        }
     }
 
     /// <summary>

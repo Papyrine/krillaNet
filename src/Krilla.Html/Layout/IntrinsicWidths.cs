@@ -27,11 +27,29 @@ static class IntrinsicWidths
     /// Border box rather than content box, because every caller is deciding how much room the box
     /// needs on a line or in a column, and the border and padding occupy that room too.
     /// </remarks>
-    public static (float Min, float Max) Measure(LayoutBox box, FontSet fonts)
+    /// <param name="box">The box to measure.</param>
+    /// <param name="fonts">The faces available for measuring text.</param>
+    /// <param name="containingHeight">
+    /// The containing block's content height where that is definite. A height decides a width through
+    /// an aspect ratio, so a percentage one has to be resolved here as it is in layout.
+    /// </param>
+    /// <param name="height">
+    /// The content height the box will be given if it declares none, by a flex container that
+    /// stretches it or by an offset at each end.
+    /// </param>
+    /// <param name="containingWidth">
+    /// The containing block's content width where the caller has it, which the box's own percentage
+    /// padding is of. Zero where that is what is being worked out.
+    /// </param>
+    public static (float Min, float Max) Measure(
+        LayoutBox box,
+        FontSet fonts,
+        float? containingHeight = null,
+        float? height = null,
+        float containingWidth = 0)
     {
         var style = box.Style;
-        // Percentages resolve to zero here, for the reason the class header gives.
-        var surround = style.SurroundX(0);
+        var surround = style.SurroundX(containingWidth);
 
         // A definite width settles both: the box wants exactly that, whatever is inside it. Under
         // `border-box` the declaration already covers the surround, so a cell declaring 100px with
@@ -42,7 +60,7 @@ static class IntrinsicWidths
             return (declared, declared);
         }
 
-        var (min, max) = Content(box, fonts);
+        var (min, max) = Proportioned(box, fonts, containingHeight, height, containingWidth);
 
         // A max-width caps the preferred size but cannot force content to be narrower than it can
         // possibly be, which is why only the maximum is clamped.
@@ -75,11 +93,16 @@ static class IntrinsicWidths
     /// <c>min-width</c> is honoured here where <c>width</c> is not, which is the difference
     /// between the two properties: one is a request and the other is a bound.
     /// </remarks>
-    public static float ContentMinimum(LayoutBox box, FontSet fonts)
+    public static float ContentMinimum(
+        LayoutBox box,
+        FontSet fonts,
+        float? containingHeight = null,
+        float? height = null,
+        float containingWidth = 0)
     {
         var style = box.Style;
-        var surround = style.SurroundX(0);
-        var (min, max) = Content(box, fonts);
+        var surround = style.SurroundX(containingWidth);
+        var (min, max) = Proportioned(box, fonts, containingHeight, height, containingWidth);
 
         if (style.MaxWidth.Kind == LengthKind.Absolute)
         {
@@ -95,9 +118,46 @@ static class IntrinsicWidths
     }
 
     /// <summary>
+    /// <see cref="Content"/>, held to the widths an <c>aspect-ratio</c> allows.
+    /// </summary>
+    static (float Min, float Max) Proportioned(
+        LayoutBox box,
+        FontSet fonts,
+        float? containingHeight,
+        float? height,
+        float containingWidth)
+    {
+        var style = box.Style;
+        var surround = style.SurroundX(containingWidth);
+        var surroundY = style.SurroundY(containingWidth);
+        var settled = BlockLayout.Definite(style.Height, containingHeight, style, surroundY) ?? height;
+
+        var (min, max) = Content(box, fonts, settled);
+        var (least, most) = RatioSizing.Widths(box, fonts, settled, containingHeight, surround, surroundY, min);
+
+        return (Math.Clamp(min, least, most), Math.Clamp(max, least, most));
+    }
+
+    /// <summary>
     /// The intrinsic widths of what is inside <paramref name="box"/>, excluding its own box model.
     /// </summary>
-    static (float Min, float Max) Content(LayoutBox box, FontSet fonts)
+    /// <remarks>
+    /// <para>
+    /// Floats count, and how they add up is the part CSS leaves open, so it was measured in
+    /// <c>table/float_columns</c>. Floats one after another go side by side and their widths add,
+    /// along with the text that follows them in the same box, up to its first line break. So do they
+    /// and a box with a formatting context of its own, which goes beside them. An ordinary block
+    /// does not: it overlaps a float rather than going beside it, so it counts alone and the next
+    /// float starts again. A <c>clear</c> starts its side again.
+    /// </para>
+    /// <para>
+    /// None of that reaches the least width, where each float is on a row of its own.
+    /// </para>
+    /// </remarks>
+    /// <param name="box">The box whose content to measure.</param>
+    /// <param name="fonts">The faces available for measuring text.</param>
+    /// <param name="height">Its content height, where that is definite.</param>
+    public static (float Min, float Max) Content(LayoutBox box, FontSet fonts, float? height)
     {
         // A nested table decides its own widths by its own algorithm, so it answers for itself
         // rather than being treated as a block full of rows.
@@ -112,46 +172,123 @@ static class IntrinsicWidths
         // comes out exactly one item wide.
         if (box.Style.IsFlexContainer)
         {
-            return FlexLayout.Intrinsic(box, fonts);
+            return FlexLayout.Intrinsic(box, fonts, height);
         }
 
         if (box.Image is {} image)
         {
-            var width = ReplacedSizing.Resolve(box.Style, image, 0, box.Style.SurroundX(0), box.Style.SurroundY(0)).Width;
-            return (width, width);
-        }
-
-        if (box.IsInlineContainer)
-        {
-            var (textMin, textMax) = InlineLayout.Intrinsic(box.Inlines, fonts);
-
-            // The first line starts that far in, so both widths need room for it or a column sized
-            // from them wraps a cell that was supposed to fit. A hanging indent asks for no extra
-            // room, and a percentage resolves to zero for the reason the class header gives.
-            var indent = box.Style.TextIndent.Kind == LengthKind.Absolute
-                ? Math.Max(0, box.Style.TextIndent.Value)
-                : 0;
-
-            return (textMin + indent, textMax + indent);
+            return ReplacedSizing.Intrinsic(box.Style, image, height);
         }
 
         var min = 0f;
         var max = 0f;
 
-        foreach (var child in box.Children)
+        // How far in from each side the floats of the current row reach.
+        var left = 0f;
+        var right = 0f;
+        var placed = 0;
+
+        for (var index = 0; index < box.Children.Count; index++)
         {
-            var (childMin, childMax) = Measure(child, fonts);
+            Floats(index);
+
+            var child = box.Children[index];
+
+            // Text beside a block sibling, which is in a box of its own only so that this one holds
+            // nothing but blocks. It is still this box's text, and goes beside this box's floats.
+            if (child.IsAnonymous)
+            {
+                Text(child);
+                continue;
+            }
+
+            var (childMin, childMax) = Measure(child, fonts, height);
 
             // Horizontal margins hold a child away from the edges, so they are part of how much
             // room it needs — unlike the vertical ones, which collapse and belong to layout.
-            var margins =
-                child.Style.MarginLeft.Resolve(0) +
-                child.Style.MarginRight.Resolve(0);
+            var marginLeft = child.Style.MarginLeft.Resolve(0);
+            var marginRight = child.Style.MarginRight.Resolve(0);
 
-            min = Math.Max(min, childMin + margins);
-            max = Math.Max(max, childMax + margins);
+            min = Math.Max(min, childMin + marginLeft + marginRight);
+
+            if (child.EstablishesContext ||
+                child.Image is not null ||
+                child.Style.Display == DisplayKind.Table)
+            {
+                // A margin on the side of a float is the room the float is in.
+                Clear(child.Style.Clear);
+                max = Math.Max(max, childMax + Math.Max(left, marginLeft) + Math.Max(right, marginRight));
+            }
+            else
+            {
+                max = Math.Max(max, childMax + marginLeft + marginRight);
+            }
+
+            left = 0;
+            right = 0;
+        }
+
+        Floats(box.Children.Count);
+
+        if (box.IsInlineContainer)
+        {
+            Text(box);
         }
 
         return (min, max);
+
+        void Floats(int until)
+        {
+            for (; placed < box.Floats.Count && box.Floats[placed].Index <= until; placed++)
+            {
+                var child = box.Floats[placed].Box;
+                var margins = child.Style.MarginLeft.Resolve(0) + child.Style.MarginRight.Resolve(0);
+                var (childMin, childMax) = Measure(child, fonts, height);
+
+                Clear(child.Style.Clear);
+
+                if (child.Style.Float == FloatKind.Right)
+                {
+                    right += childMax + margins;
+                }
+                else
+                {
+                    left += childMax + margins;
+                }
+
+                min = Math.Max(min, childMin + margins);
+                max = Math.Max(max, left + right);
+            }
+        }
+
+        void Text(LayoutBox of)
+        {
+            var (textMin, textMax) = InlineLayout.Intrinsic(of.Inlines, fonts, left + right, height);
+
+            // The first line starts that far in, so both widths need room for it or a column sized
+            // from them wraps a cell that was supposed to fit. A hanging indent asks for no extra
+            // room, and a percentage resolves to zero for the reason the class header gives.
+            var indent = of.Style.TextIndent.Kind == LengthKind.Absolute
+                ? Math.Max(0, of.Style.TextIndent.Value)
+                : 0;
+
+            min = Math.Max(min, textMin + indent);
+            max = Math.Max(max, textMax + indent);
+            left = 0;
+            right = 0;
+        }
+
+        void Clear(ClearKind clear)
+        {
+            if (clear is ClearKind.Left or ClearKind.Both)
+            {
+                left = 0;
+            }
+
+            if (clear is ClearKind.Right or ClearKind.Both)
+            {
+                right = 0;
+            }
+        }
     }
 }

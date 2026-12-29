@@ -42,13 +42,21 @@ static class FlexLayout
     /// container with an auto height cannot wrap and a row container with one cannot stretch its
     /// lines.
     /// </param>
+    /// <param name="least">The least content height the container may have, or zero.</param>
+    /// <param name="most">
+    /// The most content height it may have, or infinity. Never below <paramref name="least"/>.
+    /// Neither makes the height definite, so a percentage in an item is still of nothing, but the
+    /// items are arranged in the height the two leave the container.
+    /// </param>
     public static float Layout(
         LayoutBox container,
         float contentX,
         float contentY,
         float contentWidth,
         FontSet fonts,
-        float? contentHeight)
+        float? contentHeight,
+        float least,
+        float most)
     {
         var style = container.Style;
         var row = style.FlexDirection is FlexDirectionKind.Row or FlexDirectionKind.RowReverse;
@@ -61,18 +69,32 @@ static class FlexLayout
         var mainGap = (row ? style.ColumnGap : style.RowGap).Resolve(mainSize ?? 0);
         var crossGap = (row ? style.RowGap : style.ColumnGap).Resolve(crossSize ?? 0);
 
-        var items = Collect(container, contentWidth, contentHeight, row, fonts);
+        var items = Collect(container, contentWidth, contentHeight, row, mainSize is not null || float.IsFinite(most), fonts);
 
         if (items.Count == 0)
         {
             return 0;
         }
 
-        var lines = Collect(items, mainSize, mainGap, style.FlexWrap);
+        // A column with no height of its own still wraps at its `max-height`.
+        var breaking = mainSize;
+
+        if (breaking is null &&
+            float.IsFinite(most))
+        {
+            breaking = most;
+        }
+
+        var lines = Collect(items, breaking, mainGap, style.FlexWrap);
+
+        // What the main axis spans: a definite size where there is one, and otherwise the longest
+        // line, held between the container's limits. Every line is flexed, justified and reversed
+        // in that, so a `min-height` on a column gives its items room to grow into.
+        var main = mainSize ?? Math.Clamp(lines.Max(_ => Sum(_, mainGap)), least, most);
 
         foreach (var line in lines)
         {
-            Resolve(line, mainSize ?? Sum(line, mainGap), mainGap);
+            Resolve(line, main, mainGap);
         }
 
         // Every item is laid out at the main size the flexing settled on, which is what makes its
@@ -85,16 +107,22 @@ static class FlexLayout
             }
         }
 
-        SizeLines(lines, crossSize, style);
+        SizeLines(lines, style);
+
+        // The same on the other axis, for a row container whose height is not settled.
+        var cross = crossSize ?? Math.Clamp(lines.Sum(_ => _.Cross) + Gaps(lines.Count, crossGap), least, most);
+
+        // A container that cannot wrap has exactly one line, and that line IS the container's cross
+        // axis, so it takes the whole of it. This is what makes `align-items: center` centre an item
+        // in a container with a `height` or a `min-height` and do nothing at all in one with neither,
+        // which is the single most confusing thing about the property until the reason is stated.
+        if (style.FlexWrap == FlexWrapKind.NoWrap)
+        {
+            lines[0].Cross = cross;
+        }
+
+        Distribute(lines, cross, crossGap, style.AlignContent);
         Stretch(lines, container, contentWidth, contentHeight, row, fonts);
-
-        var cross = Distribute(lines, crossSize, crossGap, style.AlignContent);
-
-        // What the container's main axis actually spans, which for a definite main size is that
-        // size and otherwise is whatever the longest line came to. Both `justify-content` and a
-        // reversed direction measure against it, and with no definite size there is no free space
-        // for either to work with — so the two answers agree exactly where it matters.
-        var main = mainSize ?? Extent(lines, mainGap);
 
         foreach (var line in lines)
         {
@@ -130,7 +158,10 @@ static class FlexLayout
     /// both, and the sum decides nothing at all.
     /// </para>
     /// </remarks>
-    public static (float Min, float Max) Intrinsic(LayoutBox container, FontSet fonts)
+    /// <param name="container">The flex container.</param>
+    /// <param name="fonts">The faces available for measuring text.</param>
+    /// <param name="contentHeight">Its content height, where that is definite.</param>
+    public static (float Min, float Max) Intrinsic(LayoutBox container, FontSet fonts, float? contentHeight)
     {
         var style = container.Style;
         var row = style.FlexDirection is FlexDirectionKind.Row or FlexDirectionKind.RowReverse;
@@ -143,7 +174,11 @@ static class FlexLayout
 
         foreach (var child in container.Children)
         {
-            var (childMin, childMax) = IntrinsicWidths.Measure(child, fonts);
+            var (childMin, childMax) = IntrinsicWidths.Measure(
+                child,
+                fonts,
+                contentHeight,
+                Stretched(child, container, 0, contentHeight));
 
             // Percentages resolve to zero in an intrinsic pass, for the reason
             // `IntrinsicWidths` gives: the containing block they would resolve against is what is
@@ -186,6 +221,7 @@ static class FlexLayout
         float contentWidth,
         float? contentHeight,
         bool row,
+        bool squeezed,
         FontSet fonts)
     {
         var items = new List<FlexItem>();
@@ -220,7 +256,7 @@ static class FlexLayout
                 ? (surroundX, surroundY)
                 : (surroundY, surroundX);
 
-            Size(item, container, contentWidth, contentHeight, row, fonts);
+            Size(item, container, contentWidth, contentHeight, row, squeezed, fonts);
 
             items.Add(item);
         }
@@ -251,6 +287,7 @@ static class FlexLayout
         float contentWidth,
         float? contentHeight,
         bool row,
+        bool squeezed,
         FontSet fonts)
     {
         var style = item.Style;
@@ -287,8 +324,10 @@ static class FlexLayout
         // be written.
         if (!row)
         {
-            item.Cross = CrossOf(item, container, contentWidth, fonts);
+            item.Cross = CrossOf(item, container, contentWidth, contentHeight, fonts);
         }
+
+        item.IsDeclared = declared is not null;
 
         if (declared is {} given)
         {
@@ -296,7 +335,12 @@ static class FlexLayout
         }
         else if (row)
         {
-            item.Base = IntrinsicWidths.Measure(item.Box, fonts).Max;
+            item.Base = IntrinsicWidths.Measure(
+                item.Box,
+                fonts,
+                contentHeight,
+                Stretched(item.Box, container, contentWidth, contentHeight),
+                contentWidth).Max;
         }
         else
         {
@@ -310,7 +354,7 @@ static class FlexLayout
                 containingHeight: contentHeight);
         }
 
-        item.MinMain = Minimum(item, container, contentWidth, contentHeight, row, fonts);
+        item.MinMain = Minimum(item, container, contentWidth, contentHeight, row, squeezed, fonts);
 
         if (Definite(row ? style.MaxWidth : style.MaxHeight, mainBasis, style, item.MainSurround) is {} max)
         {
@@ -348,6 +392,7 @@ static class FlexLayout
         float contentWidth,
         float? contentHeight,
         bool row,
+        bool squeezed,
         FontSet fonts)
     {
         var style = item.Style;
@@ -367,9 +412,20 @@ static class FlexLayout
             return 0;
         }
 
+        // Nothing holds up an item that clips, its content being free to go past its edge.
+        if (style.Overflow != OverflowKind.Visible)
+        {
+            return 0;
+        }
+
         var content = row
-            ? IntrinsicWidths.ContentMinimum(item.Box, fonts)
-            : NaturalHeight(item, container, contentWidth, contentHeight, fonts);
+            ? IntrinsicWidths.ContentMinimum(
+                item.Box,
+                fonts,
+                contentHeight,
+                Stretched(item.Box, container, contentWidth, contentHeight),
+                contentWidth)
+            : NaturalHeight(item, contentWidth, contentHeight, squeezed, fonts);
 
         var specified = Definite(
             row ? style.Width : style.Height,
@@ -396,21 +452,22 @@ static class FlexLayout
     /// minimum.
     /// </summary>
     /// <remarks>
-    /// The item has already been laid out once by <see cref="Size"/> to find its base size, and
-    /// this is that same height, re-deriving it not being free. Which means an item whose height
-    /// is DECLARED gets its declaration back rather than the min-content height CSS asks for — so
-    /// the specified size suggestion wins outright there, and such an item will not shrink below
-    /// its declared height even where its content would allow it. Recorded in the todo; measuring
-    /// the other answer needs a second layout with the declaration suppressed.
+    /// Where the base size is not declared, <see cref="Size"/> has already laid the item out to find
+    /// it and this is that same height, re-deriving it not being free. Where it is, the content may
+    /// come to less, and the item can be squeezed as far as that: it is laid out once more with the
+    /// declaration left out. Only in a container that can squeeze it, because at every level of
+    /// nesting that is one more layout of everything below. A picture keeps what it declared.
     /// </remarks>
     static float NaturalHeight(
         FlexItem item,
-        LayoutBox container,
         float contentWidth,
         float? contentHeight,
+        bool squeezed,
         FontSet fonts)
     {
-        if (item.Base > 0)
+        if (!item.IsDeclared ||
+            !squeezed ||
+            item.Box.Image is not null)
         {
             return item.Base;
         }
@@ -421,15 +478,46 @@ static class FlexLayout
             0,
             contentWidth,
             fonts,
-            item.Cross > 0 ? item.Cross : CrossOf(item, container, contentWidth, fonts),
-            containingHeight: contentHeight);
+            item.Cross,
+            containingHeight: contentHeight,
+            natural: true);
+    }
+
+    /// <summary>
+    /// The content height a row container's item will be stretched to, where that is known before
+    /// anything is laid out, and null otherwise.
+    /// </summary>
+    /// <remarks>
+    /// CSS Flexbox §9.8: an item stretched across the only line of a container with a definite
+    /// height has a definite height itself, so an <c>aspect-ratio</c> takes its width from it.
+    /// </remarks>
+    static float? Stretched(LayoutBox box, LayoutBox container, float contentWidth, float? contentHeight)
+    {
+        var style = box.Style;
+
+        if (contentHeight is not {} height ||
+            container.Style is not {FlexWrap: FlexWrapKind.NoWrap, FlexDirection: FlexDirectionKind.Row or FlexDirectionKind.RowReverse} ||
+            Alignment(style, container.Style) != AlignKind.Stretch ||
+            style is not {Height.IsAuto: true, MarginTop.IsAuto: false, MarginBottom.IsAuto: false})
+        {
+            return null;
+        }
+
+        var margins = style.MarginTop.Resolve(contentWidth) + style.MarginBottom.Resolve(contentWidth);
+
+        return Math.Max(0, height - margins - style.SurroundY(contentWidth));
     }
 
     /// <summary>
     /// The cross (horizontal) size a COLUMN container's item takes: the container's own content
     /// width when it stretches, and its shrink-to-fit width otherwise.
     /// </summary>
-    static float CrossOf(FlexItem item, LayoutBox container, float contentWidth, FontSet fonts)
+    static float CrossOf(
+        FlexItem item,
+        LayoutBox container,
+        float contentWidth,
+        float? contentHeight,
+        FontSet fonts)
     {
         var available = Math.Max(0, contentWidth - item.CrossStart - item.CrossEnd);
 
@@ -450,7 +538,7 @@ static class FlexLayout
             return available;
         }
 
-        var (min, max) = IntrinsicWidths.Measure(item.Box, fonts);
+        var (min, max) = IntrinsicWidths.Measure(item.Box, fonts, contentHeight, containingWidth: contentWidth);
 
         return Math.Min(Math.Max(min, available), max);
     }
@@ -478,9 +566,9 @@ static class FlexLayout
     /// <remarks>
     /// Greedy, which is what CSS asks for: an item goes on the current line unless it and
     /// everything already there would not fit, and a line always holds at least one item however
-    /// far it overflows. A container with no definite main size cannot wrap — there is no width to
-    /// measure against — which is why an auto-height column container comes out as one line
-    /// whatever <c>flex-wrap</c> says.
+    /// far it overflows. A container with neither a main size nor a maximum cannot wrap — there is
+    /// nothing to measure against — which is why an auto-height column container comes out as one
+    /// line whatever <c>flex-wrap</c> says.
     /// </remarks>
     static List<FlexLine> Collect(List<FlexItem> items, float? mainSize, float gap, FlexWrapKind wrap)
     {
@@ -712,7 +800,9 @@ static class FlexLayout
             fonts,
             item.Cross,
             assignedHeight: Math.Max(0, item.Main - item.MainSurround),
-            containingHeight: contentHeight);
+            containingHeight: contentHeight,
+            loose: contentHeight is null && !item.IsDeclared,
+            natural: true);
 
         item.Cross = item.Box.BorderBox.Width;
     }
@@ -721,15 +811,12 @@ static class FlexLayout
     /// Gives each line its cross size: CSS Flexbox §9.4.
     /// </summary>
     /// <remarks>
-    /// A single line in a container with a definite cross size takes the whole of it, which is what
-    /// makes <c>align-items: center</c> centre an item in a container that declared a height and do
-    /// nothing at all in one that did not. Every other line takes the largest thing on it — with
-    /// the baseline-aligned items measured as two quantities rather than one, since what they need
-    /// is the deepest baseline plus the furthest descent below any baseline, and no single item
-    /// accounts for that sum. The same rule a table row's height follows, reached from a different
-    /// specification.
+    /// A line takes the largest thing on it — with the baseline-aligned items measured as two
+    /// quantities rather than one, since what they need is the deepest baseline plus the furthest
+    /// descent below any baseline, and no single item accounts for that sum. The same rule a table
+    /// row's height follows, reached from a different specification.
     /// </remarks>
-    static void SizeLines(List<FlexLine> lines, float? crossSize, ComputedStyle style)
+    static void SizeLines(List<FlexLine> lines, ComputedStyle style)
     {
         var row = style.FlexDirection is FlexDirectionKind.Row or FlexDirectionKind.RowReverse;
 
@@ -749,18 +836,6 @@ static class FlexLayout
             }
 
             line.Cross = extent;
-        }
-
-        // A container that cannot wrap has exactly one line, and that line IS the container's
-        // cross axis — so a definite cross size belongs to it whole. This is what makes
-        // `align-items: center` centre an item in a container that declared a height and do
-        // nothing at all in one that did not, which is the single most confusing thing about the
-        // property until the reason is stated.
-        if (style.FlexWrap == FlexWrapKind.NoWrap &&
-            crossSize is {} definite &&
-            lines.Count == 1)
-        {
-            lines[0].Cross = definite;
         }
     }
 
@@ -924,39 +999,21 @@ static class FlexLayout
     }
 
     /// <summary>
-    /// Positions the lines along the cross axis and returns the cross size the container came to.
+    /// Positions the lines along the cross axis, in the cross size the container came to.
     /// </summary>
     /// <remarks>
     /// <c>align-content</c> reaches nothing on a single-line container, which is CSS's own rule and
     /// the one thing about the property that surprises people: centring a lone line is
     /// <c>align-items</c>'s business, this being about the space BETWEEN lines. It also reaches
-    /// nothing where the container has no definite cross size, there being no leftover to
-    /// distribute.
+    /// nothing where the container is sized by its lines, there being no leftover to distribute.
     /// </remarks>
-    static float Distribute(
+    static void Distribute(
         List<FlexLine> lines,
-        float? crossSize,
+        float available,
         float gap,
         ContentDistributionKind align)
     {
-        var content = lines.Sum(_ => _.Cross) + Gaps(lines.Count, gap);
-
-        // Nothing to distribute without a cross size to distribute inside, so the lines simply
-        // stack and the container takes what they came to.
-        if (crossSize is not {} available)
-        {
-            var stacked = 0f;
-
-            foreach (var line in lines)
-            {
-                line.CrossPosition = stacked;
-                stacked += line.Cross + gap;
-            }
-
-            return content;
-        }
-
-        var free = available - content;
+        var free = available - lines.Sum(_ => _.Cross) - Gaps(lines.Count, gap);
 
         if (align == ContentDistributionKind.Stretch &&
             free > 0)
@@ -978,8 +1035,6 @@ static class FlexLayout
             line.CrossPosition = offset;
             offset += line.Cross + between;
         }
-
-        return available;
     }
 
     /// <summary>
@@ -1202,17 +1257,6 @@ static class FlexLayout
         }
 
         return align;
-    }
-
-    /// <summary>The main-axis extent the lines came to, for a container sized by its content.</summary>
-    static float Extent(List<FlexLine> lines, float gap)
-    {
-        if (lines.Count == 0)
-        {
-            return 0;
-        }
-
-        return lines.Max(_ => Used(_, gap));
     }
 
     /// <summary>

@@ -7,15 +7,15 @@
   "PageDiffs": [
     {
       "Page": 1,
-      "AbsoluteError": 0.0049,
-      "Ssim": 0.99,
+      "AbsoluteError": 0.0031,
+      "Ssim": 0.9977,
       "ReferenceFile": "reference_0001.png",
       "RenderedFile": "result#page_0001.verified.png"
     },
     {
       "Page": 2,
-      "AbsoluteError": 0.0119,
-      "Ssim": 0.9921,
+      "AbsoluteError": 0.0104,
+      "Ssim": 0.9986,
       "ReferenceFile": "reference_0002.png",
       "RenderedFile": "result#page_0002.verified.png"
     },

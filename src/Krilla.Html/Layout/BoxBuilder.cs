@@ -204,7 +204,8 @@ static class BoxBuilder
         {
             var anonymous = new LayoutBox
             {
-                Style = Anonymous(parent)
+                Style = Anonymous(parent),
+                IsAnonymous = true
             };
             anonymous.Inlines.AddRange(inlines);
             blocks.Add(anonymous);
@@ -416,13 +417,24 @@ static class BoxBuilder
     /// Whether an inline item survives white-space collapsing.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// A forced break always counts — <c>&lt;br&gt;</c> between two blocks is content even though
-    /// it carries no characters, and so is an image. Under a preserving white-space value, so does
-    /// a space.
+    /// it carries no characters. So do the other things that are not text: an image, an
+    /// inline-block however small, and a <c>&lt;wbr&gt;</c>. Under a preserving white-space value,
+    /// so does a space.
+    /// </para>
+    /// <para>
+    /// An inline element with nothing in it counts where it takes up room ALONG the line, which is
+    /// a horizontal margin, border or padding. Its vertical padding makes no line.
+    /// </para>
     /// </remarks>
     static bool HasContent(InlineItem item, ComputedStyle style) =>
         item.ForcedBreak ||
+        item.SoftBreak ||
         item.Image is not null ||
+        item.Box is not null ||
+        (item.Edge != InlineEdgeKind.None &&
+         item.Style.HasHorizontalSurround) ||
         style.PreservesSpaces ||
         item.Text.AsSpan().TrimStart(" \n").Length > 0;
 

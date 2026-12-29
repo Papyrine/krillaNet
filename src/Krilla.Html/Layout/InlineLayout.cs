@@ -44,7 +44,10 @@ static class InlineLayout
         box.Lines.Clear();
 
         var tokens = Tokenize(box.Inlines, fonts, contentWidth, containingHeight: contentHeight);
-        if (tokens.Count == 0)
+
+        // A `<wbr>` with nothing beside it makes a line, though it puts nothing on one.
+        if (tokens.Count == 0 &&
+            !box.Inlines.Any(_ => _.SoftBreak))
         {
             return 0;
         }
@@ -210,7 +213,8 @@ static class InlineLayout
             currentWidth += token.Width;
         }
 
-        if (current.Count > 0)
+        if (current.Count > 0 ||
+            tokens.Count == 0)
         {
             Flush(box, current, currentWidth, band, fonts, ref y, forced: true);
         }
@@ -511,16 +515,26 @@ static class InlineLayout
     /// two measurements converge.
     /// </para>
     /// </remarks>
-    public static (float Min, float Max) Intrinsic(List<InlineItem> items, FontSet fonts)
+    /// <param name="items">The inline content to measure.</param>
+    /// <param name="fonts">The faces available for measuring text.</param>
+    /// <param name="beside">
+    /// How much room the floats before the content take, which its first line has to go beside.
+    /// </param>
+    /// <param name="containingHeight">The block's content height, where that is definite.</param>
+    public static (float Min, float Max) Intrinsic(
+        List<InlineItem> items,
+        FontSet fonts,
+        float beside = 0,
+        float? containingHeight = null)
     {
         var min = 0f;
         var max = 0f;
-        var segment = 0f;
+        var segment = beside;
         var unbreakable = 0f;
         var pendingSpace = 0f;
         var started = false;
 
-        foreach (var token in Tokenize(items, fonts, 0, measuring: true))
+        foreach (var token in Tokenize(items, fonts, 0, measuring: true, containingHeight))
         {
             if (token.Kind == TokenKind.Break)
             {
@@ -573,7 +587,7 @@ static class InlineLayout
             }
 
             // An inline-block contributes its max-content width to the maximum and its
-            // min-content width to the minimum. Every other token is unbreakable, so the one
+            // min-content width to the minimum, and so does an image. Every other token is unbreakable, so the one
             // number serves for both — unless the style lets a line break INSIDE a word, where the
             // minimum is the widest single character rather than the widest word.
             //
@@ -581,7 +595,7 @@ static class InlineLayout
             // has it break a word that would otherwise overflow WITHOUT changing what the box asks
             // for, which is what keeps a table column from collapsing to one character wide the
             // moment the property is set on it.
-            var floor = token.Kind == TokenKind.Box
+            var floor = token.Kind is TokenKind.Box or TokenKind.Replaced
                 ? token.MinWidth
                 : token.Style.WordBreaking == WordBreaking.Always
                     ? Narrowest(token)
@@ -695,7 +709,7 @@ static class InlineLayout
                 var (width, height) = ReplacedSizing.Resolve(
                     item.Style,
                     image,
-                    contentWidth,
+                    measuring ? null : contentWidth,
                     item.Style.SurroundX(contentWidth),
                     item.Style.SurroundY(contentWidth),
                     containingHeight);
@@ -724,10 +738,18 @@ static class InlineLayout
                     _ => outerWidth
                 };
 
+                var least = advance;
+
+                if (measuring &&
+                    item.Marker == MarkerPlacement.None)
+                {
+                    least += ReplacedSizing.Intrinsic(item.Style, image, containingHeight).Min - width;
+                }
+
                 tokens.Add(new(
                     item.Style, face, advance, TokenKind.Replaced, image,
                     item.Marker == MarkerPlacement.None ? outerHeight : height,
-                    item.Selector, item.Link, BreaksBefore: true, Marker: item.Marker, Order: item.Order));
+                    item.Selector, item.Link, MinWidth: least, BreaksBefore: true, Marker: item.Marker, Order: item.Order));
                 breakable = true;
                 continue;
             }
@@ -1080,7 +1102,7 @@ static class InlineLayout
         var marginBottom = style.MarginBottom.Resolve(contentWidth);
         var horizontal = marginLeft + marginRight;
 
-        var (minimum, maximum) = IntrinsicWidths.Measure(box, fonts);
+        var (minimum, maximum) = IntrinsicWidths.Measure(box, fonts, containingHeight);
 
         if (measuring)
         {
@@ -1096,7 +1118,7 @@ static class InlineLayout
         // Always an assigned width, never the ordinary horizontal resolution: that path reads
         // `margin: auto` as a request to centre, which is what it means for a block in flow and
         // not what it means here — an auto margin on an inline-block is zero.
-        var assigned = BlockLayout.ShrinkToFit(box, available, fonts) ??
+        var assigned = BlockLayout.ShrinkToFit(box, available, fonts, containingHeight) ??
                        Declared(style, available);
 
         // The containing height goes down with the width, so an inline-block's own percentage
@@ -1528,9 +1550,10 @@ static class InlineLayout
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Two guards, and both are needed. A token sharing the block's own style is the block's own
+    /// Three guards, and all are needed. A token sharing the block's own style is the block's own
     /// text rather than an inline-level box of its own, and <c>vertical-align</c> does not apply
-    /// to a block. And a value that was INHERITED rather than declared does not apply either —
+    /// to a block. Text naming no element is a block's own too, where an anonymous box has come
+    /// between the two. And a value that was INHERITED rather than declared does not apply either —
     /// which is what keeps a table cell's <c>middle</c>, handed down so the cell can read it, from
     /// shifting every run of text inside the cell by half an x-height.
     /// </para>
@@ -1542,6 +1565,11 @@ static class InlineLayout
     /// </remarks>
     static VerticalAlignKind InlineAlign(Token token, ComputedStyle block)
     {
+        if (token is {Kind: TokenKind.Word or TokenKind.Space, Selector: null, Generated: false})
+        {
+            return VerticalAlignKind.Baseline;
+        }
+
         if (!ReferenceEquals(token.Style, block) &&
             token.Style.VerticalAlignDeclared)
         {

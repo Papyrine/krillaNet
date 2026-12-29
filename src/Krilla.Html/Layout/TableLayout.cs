@@ -932,6 +932,15 @@ static class TableLayout
             }
         }
 
+        // A group's own height is the least it may be, like a row's. A percentage waits for
+        // `StretchRows`, and a `min-height` or a `max-height` does nothing here.
+        foreach (var section in grid.Sections)
+        {
+            if (section.IsFixed)
+            {
+                Stretch(section, section.Group!.Style.Height.Value - SectionHeight(section, spacingY), spacingY);
+            }
+        }
     }
 
     /// <summary>
@@ -940,24 +949,31 @@ static class TableLayout
     /// <remarks>
     /// <para>
     /// A height on a table is the least it may be, so rows that already come to more are left
-    /// alone. What is over goes to the <c>tbody</c> sections, and reaches a header or a footer only
-    /// in a table without one. Each section takes it in proportion to its height, whatever its rows
-    /// declare, and then shares it out among them.
+    /// alone. What is over goes first to the groups that declared a percentage, up to the part of
+    /// the table each asked for, a header or a footer included. The rest goes to the <c>tbody</c>
+    /// sections, and reaches a header or a footer only in a table without one: to those with no
+    /// height of their own, then to those with one in pixels, then to the percentages again. Each
+    /// section takes it in proportion to its height, whatever its rows declare, and then shares it
+    /// out among them.
     /// </para>
     /// <para>
     /// A section with no rows counts as one, with a gap of its own in the reckoning. It has no
-    /// height to be in proportion to, so it takes nothing beside a section that has some, and all of
-    /// it when it is the only <c>tbody</c> there is.
+    /// height to be in proportion to unless it declared one, so it takes nothing beside a section
+    /// that has some, and all of it when it is the only <c>tbody</c> there is.
     /// </para>
     /// <para>
     /// CSS 2.1 §17.5.3 leaves the distribution undefined, so all of it was measured.
-    /// <c>table/height</c> and <c>table/empty_sections</c> keep the arrangements.
+    /// <c>table/height</c>, <c>table/empty_sections</c> and <c>table/group_height</c> keep the
+    /// arrangements.
     /// </para>
     /// </remarks>
     static void StretchRows(TableGrid grid, float wanted, float spacingY)
     {
         var sections = grid.Sections;
-        var extra = wanted - spacingY - sections.Sum(_ => SectionHeight(_.Rows, spacingY) + spacingY);
+
+        // What there is for the sections, once the gaps round them are out of it.
+        var room = wanted - (sections.Count + 1) * spacingY;
+        var extra = room - sections.Sum(_ => SectionHeight(_, spacingY));
 
         if (sections.Count == 0 ||
             extra <= 0)
@@ -965,30 +981,64 @@ static class TableLayout
             return;
         }
 
+        var missing = sections.ConvertAll(_ => Math.Max(0, _.Percentage * room - SectionHeight(_, spacingY)));
+        var given = Math.Min(extra, missing.Sum());
+
+        if (given > 0)
+        {
+            Share(sections, given, missing);
+        }
+
+        if (given >= extra)
+        {
+            return;
+        }
+
         // Rows with no group round them are in an anonymous `tbody`.
-        var bodies = sections
-            .Where(_ => _.Group is null or {Style.Display: DisplayKind.TableRowGroup})
-            .ToList();
+        var growing = sections.FindAll(_ => _.Group is null or {Style.Display: DisplayKind.TableRowGroup});
 
-        if (bodies.Count > 0)
+        if (growing.Count == 0)
         {
-            sections = bodies;
+            growing = sections;
         }
 
-        var shares = Split(extra, sections.ConvertAll(_ => SectionHeight(_.Rows, spacingY)));
-
-        for (var index = 0; index < sections.Count; index++)
+        if (growing.Exists(_ => _ is {IsFixed: false, Percentage: 0}))
         {
-            var section = sections[index];
+            growing = growing.FindAll(_ => _ is {IsFixed: false, Percentage: 0});
+        }
+        else if (growing.Exists(_ => _.IsFixed))
+        {
+            growing = growing.FindAll(_ => _.IsFixed);
+        }
 
-            if (section.Rows.Count == 0)
+        Share(growing, extra - given, growing.ConvertAll(_ => SectionHeight(_, spacingY)));
+
+        void Share(List<TableSection> among, float amount, List<float> weights)
+        {
+            var shares = Split(amount, weights);
+
+            for (var index = 0; index < among.Count; index++)
             {
-                section.Height = shares[index];
-                continue;
+                Stretch(among[index], shares[index], spacingY);
             }
-
-            StretchSection(section.Rows, shares[index], spacingY);
         }
+    }
+
+    /// <summary>Makes one section taller by <paramref name="extra"/>, its rows with it.</summary>
+    static void Stretch(TableSection section, float extra, float spacingY)
+    {
+        if (extra <= 0)
+        {
+            return;
+        }
+
+        if (section.Rows.Count == 0)
+        {
+            section.Height += extra;
+            return;
+        }
+
+        StretchSection(section.Rows, extra, spacingY);
     }
 
     /// <summary>
@@ -1038,6 +1088,17 @@ static class TableLayout
         Grow(growing, extra - given, growing.ConvertAll(_ => _.Height));
     }
 
+    /// <summary>How tall a section has come to so far, spacing between its rows included.</summary>
+    static float SectionHeight(TableSection section, float spacingY)
+    {
+        if (section.Rows.Count == 0)
+        {
+            return section.Height;
+        }
+
+        return SectionHeight(section.Rows, spacingY);
+    }
+
     static float SectionHeight(List<TableRow> rows, float spacingY) =>
         rows.Sum(_ => _.Height) + Math.Max(0, rows.Count - 1) * spacingY;
 
@@ -1055,16 +1116,28 @@ static class TableLayout
     /// Splits <paramref name="amount"/> in proportion to <paramref name="weights"/>, or equally when
     /// there is nothing to be in proportion to.
     /// </summary>
+    /// <remarks>
+    /// In whole sixty-fourths of a pixel, which is what Chromium measures in, and with whatever that
+    /// leaves over given to the last. The shares then add up to exactly what there was, where a
+    /// rounding error in the last row's bottom edge would draw a rule a pixel out.
+    /// </remarks>
     static List<float> Split(float amount, List<float> weights)
     {
         var total = weights.Sum();
+        var left = amount;
+        var last = weights.FindLastIndex(_ => total == 0 || _ > 0);
+        var shares = new List<float>();
 
-        if (total == 0)
+        for (var index = 0; index < weights.Count; index++)
         {
-            return weights.ConvertAll(_ => amount / weights.Count);
+            var part = total == 0 ? 1f / weights.Count : weights[index] / total;
+            var share = index == last ? left : MathF.Floor(amount * part * 64) / 64;
+
+            left -= share;
+            shares.Add(share);
         }
 
-        return weights.ConvertAll(_ => amount * _ / total);
+        return shares;
     }
 
     /// <summary>Whether a cell's content is aligned on its row's baseline.</summary>
