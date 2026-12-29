@@ -33,9 +33,9 @@ static class CssSource
 {
     /// <summary>
     /// Every declaration of <paramref name="property"/> in <paramref name="source"/>, with the
-    /// selector list of the rule carrying it, in source order.
+    /// selector list of the rule carrying it and where in the source it stands, in source order.
     /// </summary>
-    public static IEnumerable<(string Selectors, string Value)> Declarations(string source, string property)
+    public static IEnumerable<(string Selectors, string Value, int Index)> Declarations(string source, string property)
     {
         var text = WithoutComments(source);
         var index = 0;
@@ -56,7 +56,7 @@ static class CssSource
                 Prelude(text, open) is {Length: > 0} selectors &&
                 selectors[0] != '@')
             {
-                yield return (selectors, value);
+                yield return (selectors, value, index);
             }
 
             index = after;

@@ -58,9 +58,12 @@ static partial class InlineLayout
         // the band from the start edge rather than shifting it, so alignment still measures against
         // the room the line actually has. A negative value widens it the other way, hanging the
         // first line outside the content box.
-        var indent = box.Style.TextIndent.Resolve(contentWidth);
+        var indent = LayoutGrid.Down(box.Style.TextIndent.Resolve(contentWidth));
 
-        var unbreakable = UnbreakableWidths(tokens);
+        var isExact = box.Style.TextAlign != TextAlignKind.Left ||
+                      box.Style.TextAlignLast is not (null or TextAlignKind.Left);
+
+        var unbreakable = UnbreakableRuns(tokens);
         var y = 0f;
         var start = new LineStart(0, null);
 
@@ -86,7 +89,7 @@ static partial class InlineLayout
                     opening.Left - contentX + indent,
                     Math.Max(0, opening.Width - indent));
 
-                if (FillLine(tokens, unbreakable, from, band.Width, isBare) is not {} line)
+                if (FillLine(tokens, unbreakable, from, band.Width, isBare, isExact) is not {} line)
                 {
                     Trail(from.Index, band);
                     return new(tokens.Count, null);
@@ -96,7 +99,7 @@ static partial class InlineLayout
                 // overflows. Asked of the block, unlike everything about breaking: measured, a
                 // `nowrap` element in an ordinary paragraph does move.
                 var overflows = box.Style.Wraps &&
-                                line.Width > band.Width + Opening.Slop;
+                                !Fits(line.Width, band.Width);
 
                 if (!opening.IsOpen &&
                     (overflows || !opening.IsTallEnough(LineHeight(box, line, fonts))))
@@ -169,6 +172,15 @@ static partial class InlineLayout
     /// </summary>
     readonly record struct LineStart(int Index, Token? Rest);
 
+    /// <summary>
+    /// Whether content <paramref name="width"/> wide goes on a line with this much room.
+    /// </summary>
+    /// <remarks>
+    /// A line takes 1/64 of a pixel more than it has. Measured, for every kind of content.
+    /// </remarks>
+    static bool Fits(float width, float room) =>
+        width <= LayoutGrid.Down(room) + 1 / 64f + Opening.Slop;
+
     /// <summary>One line's content, before anything on it has a position.</summary>
     /// <param name="Tokens">What is on the line.</param>
     /// <param name="Width">How wide that is.</param>
@@ -185,14 +197,16 @@ static partial class InlineLayout
     /// The first unbreakable run is taken whether it fits or not, a line having to hold something,
     /// and it is for the caller to see that the line came out too wide. Null when there is nothing
     /// left to put on a line but the white space after a forced break, unless
-    /// <paramref name="isBare"/> says there never was.
+    /// <paramref name="isBare"/> says there never was. <paramref name="isExact"/> says that what is done
+    /// with the line depends on how wide it is.
     /// </remarks>
     static FilledLine? FillLine(
         List<Token> tokens,
-        float[] unbreakable,
+        Unbreakable[] unbreakable,
         LineStart start,
         float room,
-        bool isBare)
+        bool isBare,
+        bool isExact)
     {
         var current = new List<Token>();
         var reached = new LineAdvance();
@@ -289,8 +303,11 @@ static partial class InlineLayout
             // instead of moving the group down whole.
             if (breakable &&
                 isFilled &&
-                Reached(token, unbreakable[index]) > room + Opening.Slop)
+                !Fits(RunTo(token, index), room) &&
+                !IsCutHere(index, token))
             {
+                Settle();
+
                 // The pending space is deliberately dropped rather than carried down: it sits at
                 // the break, and a trailing space must not affect where the line's alignment puts
                 // its content. A preserved one is still there, hanging off the end. The token starts
@@ -318,7 +335,7 @@ static partial class InlineLayout
             // cut was not enough.
             if (token.Style.Wraps &&
                 Splittable(token, room) &&
-                Reached(token, token.Width) > room &&
+                !Fits(Reached(token, token.Width), room) &&
                 Split(token, room - Reached(token, 0), isFilled) is var (head, tail))
             {
                 Take(head);
@@ -341,8 +358,8 @@ static partial class InlineLayout
         LeaveSpace();
         return new(current, reached.Width, new(tokens.Count, null), true);
 
-        // How far the line would reach with this much of a token after the space.
-        float Reached(Token token, float width)
+        // How far the line would reach with a token and all that cannot be broken off it.
+        float RunTo(Token token, int index)
         {
             var next = reached;
 
@@ -351,6 +368,101 @@ static partial class InlineLayout
                 next.Add(space);
             }
 
+            var last = unbreakable[index].End - 1;
+
+            while (last > index &&
+                   tokens[last].Kind != TokenKind.Word)
+            {
+                last--;
+            }
+
+            for (var each = index; each < unbreakable[index].End; each++)
+            {
+                if (unbreakable[each].IsLeft)
+                {
+                    continue;
+                }
+
+                var part = each == index ? token : tokens[each];
+                next.Add(part, part.Width + (each == last ? Kerning(part) : 0));
+            }
+
+            return next.Width;
+        }
+
+        // Whether the start of a word goes on this line and the rest of it on the next. Only
+        // `break-all` does that where the whole word could have gone down.
+        bool IsCutHere(int index, Token token)
+        {
+            var next = reached;
+
+            if (pendingSpace is {} space)
+            {
+                next.Add(space);
+            }
+
+            while (token.Kind == TokenKind.Edge &&
+                   index + 1 < tokens.Count)
+            {
+                next.Add(token);
+                index++;
+                token = tokens[index];
+            }
+
+            if (token is not {Kind: TokenKind.Word, Shaped: {} shaped, Style: {Wraps: true, WordBreaking: WordBreaking.Always}} ||
+                token.TextEnd - token.TextStart < 2)
+            {
+                return false;
+            }
+
+            var first = token.TextStart + 1;
+            next.Add(token, shaped.Width(token.TextStart, first) + shaped.Kerning(first));
+            return Fits(next.Width, room);
+        }
+
+        // How much wider a token is with the line ending after it.
+        float Kerning(Token token)
+        {
+            if (IsKernedPast(token, isExact))
+            {
+                return token.Shaped!.Kerning(token.TextEnd);
+            }
+
+            return 0;
+        }
+
+        // Undoes the kerning of the last word with what is on the next line.
+        void Settle()
+        {
+            for (var last = current.Count - 1; last >= 0; last--)
+            {
+                if (current[last].Kind == TokenKind.Edge ||
+                    TakesNoRoom(current[last]))
+                {
+                    continue;
+                }
+
+                if (IsKernedPast(current[last], isExact) &&
+                    Alone(current[last]) is var alone &&
+                    alone.Width != current[last].Width)
+                {
+                    current[last] = alone;
+                    reached = new();
+
+                    foreach (var token in current)
+                    {
+                        reached.Add(token);
+                    }
+                }
+
+                return;
+            }
+        }
+
+        // How far it would reach with this much of a token, there being no space before it.
+        float Reached(Token token, float width)
+        {
+            var next = reached;
             next.Add(token, width);
             return next.Width;
         }
@@ -400,7 +512,7 @@ static partial class InlineLayout
         token.Style.WordBreaking switch
         {
             WordBreaking.Always => true,
-            WordBreaking.OnOverflow => token.Width > bandWidth,
+            WordBreaking.OnOverflow => !Fits(token.Width, bandWidth),
             _ => false
         };
 
@@ -427,7 +539,7 @@ static partial class InlineLayout
 
         for (var end = token.TextStart + 1; end < token.TextEnd; end++)
         {
-            if (shaped.Width(token.TextStart, end) > room)
+            if (!Fits(LayoutGrid.Up(shaped.Width(token.TextStart, end) + shaped.Kerning(end)), room))
             {
                 break;
             }
@@ -446,14 +558,14 @@ static partial class InlineLayout
         }
 
         return (
-            token with
+            Alone(token with
             {
                 TextEnd = cut,
                 Width = shaped.Width(token.TextStart, cut),
                 // A word cut mid-way takes no hyphen: the break was forced by the box, not offered
                 // by the text, and a browser draws nothing there.
                 HyphenAfter = false
-            },
+            }),
             token with
             {
                 TextStart = cut,
@@ -504,45 +616,6 @@ static partial class InlineLayout
     }
 
     /// <summary>
-    /// Removes the soft hyphens from <paramref name="text"/>, returning the offsets they stood at.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// The offsets are into the RETURNED string, and each names the position a break may fall at —
-    /// so a soft hyphen between "hy" and "phen" comes back as the offset of the "p".
-    /// </para>
-    /// <para>
-    /// Null when there were none, which is the overwhelmingly common case and worth not allocating
-    /// a set for.
-    /// </para>
-    /// </remarks>
-    static string SoftHyphens(string text, out HashSet<int>? offsets)
-    {
-        offsets = null;
-
-        if (!text.Contains('­'))
-        {
-            return text;
-        }
-
-        var builder = new StringBuilder(text.Length);
-        offsets = [];
-
-        foreach (var character in text)
-        {
-            if (character == '­')
-            {
-                offsets.Add(builder.Length);
-                continue;
-            }
-
-            builder.Append(character);
-        }
-
-        return builder.ToString();
-    }
-
-    /// <summary>
     /// The widest single character of a token, which is its min-content width when a line may break
     /// anywhere inside it.
     /// </summary>
@@ -569,8 +642,13 @@ static partial class InlineLayout
         return widest;
     }
 
+    /// <summary>A token's place among those a line cannot break between.</summary>
+    /// <param name="End">The first token after them.</param>
+    /// <param name="IsLeft">Whether it is a space at the end of them, which is not on the line.</param>
+    readonly record struct Unbreakable(int End, bool IsLeft);
+
     /// <summary>
-    /// For each token, the width of the unbreakable run that starts there.
+    /// For each token, the unbreakable run that starts there.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -584,9 +662,9 @@ static partial class InlineLayout
     /// be quadratic in the length of a paragraph made entirely of glued tokens.
     /// </para>
     /// </remarks>
-    static float[] UnbreakableWidths(List<Token> tokens)
+    static Unbreakable[] UnbreakableRuns(List<Token> tokens)
     {
-        var widths = new float[tokens.Count];
+        var runs = new Unbreakable[tokens.Count];
 
         // Whether nothing follows in the run that a space would be left standing before.
         var isLast = true;
@@ -597,6 +675,7 @@ static partial class InlineLayout
 
             if (Ends(token))
             {
+                runs[index] = new(index, false);
                 isLast = true;
                 continue;
             }
@@ -608,19 +687,12 @@ static partial class InlineLayout
             isLast |= !joins;
             isLast &= token.Kind is TokenKind.Space or TokenKind.Edge || TakesNoRoom(token);
 
-            if (!isLast ||
-                !Collapses(token))
-            {
-                widths[index] = token.Width;
-            }
-
-            if (joins)
-            {
-                widths[index] += widths[index + 1];
-            }
+            runs[index] = new(
+                joins ? runs[index + 1].End : index + 1,
+                isLast && Collapses(token));
         }
 
-        return widths;
+        return runs;
 
         // A tab or a forced break is not content and ends the run rather than joining it. A tab in
         // particular must not be summed: its width field holds the stop spacing rather than an
@@ -804,8 +876,11 @@ static partial class InlineLayout
         // element as much as in this one, and whatever padding stands between them.
         var spaced = false;
 
-        foreach (var item in items)
+        ShapedItem?[] shaped = [];
+
+        for (var position = 0; position < items.Count; position++)
         {
+            var item = items[position];
             var face = fonts.Resolve(item.Style.FontFamilies, item.Style.FontWeight, item.Style.Italic);
 
             // Resolved once per item rather than once per token: the faces are the same for every
@@ -977,21 +1052,15 @@ static partial class InlineLayout
                 continue;
             }
 
-            // Soft hyphens are removed BEFORE shaping and their positions kept as break
-            // opportunities. They cannot survive into the shaper: this face maps U+00AD onto a real
-            // hyphen glyph with a real advance, so a word carrying two of them would measure wider
-            // than the same word without and would draw hyphens that no break called for. What
-            // makes the property work is that an unbroken word measures exactly as it would with
-            // nothing in it.
-            var text = SoftHyphens(item.Text, out var conditional);
+            if (position >= shaped.Length ||
+                shaped[position] is null)
+            {
+                shaped = Shape(items, position, spaced, face, fonts, shaped);
+            }
 
-            // Shaped once for the whole item, then sliced. Shaping each word separately would
-            // also lose the kerning between a word and the punctuation attached to it.
-            //
-            // One run per FACE, which is one run over the whole item for every document whose
-            // text the resolved face covers — which is nearly all of them, and is exactly what
-            // this was before coverage was consulted at all.
-            var runs = ShapedRuns(text, item.Style, face, fonts);
+            // Where a piece of the text is in what was shaped, which is that much further on.
+            var piece = shaped[position]!;
+            var (text, conditional, runs, offset) = (piece.Text, piece.SoftHyphens, piece.Runs, piece.Offset);
             var index = 0;
 
             while (index < text.Length)
@@ -1023,7 +1092,7 @@ static partial class InlineLayout
                 {
                     index++;
 
-                    var stop = At(runs, start);
+                    var stop = At(runs, offset + start);
 
                     tokens.Add(new(
                         item.Style,
@@ -1036,9 +1105,9 @@ static partial class InlineLayout
                         Apart: item.Apart,
                         Shaped: stop.Shaped,
                         Drawn: stop.Face,
-                        TextStart: start - stop.Start,
-                        TextEnd: index - stop.Start,
-                        Item: runs,
+                        TextStart: offset + start - stop.Start,
+                        TextEnd: offset + index - stop.Start,
+                        Item: piece,
                         ItemStart: stop.Start,
                         Order: item.Order));
 
@@ -1061,7 +1130,6 @@ static partial class InlineLayout
                     // the page. Collapsed white space arrives here already reduced to one, so the
                     // range is one character wide either way.
                     var end = item.Style.PreservesSpaces ? index : start + 1;
-                    var spaces = At(runs, start);
 
                     if (spaced &&
                         !item.Style.PreservesSpaces)
@@ -1072,10 +1140,12 @@ static partial class InlineLayout
 
                     spaced = !item.Style.PreservesSpaces;
 
+                    var spaces = At(runs, offset + start);
+
                     tokens.Add(new(
                         item.Style,
                         face,
-                        spaces.Shaped.Width(start - spaces.Start, end - spaces.Start),
+                        spaces.Shaped.Width(offset + start - spaces.Start, offset + end - spaces.Start),
                         TokenKind.Space,
                         Link: item.Link,
                         Selector: item.Selector,
@@ -1083,9 +1153,9 @@ static partial class InlineLayout
                         Apart: item.Apart,
                         Shaped: spaces.Shaped,
                         Drawn: spaces.Face,
-                        TextStart: start - spaces.Start,
-                        TextEnd: end - spaces.Start,
-                        Item: runs,
+                        TextStart: offset + start - spaces.Start,
+                        TextEnd: offset + end - spaces.Start,
+                        Item: piece,
                         ItemStart: spaces.Start,
                         Generated: item.Generated,
                         Order: item.Order));
@@ -1138,8 +1208,8 @@ static partial class InlineLayout
 
                     foreach (var run in runs)
                     {
-                        var head = Math.Max(from, run.Start);
-                        var tail = Math.Min(to, run.End);
+                        var head = Math.Max(offset + from, run.Start);
+                        var tail = Math.Min(offset + to, run.End);
 
                         if (head >= tail)
                         {
@@ -1157,14 +1227,14 @@ static partial class InlineLayout
                             Drawn: run.Face,
                             TextStart: head - run.Start,
                             TextEnd: tail - run.Start,
-                            Item: runs,
+                            Item: piece,
                             ItemStart: run.Start,
                             BreaksBefore: first &&
                                           breakable,
                             Backdrops: backdrops,
                             Apart: item.Apart,
                             HyphenAfter: hyphenates &&
-                                         tail == to,
+                                         tail == offset + to,
                             Generated: item.Generated,
                             Order: item.Order));
 
@@ -1179,137 +1249,8 @@ static partial class InlineLayout
             }
         }
 
+        LeaveLastSpace(tokens);
         return tokens;
-    }
-
-    /// <summary>One stretch of an item's text that one face draws, shaped on its own.</summary>
-    /// <param name="Start">Where it begins in the item's text.</param>
-    /// <param name="End">Where it ends, exclusive.</param>
-    /// <param name="Face">The face covering it.</param>
-    /// <param name="Shaped">That stretch shaped, indexed from its own start.</param>
-    readonly record struct ShapedRun(int Start, int End, FontFace Face, ShapedText Shaped);
-
-    /// <summary>
-    /// Splits an item's text where the resolved face stops covering it, and shapes each piece.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <see cref="FontSet.Resolve"/> answers a font-family list and nothing else, so a character
-    /// the resolved face lacks was drawn as <c>.notdef</c>: a document in Greek set in a face with
-    /// no Greek came out as a row of boxes, silently, with the family resolution having done
-    /// exactly what it was asked. Coverage is the other half of the question and it is asked per
-    /// CHARACTER, so the answer is a list of runs rather than one face.
-    /// </para>
-    /// <para>
-    /// Each run is shaped over its OWN substring rather than sliced out of one shaping of the
-    /// whole. It has to be: a shaper works in one face, and the kerning it would find across a
-    /// boundary where the face changes is not kerning any face defines. The cost is that a
-    /// document needing fallback shapes once per run, which is the price of drawing the character
-    /// at all.
-    /// </para>
-    /// <para>
-    /// The common case is one run over the whole item — every document whose text its own face
-    /// covers — and it is the same single shaping this did before coverage was consulted. That
-    /// matters more than it sounds: it is what says the corpus, which is entirely Latin, cannot
-    /// have moved.
-    /// </para>
-    /// </remarks>
-    static List<ShapedRun> ShapedRuns(
-        string text,
-        ComputedStyle style,
-        FontFace primary,
-        FontSet fonts)
-    {
-        FontFace[]? chosen = null;
-
-        for (var index = 0; index < text.Length; index++)
-        {
-            var codepoint = char.ConvertToUtf32(text, index);
-            var length = char.IsSurrogatePair(text, index) ? 2 : 1;
-
-            if (!primary.Covers(codepoint))
-            {
-                if (chosen is null)
-                {
-                    chosen = new FontFace[text.Length];
-                    Array.Fill(chosen, primary, 0, index);
-                }
-
-                var face = fonts.Covering(
-                    style.FontFamilies,
-                    style.FontWeight,
-                    style.Italic,
-                    codepoint,
-                    primary);
-
-                for (var offset = 0; offset < length; offset++)
-                {
-                    chosen[index + offset] = face;
-                }
-            }
-            else if (chosen is not null)
-            {
-                for (var offset = 0; offset < length; offset++)
-                {
-                    chosen[index + offset] = primary;
-                }
-            }
-
-            index += length - 1;
-        }
-
-        if (chosen is null)
-        {
-            return [new(0, text.Length, primary, Shape(primary, text, style))];
-        }
-
-        var runs = new List<ShapedRun>();
-        var start = 0;
-
-        for (var index = 1; index <= text.Length; index++)
-        {
-            if (index < text.Length &&
-                ReferenceEquals(chosen[index], chosen[start]))
-            {
-                continue;
-            }
-
-            runs.Add(new(
-                start,
-                index,
-                chosen[start],
-                Shape(chosen[start], text[start..index], style)));
-
-            start = index;
-        }
-
-        return runs;
-
-        static ShapedText Shape(FontFace face, string run, ComputedStyle style) =>
-            ShapedText.Create(
-                face,
-                run,
-                style.FontSize,
-                style.LetterSpacing,
-                style.WordSpacing);
-    }
-
-    /// <summary>The run holding <paramref name="position"/>.</summary>
-    /// <remarks>
-    /// A linear walk, because the list is one entry for every document that needs no fallback and
-    /// a handful for one that does.
-    /// </remarks>
-    static ShapedRun At(List<ShapedRun> runs, int position)
-    {
-        foreach (var run in runs)
-        {
-            if (position < run.End)
-            {
-                return run;
-            }
-        }
-
-        return runs[^1];
     }
 
     /// <summary>
@@ -1655,6 +1596,7 @@ static partial class InlineLayout
                    // ranges are adjacent slices of the same array, and merging across a gap
                    // would silently swallow whatever sat between them.
                    ReferenceEquals(tokens[runEnd + 1].Shaped, tokens[runStart].Shaped) &&
+                   ReferenceEquals(tokens[runEnd + 1].Item, tokens[runStart].Item) &&
                    tokens[runEnd + 1].TextStart == tokens[runEnd].TextEnd &&
                    extra == 0)
             {
@@ -1772,7 +1714,8 @@ static partial class InlineLayout
                 token.Selector,
                 InlineMetrics.Reframe(new(x, 0, token.Width, 0), token.Style, token.Face, baseline),
                 baseline,
-                around));
+                around,
+                token.Kind == TokenKind.Empty ? new(token.Style, token.Face) : null));
         }
 
         // The line that goes on, which is another one inside an element that is painted apart. With no
@@ -1923,7 +1866,7 @@ static partial class InlineLayout
         FontFace? Drawn = null,
         int TextStart = 0,
         int TextEnd = 0,
-        List<ShapedRun>? Item = null,
+        ShapedItem? Item = null,
         int ItemStart = 0,
         LayoutBox? Box = null,
         float Baseline = 0,

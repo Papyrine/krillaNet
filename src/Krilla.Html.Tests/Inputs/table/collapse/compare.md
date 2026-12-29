@@ -32,11 +32,11 @@ says it has a 1px left border behaves like any other such cell.
 cells each drawing their own 1.5px half meet on a half pixel and antialias into a visible join down
 the middle of every line. Drawing the boundary once has no seam at any width.
 
-**The wider line owns a crossing.** Every line runs half a crossing line past each end so no corner
-is left unpainted, which makes the junctions overlap, and the list is sorted by width so the wider
-line goes down last. Measured: where `#frame`'s 4px green table border crosses a 2px red row line,
-Chrome shows green. Painting the horizontals last regardless — the obvious way to fill corners —
-puts red on all four corners of that table and was how this was found.
+**One line owns a crossing, and the others stop at its side.** The wider one, here: where `#frame`'s 4px green
+table border crosses a 2px red row line, Chrome shows green. Painting the horizontals last regardless — the
+obvious way to fill corners — puts red on all four corners of that table and was how this was found. The lines
+used to overlap at a crossing, the wider painted last. `table/collapse_crossings` measures who wins between
+lines of one width.
 
 One thing it cost, and it is worth knowing because it will happen again. Replacing a cell's
 `ComputedStyle` broke the reference identity that line layout uses to tell a block's own text from
@@ -46,11 +46,8 @@ collapsed cell came out 0.77px too tall, which is exactly half an x-height off t
 `CollapsedBorders.Rewrite` repoints the inline items when it replaces a style, which restores the
 invariant rather than weakening the guard.
 
-The one gap is `border-style: hidden`, which CSS gives absolute priority at a shared edge — it wins
-even against a wider border. `StyleResolver` folds `hidden` into a zero width before anything
-downstream sees it, so by the time the edges are resolved it is indistinguishable from an absent
-border and loses on width. It is reported rather than left silent, and only inside a collapsed
-table, since everywhere else `hidden` and `none` really are the same thing.
+`border-style: hidden` wins a shared edge even against a wider border, and then nothing is drawn there. That is
+why `StyleResolver` keeps it apart from `none`, which it is the same as everywhere else.
 
 What to look at: the corners of `#frame`, which is where the crossing rule shows, and the middle of
 any line in `#odd`, which is where a seam would.

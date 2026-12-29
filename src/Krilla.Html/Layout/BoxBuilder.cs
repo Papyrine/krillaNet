@@ -119,7 +119,7 @@ static class BoxBuilder
         // observable: resetting and incrementing the same counter here gives 1 rather than 0, which
         // is how a numbered heading restarts its own subsection numbering. Applied before the
         // ::before content is generated, so `counter()` there reads the incremented value.
-        var pushed = context.Counters.Enter(style);
+        context.Counters.Enter(style);
 
         // After the counters this element resets and increments, and before its children, which is
         // the only moment `string-set: title counter(part) content()` reads the value the heading
@@ -142,18 +142,18 @@ static class BoxBuilder
             AddMarker(box, style, inlines);
         }
 
-        Generated(element, "before", style, context, inlines, link, blocks);
+        Generated(element, "before", style, context, blocks, inlines, floats, positioned, link, inline: false);
 
         foreach (var node in element.ChildNodes)
         {
             Collect(node, style, context, blocks, inlines, floats, positioned, link, numbering);
         }
 
-        Generated(element, "after", style, context, inlines, link, blocks);
+        Generated(element, "after", style, context, blocks, inlines, floats, positioned, link, inline: false);
 
-        // The scopes this element created end with its subtree, which is what keeps a second list
-        // from continuing the first one's numbering.
-        context.Counters.Leave(pushed);
+        // The scopes made in here end here, which is what keeps a second list from continuing the first
+        // one's numbering. One this element made itself goes on to what is after it.
+        context.Counters.Leave();
         context.Holder = holder;
 
         var columns = context.PendingColumns;
@@ -168,6 +168,31 @@ static class BoxBuilder
         context.PendingColumns = outerColumns;
         context.PendingColumnBoxes = outerColumnBoxes;
 
+        box.Floats.AddRange(floats);
+        box.Positioned.AddRange(positioned);
+
+        Fill(box, style, blocks, inlines);
+
+        // Column definitions with no table round them are for the one that has just been made.
+        if (columns.Count > 0 &&
+            style.Display != DisplayKind.Table &&
+            box.Children.Find(_ => _ is {IsAnonymous: true, Style.Display: DisplayKind.Table}) is {} table)
+        {
+            table.Columns.AddRange(columns);
+            table.ColumnBoxes.AddRange(columnBoxes);
+        }
+
+        // Here rather than in table layout, which can run more than once on one table and follows
+        // the intrinsic pass that sizes whatever the table sits in. Both need the shared borders,
+        // and resolving them is not repeatable.
+        box.CollapsedBorders = CollapsedBorders.Resolve(box);
+    }
+
+    /// <summary>
+    /// Gives a box what was collected for it, as its lines or as its children.
+    /// </summary>
+    static void Fill(LayoutBox box, ComputedStyle style, List<LayoutBox> blocks, List<InlineItem> inlines)
+    {
         // A run with no block after it never met a boundary to be closed at. Only when a block
         // turned up at all: with none, the container is all-inline and the runs stay runs.
         //
@@ -197,9 +222,6 @@ static class BoxBuilder
             CloseRun(blocks, inlines, style);
         }
 
-        box.Floats.AddRange(floats);
-        box.Positioned.AddRange(positioned);
-
         // A block container is either all-block or all-inline. When both turned up, the runs
         // between block siblings became anonymous blocks as they were collected, so `blocks` is
         // already in source order and nothing here has to reorder it.
@@ -210,8 +232,8 @@ static class BoxBuilder
         }
 
         var starts = new List<int>();
-        var apart = floats
-            .Concat(positioned)
+        var apart = box.Floats
+            .Concat(box.Positioned)
             .Select(_ => _.Index)
             .ToHashSet();
 
@@ -224,20 +246,6 @@ static class BoxBuilder
             Renumber(box.Floats, starts);
             Renumber(box.Positioned, starts);
         }
-
-        // Column definitions with no table round them are for the one that has just been made.
-        if (columns.Count > 0 &&
-            style.Display != DisplayKind.Table &&
-            box.Children.Find(_ => _ is {IsAnonymous: true, Style.Display: DisplayKind.Table}) is {} table)
-        {
-            table.Columns.AddRange(columns);
-            table.ColumnBoxes.AddRange(columnBoxes);
-        }
-
-        // Here rather than in table layout, which can run more than once on one table and follows
-        // the intrinsic pass that sizes whatever the table sits in. Both need the shared borders,
-        // and resolving them is not repeatable.
-        box.CollapsedBorders = CollapsedBorders.Resolve(box);
     }
 
     /// <summary>Puts an item's <c>inside</c> marker on its first line.</summary>
@@ -738,75 +746,7 @@ static class BoxBuilder
             UnsupportedAttributes.Report(element, context);
         }
 
-        // Out of flow, a part of a table is a block, which is CSS 2.1 §9.7. A float in a table is not
-        // out of flow.
-        if (style is {IsTablePart: true, Display: not DisplayKind.Table} &&
-            (style.IsAbsolute || style.IsFloating && Holds(parentStyle.Display) == DisplayKind.None))
-        {
-            style = style with {Display = DisplayKind.Block};
-        }
-
-        // `float` does not apply to the boxes inside a table. Honouring it would take a row or a
-        // cell out of the grid it belongs to, so the table would lay out around a hole and the
-        // content would be positioned as though it were a block of its own — content corruption
-        // from one declaration CSS says to ignore. A whole `display: table` still floats.
-        if (style is
-            {
-                IsFloating: true,
-                IsTablePart: true
-            } &&
-            style.Display != DisplayKind.Table)
-        {
-            style = style with {Float = FloatKind.None};
-        }
-
-        // CSS 2.1 §9.7: absolute positioning wins over floating outright, and both make a box
-        // block-level whatever `display` asked for — so `float: left` or `position: absolute` on a
-        // <span> generates a block box rather than runs in a line. Table and list-item displays are
-        // already block-level and keep their own layout mode.
-        if (style.IsAbsolute)
-        {
-            style = style with
-            {
-                Float = FloatKind.None,
-                WasInline = style.Display is DisplayKind.Inline or DisplayKind.InlineTable || style.IsAtomicInline
-            };
-        }
-
-        // Asked before the display is settled, because the box itself is an ordinary table.
-        var isAtomic = style is {IsFloating: false, IsAbsolute: false} &&
-                       !parentStyle.IsFlexContainer &&
-                       (style.IsAtomicInline || style.Display == DisplayKind.InlineTable);
-
-        if (style.Display == DisplayKind.InlineTable)
-        {
-            style = style with {Display = DisplayKind.Table};
-        }
-
-        if (style is {Display: DisplayKind.Inline or DisplayKind.InlineBlock} and
-            ({IsFloating: true} or {IsAbsolute: true}))
-        {
-            style = style with {Display = DisplayKind.Block};
-        }
-
-        // A flex ITEM is blockified, and it does not float: CSS Flexbox §3 says `float` and
-        // `clear` create neither floating nor clearance for one. Both matter for the same reason —
-        // a flex container arranges its children itself, so a child that contributed runs to a
-        // line or took itself out of flow would be arranged by nobody and would never be
-        // positioned at all.
-        //
-        // An absolutely positioned child is NOT a flex item, so it keeps whatever the rule above
-        // gave it and is placed by `AbsoluteLayout` as usual.
-        if (parentStyle.IsFlexContainer &&
-            !style.IsAbsolute)
-        {
-            style = style with
-            {
-                Float = FloatKind.None,
-                Clear = ClearKind.None,
-                Display = Blockify(style.Display)
-            };
-        }
+        style = Settle(style, parentStyle, out var isAtomic);
 
         // An anchor sets the link for its whole subtree. Nested anchors are invalid HTML and
         // AngleSharp's parser unnests them, so the innermost simply wins here.
@@ -814,6 +754,19 @@ static class BoxBuilder
             element.GetAttribute("href") is {Length: > 0} href)
         {
             link = new(href, SelectorPath.For(element));
+        }
+
+        // With nothing in them to read a counter, these have only what comes after them to change. A
+        // <wbr> changes nothing in a browser.
+        var isLeaf =
+            UserAgentStyles.IsLineBreak(element.LocalName) ||
+            element.LocalName.Equals("img", StringComparison.OrdinalIgnoreCase) ||
+            element.NamespaceUri == NamespaceNames.SvgUri;
+
+        if (isLeaf)
+        {
+            context.Counters.Enter(style);
+            context.Counters.Leave();
         }
 
         // A line break carries no text and no box of its own; it ends the line it is on. Handled
@@ -890,17 +843,17 @@ static class BoxBuilder
             //
             // Counters are entered here too, for the same reason: an inline element declaring
             // `counter-increment` has to affect the counters its own content reads.
-            var counters = context.Counters.Enter(style);
+            context.Counters.Enter(style);
 
-            Generated(element, "before", style, context, inlines, link);
+            Generated(element, "before", style, context, blocks, inlines, floats, positioned, link, inline: true);
 
             foreach (var child in element.ChildNodes)
             {
                 Collect(child, style, context, blocks, inlines, floats, positioned, link, numbering);
             }
 
-            Generated(element, "after", style, context, inlines, link);
-            context.Counters.Leave(counters);
+            Generated(element, "after", style, context, blocks, inlines, floats, positioned, link, inline: true);
+            context.Counters.Leave();
 
             // A block inside the element has closed the run it was in, and begun another after it.
             for (var index = closed; index < blocks.Count; index++)
@@ -1000,6 +953,107 @@ static class BoxBuilder
 
         AddChildren(box, element, style, context, link);
 
+        Add(box, parentStyle, isAtomic, context, blocks, inlines, floats, positioned, link);
+    }
+
+    /// <summary>
+    /// The style an element or a pseudo-element is laid out with, once where it is has had its say in
+    /// what <c>display</c> and <c>float</c> come to.
+    /// </summary>
+    /// <param name="style">Its own style.</param>
+    /// <param name="parent">The style of what it is in.</param>
+    /// <param name="isAtomic">Whether it goes on a line as one thing.</param>
+    static ComputedStyle Settle(ComputedStyle style, ComputedStyle parent, out bool isAtomic)
+    {
+        // Out of flow, a part of a table is a block, which is CSS 2.1 §9.7. A float in a table is not
+        // out of flow.
+        if (style is {IsTablePart: true, Display: not DisplayKind.Table} &&
+            (style.IsAbsolute || style.IsFloating && Holds(parent.Display) == DisplayKind.None))
+        {
+            style = style with {Display = DisplayKind.Block};
+        }
+
+        // `float` does not apply to the boxes inside a table. Honouring it would take a row or a
+        // cell out of the grid it belongs to, so the table would lay out around a hole and the
+        // content would be positioned as though it were a block of its own — content corruption
+        // from one declaration CSS says to ignore. A whole `display: table` still floats.
+        if (style is
+            {
+                IsFloating: true,
+                IsTablePart: true
+            } &&
+            style.Display != DisplayKind.Table)
+        {
+            style = style with {Float = FloatKind.None};
+        }
+
+        // CSS 2.1 §9.7: absolute positioning wins over floating outright, and both make a box
+        // block-level whatever `display` asked for — so `float: left` or `position: absolute` on a
+        // <span> generates a block box rather than runs in a line. Table and list-item displays are
+        // already block-level and keep their own layout mode.
+        if (style.IsAbsolute)
+        {
+            style = style with
+            {
+                Float = FloatKind.None,
+                WasInline = style.Display is DisplayKind.Inline or DisplayKind.InlineTable || style.IsAtomicInline
+            };
+        }
+
+        // Asked before the display is settled, because the box itself is an ordinary table.
+        isAtomic = style is {IsFloating: false, IsAbsolute: false} &&
+                       !parent.IsFlexContainer &&
+                       (style.IsAtomicInline || style.Display == DisplayKind.InlineTable);
+
+        if (style.Display == DisplayKind.InlineTable)
+        {
+            style = style with {Display = DisplayKind.Table};
+        }
+
+        if (style is {Display: DisplayKind.Inline or DisplayKind.InlineBlock} and
+            ({IsFloating: true} or {IsAbsolute: true}))
+        {
+            style = style with {Display = DisplayKind.Block};
+        }
+
+        // A flex ITEM is blockified, and it does not float: CSS Flexbox §3 says `float` and
+        // `clear` create neither floating nor clearance for one. Both matter for the same reason —
+        // a flex container arranges its children itself, so a child that contributed runs to a
+        // line or took itself out of flow would be arranged by nobody and would never be
+        // positioned at all.
+        //
+        // An absolutely positioned child is NOT a flex item, so it keeps whatever the rule above
+        // gave it and is placed by `AbsoluteLayout` as usual.
+        if (parent.IsFlexContainer &&
+            !style.IsAbsolute)
+        {
+            style = style with
+            {
+                Float = FloatKind.None,
+                Clear = ClearKind.None,
+                Display = Blockify(style.Display)
+            };
+        }
+
+        return style;
+    }
+
+    /// <summary>
+    /// Puts a finished box where its style has it: beside the flow, on the line, or among the blocks.
+    /// </summary>
+    static void Add(
+        LayoutBox box,
+        ComputedStyle parentStyle,
+        bool isAtomic,
+        DocumentContext context,
+        List<LayoutBox> blocks,
+        List<InlineItem> inlines,
+        List<FloatChild> floats,
+        List<FloatChild> positioned,
+        AnchorLink? link)
+    {
+        var style = box.Style;
+
         if (style.IsFloating)
         {
             // Recorded against the number of in-flow siblings already collected, which is where in
@@ -1020,7 +1074,7 @@ static class BoxBuilder
         // inline-block means.
         if (isAtomic)
         {
-            inlines.Add(new("", style, SelectorPath.For(element), Box: box, Link: link, Apart: context.Within));
+            inlines.Add(new("", style, box.Selector, Box: box, Link: link, Apart: context.Within));
             return;
         }
 
@@ -1275,18 +1329,13 @@ static class BoxBuilder
     /// through the element it was added to.
     /// </para>
     /// <para>
-    /// A pseudo asking to be a BLOCK gets a box of its own instead, appended to the host's block
-    /// children rather than to its line. The run is closed first, so a <c>::before</c> lands above
-    /// the host's own text and an <c>::after</c> below it — and the box carries the pseudo's own
-    /// style, so its margins, its <c>clear</c> and its height are the ordinary block ones. That is
-    /// what makes the oldest idiom in CSS work: <c>content: ""; display: block; clear: both</c> on
-    /// an <c>::after</c>, which is how a container was made to enclose its floats before
-    /// <c>overflow</c> was used for it.
-    /// </para>
-    /// <para>
-    /// Only where the host HAS block children to append to. An inline host contributes runs to a
-    /// line rather than a list of boxes, so a block pseudo inside one would have to blockify the
-    /// host — and that is reported instead.
+    /// A pseudo that is anything but <c>inline</c> gets a box of its own instead, and so does one that
+    /// floats or is absolutely positioned. The box is an ordinary one with the pseudo's own style, and
+    /// goes where the box of an element in the same place would. A block closes the run it is in, so a
+    /// <c>::before</c> lands above the host's own text and an <c>::after</c> below it. That is what makes
+    /// the oldest idiom in CSS work: <c>content: ""; display: block; clear: both</c> on an
+    /// <c>::after</c>, which is how a container was made to enclose its floats before <c>overflow</c> was
+    /// used for it.
     /// </para>
     /// </remarks>
     static void Generated(
@@ -1294,49 +1343,43 @@ static class BoxBuilder
         string pseudo,
         ComputedStyle host,
         DocumentContext context,
+        List<LayoutBox> blocks,
         List<InlineItem> inlines,
+        List<FloatChild> floats,
+        List<FloatChild> positioned,
         AnchorLink? link,
-        List<LayoutBox>? blocks = null)
+        bool inline)
     {
         if (StyleResolver.ResolvePseudo(element, pseudo, host, context) is not var (style, content))
         {
             return;
         }
 
-        var block = blocks is not null &&
-                    style.Display is DisplayKind.Block or DisplayKind.ListItem;
+        style = Settle(style, host, out var isAtomic);
 
-        if (style.Display != DisplayKind.Inline &&
-            !block && context.Reports)
-        {
-            Diagnostic.Property(
-                context.OnDiagnostic,
-                $"{element.LocalName}::{pseudo}",
-                "display",
-                style.Display.ToString().ToLowerInvariant(),
-                "generated content is laid out as inline content of its host");
-        }
+        // Where the content goes: the host's own line, or a box of the pseudo's own.
+        //
+        // A path one step further on says that it is something inside the element, which is also how a
+        // reader is told whose text is in a box painted apart from it. On the line of a block it is the
+        // block's own content, and has none.
+        var path = SelectorPath.For(element, pseudo);
+        var own = style.Display == DisplayKind.Inline
+            ? null
+            : new LayoutBox
+            {
+                Style = style,
+                Selector = path,
+                Within = context.Within,
+                Order = context.NextOrder()
+            };
 
-        // Where the content goes: the host's own line, or a box of the pseudo's own. In source
-        // order either way — closing the run first is what puts a block `::after` below the host's
-        // text rather than above it.
-        var target = inlines;
-
-        if (block)
-        {
-            CloseRun(blocks!, inlines, host);
-            target = [];
-        }
-
-        // In an inline element it is a box inside that one, which is what a path one step further on
-        // says. In a block it is the block's own content, and has none.
-        var selector = blocks is null ? SelectorPath.For(element, pseudo) : null;
+        var target = own is null ? inlines : [];
+        var selector = own is null && inline ? path : null;
 
         // A box of its own is what is in the element round it, and not what is in the box.
-        var within = block ? null : context.Within;
+        var within = own is null ? context.Within : null;
 
-        if (!block &&
-            style is {Display: DisplayKind.Inline, IsAbsolute: false})
+        if (own is null)
         {
             within = PaintedApart(
                 style with
@@ -1351,14 +1394,17 @@ static class BoxBuilder
 
         // The pseudo's own padding and border, exactly as an inline element's are.
         //
-        // Not for a block pseudo: its box carries the pseudo's style directly, so the surround is
+        // Not for a pseudo with a box, which carries the pseudo's style directly, so the surround is
         // already the box's own and adding it again would apply it twice.
         if (style.HasSurround &&
-            !block)
+            own is null)
         {
             target.Add(new("", style, selector, Edge: InlineEdgeKind.Leading, Apart: within));
         }
 
+        context.Counters.Enter(style);
+
+        var before = target.Count;
         var text = new StringBuilder();
 
         foreach (var item in content)
@@ -1419,28 +1465,27 @@ static class BoxBuilder
         }
 
         Flush();
+        context.Counters.Leave();
 
-        if (style.HasSurround &&
-            !block)
+        if (own is null)
         {
-            target.Add(new("", style, selector, Edge: InlineEdgeKind.Trailing, Apart: within));
-        }
-
-        if (block)
-        {
-            // Appended even when it holds nothing. `content: ""` is the whole of the clearfix
-            // idiom, and a box dropped for being empty is a box whose margins and `clear` are
-            // dropped with it — which is the only thing that idiom asks for.
-            var own = new LayoutBox
+            if (style.HasSurround)
             {
-                Style = style,
-                Within = context.Within,
-                Order = context.NextOrder()
-            };
+                target.Add(new("", style, selector, Edge: InlineEdgeKind.Trailing, Apart: within));
+            }
+            else if (target.Count == before)
+            {
+                target.Add(new("", style, selector, IsEmpty: true, Apart: within));
+            }
 
-            own.Inlines.AddRange(target);
-            blocks!.Add(own);
+            return;
         }
+
+        // Added even when it holds nothing. `content: ""` is the whole of the clearfix idiom, and a box
+        // dropped for being empty is a box whose margins and `clear` are dropped with it — which is the
+        // only thing that idiom asks for.
+        Fill(own, style, [], target);
+        Add(own, host, isAtomic, context, blocks, inlines, floats, positioned, link);
 
         void Flush()
         {
@@ -1456,14 +1501,14 @@ static class BoxBuilder
             {
                 // NOT generated when the pseudo took a box of its own. The flag exists to tell the
                 // painter that a run has a background to fill even though it has no element to name
-                // one — and a block pseudo's box has already filled it, so the flag would fill it
+                // one — and the pseudo's box has already filled it, so the flag would fill it
                 // twice and draw the box's border a second time inside its own padding.
                 target.Add(new(
                     processed,
                     style,
                     selector,
                     Link: link,
-                    Generated: !block,
+                    Generated: own is null,
                     Apart: within,
                     Order: context.NextOrder()));
             }

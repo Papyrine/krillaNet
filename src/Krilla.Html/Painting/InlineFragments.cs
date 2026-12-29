@@ -46,7 +46,7 @@ sealed class InlineFragments
             // Outermost first, so an element nested inside another is painted over it rather
             // than under it. The depth is the run's own backdrop count, which is exactly the
             // nesting the painter already walks in.
-            var ordered = Gather(line, Paints).OrderBy(_ => _.Depth).ToList();
+            var ordered = Gather(line, Paints, empty: false).OrderBy(_ => _.Depth).ToList();
 
             if (ordered.Count == 0)
             {
@@ -105,14 +105,15 @@ sealed class InlineFragments
     }
 
     /// <summary>
-    /// What the elements <paramref name="wanted"/> picks have on a line, one rectangle each.
+    /// What the elements <paramref name="wanted"/> picks have on a line, one rectangle each, which has no
+    /// width for an element with nothing in it.
     /// </summary>
     public static IEnumerable<(object Identity, ComputedStyle Style, int Depth, Rect Bounds)> OnLine(
         LineBox line,
         Func<ComputedStyle, bool> wanted) =>
-        Gather(line, wanted).Select(_ => (_.Identity, _.Style, _.Depth, _.Bounds));
+        Gather(line, wanted, empty: true).Select(_ => (_.Identity, _.Style, _.Depth, _.Bounds));
 
-    static IReadOnlyCollection<Fragment> Gather(LineBox line, Func<ComputedStyle, bool> wanted)
+    static IReadOnlyCollection<Fragment> Gather(LineBox line, Func<ComputedStyle, bool> wanted, bool empty)
     {
         Dictionary<object, Fragment> onLine = [];
 
@@ -138,12 +139,13 @@ sealed class InlineFragments
 
         foreach (var mark in line.Marks)
         {
-            if (mark.Bounds.Width <= 0)
+            if (!empty &&
+                mark.Bounds.Width <= 0)
             {
                 continue;
             }
 
-            foreach (var (identity, style, face, depth, offset) in Enclosing(mark.Selector, mark.Ancestors))
+            foreach (var (identity, style, face, depth, offset) in Owners(mark))
             {
                 if (!wanted(style))
                 {
@@ -194,6 +196,7 @@ sealed class InlineFragments
     static bool Paints(ComputedStyle style) =>
         style.BackgroundImage is not null ||
         style.BackgroundColor is not null ||
+        style.BoxShadows.Length > 0 ||
         style.HasBorder;
 
     static void Extend(
@@ -263,6 +266,21 @@ sealed class InlineFragments
         }
 
         yield return ((object?) edge.Selector ?? edge.Style, edge.Style, edge.Face, edge.Ancestors?.Count ?? 0, 0);
+    }
+
+    /// <summary>The same, for what an element leaves other than text.</summary>
+    static IEnumerable<(object Identity, ComputedStyle Style, FontFace Face, int Depth, float Offset)> Owners(
+        InlineMark mark)
+    {
+        foreach (var enclosing in Enclosing(mark.Selector, mark.Ancestors))
+        {
+            yield return enclosing;
+        }
+
+        if (mark.Empty is {} own)
+        {
+            yield return ((object?) mark.Selector ?? own.Style, own.Style, own.Face, mark.Ancestors?.Count ?? 0, 0);
+        }
     }
 
     /// <summary>

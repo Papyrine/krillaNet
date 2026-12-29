@@ -1,0 +1,73 @@
+.f { width: 190px; height: 42px; margin: 0 0 6px; background: #eeeeee; position: relative; }
+.f:nth-child(4n+2) { margin: -48px 0 6px 196px; }
+.f:nth-child(4n+3) { margin: -48px 0 6px 392px; }
+.f:nth-child(4n) { margin: -48px 0 6px 588px; }
+#abs p::before { content:"xx";position:absolute;left:60px;top:10px;background:#fc8; }
+#rel p::before { content:"xx";position:absolute;left:60px;top:10px;background:#fc8; }
+#rel p { position:relative;margin-left:20px }
+#inl span::before { content:"xx";position:absolute;background:#fc8; }
+#inla span::after { content:"xx";position:absolute;background:#fc8; }
+#badge span::after { content:"3";position:absolute;top:-5px;right:-5px;font-size:10px;background:#fc8; }
+#badge span { position:relative }
+#line span::after { content:"";position:absolute;left:0;bottom:0;width:100%;height:2px;background:red }
+#line span { position:relative }
+#over p::before { content:"";position:absolute;left:0;top:0;right:0;bottom:0;background:rgba(255,0,0,.3) }
+#over p { position:relative;width:80px }
+#under p::before { content:"";position:absolute;left:4px;top:4px;right:4px;bottom:4px;z-index:-1;background:#fc8; }
+#under p { position:relative;width:80px;z-index:0 }
+#arrow p::before { content:"";position:absolute;left:10px;top:100%;border:5px solid transparent;border-top-color:red }
+#arrow p { position:relative;width:80px;background:#cde }
+#li li::before { content:"-";position:absolute;left:4px;background:#fc8; }
+#li li { list-style:none;margin-left:20px }
+#num li::before { counter-increment:x;content:counter(x);position:absolute;left:4px;background:#fc8; }
+#num li { list-style:none;margin-left:20px }
+#td td::before { content:"x";position:absolute;right:0;top:0;font-size:8px;background:#fc8; }
+#td td { position:relative;padding:4px;border:1px solid }
+#flex div::before { content:"xx";position:absolute;background:#fc8; }
+#flex div { display:flex;justify-content:center;align-items:center;height:42px }
+#flexa div::after { content:"xx";background:#fc8; }
+#flexa div { display:flex;justify-content:space-between }
+#fl p::before { content:"Q";float:left;font-size:30px;background:#fc8; }
+#fr p::before { content:"Q";float:right;background:#fc8; }
+#fra p::after { content:"Q";float:right;background:#fc8; }
+#fli span::before { content:"Q";float:left;background:#fc8; }
+#ib p::before { content:"";display:inline-block;width:10px;height:10px;margin-right:4px;background:red }
+#ibm p::after { content:"";display:inline-block;width:10px;height:10px;vertical-align:middle;background:red }
+#ibt span::before { content:"xy";display:inline-block;width:30px;text-align:right;padding:2px;background:#fc8; }
+#ibr p::before { content:"";display:inline-block;width:14px;height:14px;border-radius:50%;background:red;transform:translateY(5px) }
+#tb div::after { content:"";display:table;clear:both }
+#tb div { background:#fee }
+#tbt div::before { content:"cell";display:table;background:#fc8; }
+#tbt div { background:#fee }
+#mid b::after { content:"xx";position:absolute;top:0;background:#fc8; }
+#wid p::before { content:"some words that wrap";position:absolute;left:100px;width:60px;top:0;background:#fc8; }
+#shr p::before { content:"some words that wrap here";position:absolute;left:100px;top:0;background:#fc8; }
+#img p::before { content:url(../../image/swatch.png);position:absolute;left:100px;top:0; }
+#fix p::before { content:"";position:absolute;left:0;width:3px;top:0;bottom:0;background:red }
+#fix p { position:relative;padding-left:10px;height:30px }
+#op p::after { content:"xx";position:absolute;left:0;opacity:.5;background:#fc8; }
+#disp p::before { content:"xx";position:absolute;display:flex;left:50px;padding:3px;background:#fc8; }
+#two p::before { content:"<<";position:absolute;left:100px;background:#fc8; }
+#two p::after { content:">>";position:absolute;left:150px;background:#8cf }
+#relp p::before { content:"xx";position:relative;top:4px;left:4px;background:#fc8; }
+#neg p::before { content:"xx";position:absolute;margin-left:-20px;background:#fc8; }
+#neg p { margin-left:30px }
+#ow p::before { content:"xx";position:absolute;left:60px;background:#fc8; }
+#ow p { width:50px;overflow:hidden }
+#owr p::before { content:"xx";position:absolute;left:30px;background:#fc8; }
+#owr p { width:50px;overflow:hidden;position:relative }
+#both p::before { content:"x";position:absolute;color:red;left:10px;background:#fc8; }
+#both p { position:absolute;color:red;left:10px;background:#fc8; }
+#bothr p::before { content:"x";position:relative;top:4px;border:1px solid;background:#fc8; }
+#bothr p { position:relative;top:4px;border:1px solid }
+#ibb span::before { content:"xy";display:block;background:#fc8; }
+#ibba span::after { content:"xy";display:block;background:#fc8; }
+#ifl span::before { content:"xy";display:inline-flex;padding:2px;width:40px;justify-content:center;background:#fc8; }
+#itb span::before { content:"xy";display:inline-table;padding:2px;background:#fc8; }
+#cell p::before { content:"xy";display:table-cell;padding:2px;background:#fc8; }
+#fxt div::before { content:"xx";background:#fc8; }
+#fxt div { display:flex;justify-content:space-between }
+#fxb div::after { content:"";flex:1;height:2px;background:red }
+#fxb div { display:flex;align-items:center }
+#fla span::after { content:"Q";float:left;background:#fc8; }
+#cnt p::before { counter-increment:z;content:counter(z) ".";float:left;margin-right:6px;background:#fc8; }

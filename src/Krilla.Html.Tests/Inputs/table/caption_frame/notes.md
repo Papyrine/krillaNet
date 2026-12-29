@@ -13,5 +13,4 @@ grid alone, and used to go round the caption as well. An outline goes round both
 - **`#relative` and `#centre`** move the table, and **`#only`** has a caption and no rows.
 - **`#anchor`** is what an absolute box inside is placed against, which includes the caption.
 
-`#round` leaves a few pixels a shade out on its outer corners. A `div` with that border and radius
-leaves the same ones.
+**Residual**: none.

@@ -121,6 +121,27 @@ public class TaggedPdfTests
     }
 
     /// <summary>
+    /// The check above finds what is outside a span, on the page and in a group drawn on it.
+    /// </summary>
+    [Test]
+    public async Task WhatIsOutsideASpanIsFound()
+    {
+        var plain = await HtmlConverter.ConvertAsync(
+            """
+            <p style="border: 4px solid red; border-left-color: blue">text</p>
+            """,
+            Options(tagged: false));
+        var group = await HtmlConverter.ConvertAsync(
+            """
+            <p style="opacity: .5; background: red; height: 20px"></p>
+            """,
+            Options(tagged: false));
+
+        await Assert.That(PdfContent.Untagged(plain)).Contains("f");
+        await Assert.That(PdfContent.Untagged(group)).IsEquivalentTo(["f"]);
+    }
+
+    /// <summary>
     /// Tagging changes no ink.
     /// </summary>
     /// <remarks>

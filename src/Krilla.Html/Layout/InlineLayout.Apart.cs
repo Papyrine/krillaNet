@@ -55,7 +55,7 @@ static partial class InlineLayout
                 room,
                 room.Y,
                 around!.Take(outside).ToArray(),
-                apart));
+                Apart: apart));
 
             around = around!.Count == outside ? null : around.Skip(outside).ToArray();
         }

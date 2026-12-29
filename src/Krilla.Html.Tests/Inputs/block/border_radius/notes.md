@@ -4,7 +4,7 @@ Rounded corners, on a background alone and on a border, circular and elliptical,
 clamped. They were painted square before, which is one of the more visible gaps left — a rounded
 card is ordinary markup rather than a flourish.
 
-Close to identical, and that is a consequence of drawing the corner the way Chromium does. A quarter circle
+Pixel-identical, and that is a consequence of drawing the corner the way Chromium does. A quarter circle
 is cut into several curves, more for a larger radius, and a ring of even width is stroked along its middle
 rather than filled between two contours. This said that one cubic for the whole corner was what a browser
 draws. PDFium flattens each curve on its own, and with one of them the corner was out by up to 8 levels.
@@ -30,15 +30,12 @@ Radii are read from the four longhands rather than from the shorthand, because t
 the shorthand into them — which also means the shorthand's own syntax, up to eight values split by
 a slash, never has to be parsed here.
 
-One limit, and it is reported rather than silent: a radius is honoured on the background always,
-and on a border only where the border is painted as one ring, which needs every edge solid and
-every edge the same colour. Anything else falls back to four mitred trapezia, which have square
-corners — so the fill underneath is rounded and the frame over it is not, and `UnsupportedCss` says
-so.
+One limit, and it is reported rather than silent: a dashed, dotted or double edge does not follow the
+curve. `block/border_radius_sides` has the edges that differ in colour or width.
 
-**Residual**: 118 pixels in `#bordered`, none by more than nine levels. Under an opaque border Chromium fills
-the background only as far as the middle of the border, so none of it shows at the outer edge. This engine
-fills it to the edge.
+**Residual**: none. `#bordered` used to be out by up to nine levels. Under a border that hides it the background
+is filled only as far as the middle of the border, so none of it shows at the outer edge.
+`block/rounded_backgrounds` measures that.
 
 What to look at: the corners of `#pill` and `#bordered`. A `#pill` with circular ends of different
 sizes is the clamp applied per side rather than to the box.

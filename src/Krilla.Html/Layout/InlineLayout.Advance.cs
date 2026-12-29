@@ -51,7 +51,7 @@ static partial class InlineLayout
             last = token;
         }
 
-        // An image, a box or the edge of an element is as wide as it is.
+        // An image, a box or the edge of an element has a length for its width, and a length is cut down.
         readonly float Rounded()
         {
             if (last is {} token &&
@@ -60,7 +60,7 @@ static partial class InlineLayout
                 return LayoutGrid.Up(piece);
             }
 
-            return piece;
+            return LayoutGrid.Down(piece);
         }
     }
 

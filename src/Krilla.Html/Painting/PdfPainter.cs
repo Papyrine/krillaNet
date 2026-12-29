@@ -361,9 +361,9 @@ static class PdfPainter
     /// so gathering them again here would paint every one of them a second time.
     /// </para>
     /// </remarks>
-    static void PaintStack(Surface surface, LayoutBox box, PageSlice page, bool collects)
+    static void PaintStack(Surface surface, LayoutBox box, PageSlice page, bool collects, string? owner = null)
     {
-        var contexts = Ordered(box, collects);
+        var contexts = Ordered(box, collects, owner);
 
         // Sorted, so the negative ones are a prefix and one scan finds where they end.
         var above = 0;
@@ -381,7 +381,7 @@ static class PdfPainter
             PaintContext(surface, contexts[i], page);
         }
 
-        PaintLayer(surface, box, page, decorated: true);
+        PaintLayer(surface, box, page, decorated: true, owner: owner);
 
         for (var i = above; i < contexts.Count; i++)
         {
@@ -401,7 +401,7 @@ static class PdfPainter
     /// Empty when <paramref name="collects"/> is false, which is the case for a positioned box
     /// that establishes no context: what is inside it belongs to the walk that found it.
     /// </remarks>
-    static List<HoistedBox> Ordered(LayoutBox box, bool collects)
+    static List<HoistedBox> Ordered(LayoutBox box, bool collects, string? owner)
     {
         if (!collects)
         {
@@ -409,7 +409,7 @@ static class PdfPainter
         }
 
         var hoisted = new List<HoistedBox>();
-        Hoist(box, null, null, hoisted);
+        Hoist(box, null, null, owner, hoisted);
 
         return hoisted
             .OrderBy(_ => _.Style.StackingOrder)
@@ -418,9 +418,10 @@ static class PdfPainter
     }
 
     /// <summary>
-    /// A box painted away from the one that holds it, and the clips it takes along.
+    /// A box painted away from the one that holds it, the clips it takes along, and the element its
+    /// text belongs to where it has none of its own.
     /// </summary>
-    readonly record struct HoistedBox(LayoutBox Box, ClipChain? Clips)
+    readonly record struct HoistedBox(LayoutBox Box, ClipChain? Clips, string? Owner)
     {
         public ComputedStyle Style => Box.Style;
     }
@@ -460,7 +461,7 @@ static class PdfPainter
     }
 
     static void PaintContext(Surface surface, HoistedBox hoisted, PageSlice page) =>
-        Clipped(surface, hoisted.Clips, () => PaintContext(surface, hoisted.Box, page));
+        Clipped(surface, hoisted.Clips, () => PaintContext(surface, hoisted.Box, page, hoisted.Owner));
 
     /// <summary>
     /// Paints one hoisted box, and anything that establishes a context inside it.
@@ -479,7 +480,7 @@ static class PdfPainter
     /// The fade wraps both, so a positioned descendant of a faded box is inside the group.
     /// </para>
     /// </remarks>
-    static void PaintContext(Surface surface, LayoutBox box, PageSlice page)
+    static void PaintContext(Surface surface, LayoutBox box, PageSlice page, string? owner)
     {
         // A fixed box is anchored to the PAGE rather than to the document, so it is drawn on every
         // one. Everything below here is painted through a translate that has already subtracted
@@ -518,13 +519,13 @@ static class PdfPainter
 
             using var faded = Fade(surface, box);
 
-            PaintStack(surface, box, window, collects: true);
+            PaintStack(surface, box, window, collects: true, owner);
             return;
         }
 
         using var _ = Fade(surface, box);
 
-        PaintStack(surface, box, page, collects: box.Style.CreatesStackingContext);
+        PaintStack(surface, box, page, collects: box.Style.CreatesStackingContext, owner);
     }
 
     /// <summary>
@@ -584,9 +585,15 @@ static class PdfPainter
     /// takes neither.
     /// </para>
     /// </remarks>
-    static void Hoist(LayoutBox box, ClipChain? clips, ClipChain? anchored, List<HoistedBox> into)
+    static void Hoist(
+        LayoutBox box,
+        ClipChain? clips,
+        ClipChain? anchored,
+        string? owner,
+        List<HoistedBox> into)
     {
         clips = ClipChain.Inside(box, clips);
+        owner = box.Selector ?? owner;
 
         if (box.Style.IsPositioned)
         {
@@ -634,7 +641,7 @@ static class PdfPainter
         {
             if (inner.Style.PaintsApart)
             {
-                into.Add(new(inner, around));
+                into.Add(new(inner, around, owner));
 
                 // Not descended into when it establishes a context: whatever is positioned inside
                 // it belongs to that context and is collected by the walk over it instead. Doing
@@ -646,7 +653,7 @@ static class PdfPainter
                 }
             }
 
-            Hoist(inner, around, anchored, into);
+            Hoist(inner, around, anchored, owner, into);
         }
     }
 
@@ -730,14 +737,14 @@ static class PdfPainter
     {
         Backgrounds(surface, root, page, decorate: !decorated);
 
-        foreach (var (floated, clips) in Floats(root, null))
+        foreach (var (floated, clips, holder) in Floats(root, null, owner))
         {
             if (floated.Style.PaintsApart)
             {
                 continue;
             }
 
-            Clipped(surface, clips, () => PaintLayer(surface, floated, page));
+            Clipped(surface, clips, () => PaintLayer(surface, floated, page, owner: holder));
         }
 
         Inlines(surface, root, page, owner);
@@ -860,14 +867,49 @@ static class PdfPainter
         using var resumed = Resume(surface, box, reach, page);
         using var _ = Artifact(surface, page);
 
-        PaintBackground(surface, box, page);
+        PaintSurround(surface, box, page);
+    }
+
+    /// <summary>
+    /// What goes round the content of a box: its shadows, its background and its border.
+    /// </summary>
+    /// <remarks>
+    /// A background filled out to the edge of a rounded border shows through the pixels the edge half
+    /// covers, and Chromium keeps it from there. Under a border that hides it all the way round it fills
+    /// only as far as the middle of that border. Under any other it is not rounded at all, and the two are
+    /// drawn together inside a clip that is, the outside of the border no more rounded than the background.
+    /// </remarks>
+    static void PaintSurround(Surface surface, LayoutBox box, PageSlice page)
+    {
+        var style = box.Style;
+        var isRow = IsRow(box);
+
+        // Whatever `background-clip` says, which is about the background alone. A hidden row keeps
+        // its shadow, being asked for only where a cell of it shows.
+        PaintShadows(surface, style, box.Frame);
+
+        var isTogether =
+            style is {HasRadius: true, HasBorder: true, BorderHidesBackground: false} and
+                not {BackgroundColor: null, BackgroundImage: null, BackgroundPicture: null} &&
+            !isRow;
+
+        using var together = isTogether ? Together(surface, style, box.Frame) : default;
+
+        PaintBackground(surface, box, page, isTogether);
 
         // A row and a row group have no borders of their own. In a collapsed table theirs are
         // among the rules, and in any other CSS 2.1 §17.6 says they are ignored.
-        if (visible && !IsRow(box))
+        if (!isRow)
         {
-            PaintBorders(surface, box.Style, box.Frame);
+            PaintBorders(surface, style, box.Frame, isTogether);
         }
+    }
+
+    /// <summary>A group clipped to the rounded edge of a box.</summary>
+    static LayerScope Together(Surface surface, ComputedStyle style, Rect border)
+    {
+        var clip = Rounded(surface, style, border, Pixels(border));
+        return new(surface.PushIsolated(), clip);
     }
 
     /// <summary>
@@ -944,13 +986,13 @@ static class PdfPainter
                 continue;
             }
 
-            // A vertical rule runs half a crossing line past the end of its row, so the row above
-            // the break always reaches onto this page by that much and none of it is culled. In
+            // A vertical rule that has the crossing runs half a line past the end of its row, so the row
+            // above the break reaches onto this page by that much and none of it is culled. In
             // front of a band it is cut to the page's own part instead. A horizontal one is centred
             // on the boundary and is this page's top rule, so it is drawn whole.
             if (page.Reserved > 0 &&
                 bounds.Y < page.Top &&
-                bounds.Height > bounds.Width)
+                line.IsUpright)
             {
                 bounds = bounds with
                 {
@@ -959,7 +1001,7 @@ static class PdfPainter
                 };
             }
 
-            Rule(surface, line with
+            Rule(surface, box.Style, line with
             {
                 Bounds = bounds
             });
@@ -968,24 +1010,89 @@ static class PdfPainter
 
     /// <summary>One collapsed grid line, at whatever opacity its colour carried.</summary>
     /// <remarks>
+    /// <para>
     /// Snapped at each edge like every other rectangle this fills. A row takes a share of its
     /// table's height, so a line can fall anywhere between two pixels.
+    /// </para>
+    /// <para>
+    /// A bevelled one is always in two shades, <c>inset</c> being drawn as a ridge and <c>outset</c> as a
+    /// groove, which is what CSS 2.1 §17.6.2 asks for. The odd pixel goes to the first of the two.
+    /// </para>
     /// </remarks>
-    static void Rule(Surface surface, CollapsedLine line)
+    static void Rule(Surface surface, ComputedStyle table, CollapsedLine line)
     {
-        using var paint = Krilla.Paint.Solid(line.Color);
+        var bounds = Pixels(line.Bounds);
+        var thickness = line.IsUpright ? bounds.Width : bounds.Height;
 
-        var left = Snap(line.Bounds.X);
-        var top = Snap(line.Bounds.Y);
+        switch (line.Style)
+        {
+            case BorderStyleKind.Dashed or BorderStyleKind.Dotted:
+                PaintPatternedEdges(surface, AsEdge(table, line, thickness), bounds);
+                break;
+            case BorderStyleKind.Double when thickness >= 3:
+                var part = MathF.Floor((thickness + 1) / 3);
+                Band(0, part, line.Color);
+                Band(thickness - part, part, line.Color);
+                break;
+            case BorderStyleKind.Groove or BorderStyleKind.Outset when thickness >= 2:
+                Halves(BorderStyleKind.Groove);
+                break;
+            case BorderStyleKind.Ridge or BorderStyleKind.Inset when thickness >= 2:
+                Halves(BorderStyleKind.Ridge);
+                break;
+            default:
+                Band(0, thickness, line.Color);
+                break;
+        }
 
-        using var path = PdfPath.Rectangle(
-            Rectangle.FromSize(
-                left,
-                top,
-                Snap(line.Bounds.Right) - left,
-                Snap(line.Bounds.Bottom) - top));
+        void Halves(BorderStyleKind style)
+        {
+            var half = MathF.Ceiling(thickness / 2);
+            Band(0, half, Bevel.Shade(line.Color, style, near: true, outer: true, current: false));
+            Band(half, thickness - half, Bevel.Shade(line.Color, style, near: true, outer: false, current: false));
+        }
 
-        surface.SetFill(new Fill(paint, line.Alpha)).DrawPath(path);
+        void Band(float at, float width, Color color)
+        {
+            var band = line.IsUpright
+                ? Rectangle.FromSize(bounds.X + at, bounds.Y, width, bounds.Height)
+                : Rectangle.FromSize(bounds.X, bounds.Y + at, bounds.Width, width);
+
+            using var paint = Krilla.Paint.Solid(color);
+            using var path = PdfPath.Rectangle(band);
+            surface.SetFill(new Fill(paint, line.Alpha)).DrawPath(path);
+        }
+    }
+
+    /// <summary>A style with a grid line for its one border, at the top or at the left.</summary>
+    static ComputedStyle AsEdge(ComputedStyle table, CollapsedLine line, float thickness)
+    {
+        var none = table with
+        {
+            BorderTop = 0,
+            BorderRight = 0,
+            BorderBottom = 0,
+            BorderLeft = 0
+        };
+
+        if (line.IsUpright)
+        {
+            return none with
+            {
+                BorderLeft = thickness,
+                BorderLeftStyle = line.Style,
+                BorderLeftColor = line.Color,
+                BorderLeftAlpha = line.Alpha
+            };
+        }
+
+        return none with
+        {
+            BorderTop = thickness,
+            BorderTopStyle = line.Style,
+            BorderTopColor = line.Color,
+            BorderTopAlpha = line.Alpha
+        };
     }
 
     /// <summary>
@@ -1021,7 +1128,7 @@ static class PdfPainter
                 continue;
             }
 
-            Rule(surface, line);
+            Rule(surface, table.Style, line);
         }
     }
 
@@ -1185,6 +1292,8 @@ static class PdfPainter
 
         var radii = RoundedBox.Resolve(style, rect);
 
+        PaintShadows(surface, style, rect, fragment);
+
         if (style.BackgroundColor is {} background)
         {
             Fill(Krilla.Paint.Solid(background), style.BackgroundAlpha);
@@ -1201,6 +1310,14 @@ static class PdfPainter
                     gradient,
                     rect with {X = rect.X - fragment.Before, Width = fragment.Total},
                     tiles: false));
+        }
+
+        foreach (var shadow in style.BoxShadows)
+        {
+            if (shadow.Inset)
+            {
+                PaintInsetShadow(surface, style, rect, shadow, fragment);
+            }
         }
 
         PaintInlineBorder(surface, style, rect);
@@ -1233,7 +1350,7 @@ static class PdfPainter
     /// carry a border the way <c>&lt;img border&gt;</c> asks for one — and the picture then goes
     /// inside that rather than filling the rectangle the line reserved.
     /// </remarks>
-    static void PaintInlineImage(Surface surface, InlineImage image)
+    static void PaintInlineImage(Surface surface, InlineImage image, PageSlice page)
     {
         var style = image.Style;
 
@@ -1243,23 +1360,15 @@ static class PdfPainter
             return;
         }
 
-        // Snapped at each EDGE, like every other rectangle this fills, because an inline image
-        // lands at a fractional position as a matter of course: it starts wherever the words
-        // before it ended.
-        var border = Pixels(image.Bounds);
-
-        if (style.BackgroundColor is {} background)
+        var box = new LayoutBox
         {
-            using var builder = new PathBuilder();
-            AddRectangle(builder, border.X, border.Y, border.Right, border.Bottom, clockwise: true);
+            Style = style,
+            BorderBox = image.Bounds,
+            ContentBox = image.Content
+        };
 
-            using var path = builder.Build();
-            using var paint = Krilla.Paint.Solid(background);
-            surface.SetFill(new Fill(paint, style.BackgroundAlpha)).DrawPath(path);
-        }
-
-        PaintInlineBorder(surface, style, border);
-        PaintImage(surface, image.Image, image.Content);
+        PaintSurround(surface, box, page);
+        PaintReplaced(surface, image.Image, image.Bounds, image.Content, style);
     }
 
     /// <summary>
@@ -1368,7 +1477,7 @@ static class PdfPainter
             (left, top),
             (rect.Right, rect.Y),
             (-right, top),
-            Reach(rect.Height, top, rect.Width, left + right));
+            MitreReach(rect.Height - bottom, top, rect.Width, left + right));
 
         Sector(
             style.BorderBottomColor,
@@ -1378,7 +1487,7 @@ static class PdfPainter
             (left, -bottom),
             (rect.Right, rect.Bottom),
             (-right, -bottom),
-            Reach(rect.Height, bottom, rect.Width, left + right));
+            MitreReach(rect.Height - top, bottom, rect.Width, left + right));
 
         Sector(
             style.BorderLeftColor,
@@ -1388,7 +1497,7 @@ static class PdfPainter
             (left, top),
             (rect.X, rect.Bottom),
             (left, -bottom),
-            Reach(rect.Width, left, rect.Height, top + bottom));
+            MitreReach(rect.Width - right, left, rect.Height, top + bottom));
 
         Sector(
             style.BorderRightColor,
@@ -1398,7 +1507,7 @@ static class PdfPainter
             (-right, top),
             (rect.Right, rect.Bottom),
             (-right, -bottom),
-            Reach(rect.Width, right, rect.Height, top + bottom));
+            MitreReach(rect.Width - left, right, rect.Height, top + bottom));
 
         // One edge's share of the ring: the quadrilateral from its two OUTER corners, run inward
         // along the diagonal each makes with the inner corner beside it. It starts at the sharp
@@ -1430,17 +1539,23 @@ static class PdfPainter
             using var paint = Krilla.Paint.Solid(painted);
             surface.SetFill(new Fill(paint, alpha)).DrawPath(path);
         }
+    }
 
-        // How far along its diagonals a sector runs, as a multiple of the distance from an outer
-        // corner to the inner one beside it. Far enough to leave the box across its own axis, or
-        // to meet the sector facing it, whichever comes first — the ring lies inside the box, so
-        // the first bound covers all of it, and the second is what keeps the quadrilateral from
-        // folding through itself on a box narrower than its own borders are deep.
-        static float Reach(float depth, float width, float span, float closing) =>
-            MathF.Min(Ratio(depth, width), Ratio(span, closing));
+    /// <summary>
+    /// How far along its diagonals one edge's share of a border runs, as a multiple of the distance from
+    /// an outer corner to the inner one beside it.
+    /// </summary>
+    /// <remarks>
+    /// Far enough to come to the border across from it, or for the two diagonals to meet, whichever is
+    /// first. The first covers all of the edge without reaching the one across the box, and the second
+    /// keeps the quadrilateral from folding through itself on a box narrower than its own borders are deep.
+    /// </remarks>
+    static float MitreReach(float depth, float width, float span, float closing)
+    {
+        return MathF.Min(Ratio(depth, width), Ratio(span, closing));
 
-        // Guarded because a sector faced by no border at all closes on nothing, and is bounded by
-        // the box alone.
+        // Guarded because a share faced by no border at all closes on nothing, and is bounded by the
+        // box alone.
         static float Ratio(float have, float per)
         {
             if (per <= 0)
@@ -1680,10 +1795,54 @@ static class PdfPainter
             style.BorderBottom,
             style.BorderLeft);
 
+        if (Rounded(surface, style, box.BorderBox, Pixels(padding)) is {} rounded)
+        {
+            return new(rounded);
+        }
+
         using var path = PdfPath.Rectangle(
             Rectangle.FromSize(padding.X, padding.Y, padding.Width, padding.Height));
 
         return new(surface.PushClip(path));
+    }
+
+    /// <summary>
+    /// Clips to <paramref name="area"/> inside a box with a <c>border-radius</c>, or to nothing where no
+    /// corner of the area is rounded.
+    /// </summary>
+    /// <remarks>
+    /// The border box has the radii as they are declared, and something inside it has what the border and
+    /// the padding leave of them. So a picture with a wide enough padding has square corners.
+    /// </remarks>
+    static Layer? Rounded(Surface surface, ComputedStyle style, Rect border, Rect area)
+    {
+        if (!style.HasRadius)
+        {
+            return null;
+        }
+
+        var radii = Radii(style, border, area);
+
+        if (!radii.IsRounded)
+        {
+            return null;
+        }
+
+        using var builder = new PathBuilder();
+        radii.Trace(builder, area, clockwise: true, CornerCurve.Clipped);
+
+        using var path = builder.Build();
+        return surface.PushClip(path);
+    }
+
+    /// <summary>What is left of a box's radii at the edge of <paramref name="area"/>, inside it.</summary>
+    static RoundedBox Radii(ComputedStyle style, Rect border, Rect area)
+    {
+        var outer = Pixels(border);
+
+        return RoundedBox
+            .Resolve(style, outer)
+            .Deflate(area.Y - outer.Y, outer.Right - area.Right, outer.Bottom - area.Bottom, area.X - outer.X);
     }
 
     /// <summary>
@@ -1741,7 +1900,7 @@ static class PdfPainter
             using var resumed = Resume(surface, box, box.BorderBox, page);
             using var image = Mark(surface, page, box.Selector ?? owner, box.Order, text: false);
 
-            PaintReplaced(surface, replaced, box.ContentBox, box.Style);
+            PaintReplaced(surface, replaced, box.BorderBox, box.ContentBox, box.Style);
         }
 
         if (box.Style.Visibility == VisibilityKind.Visible)
@@ -1846,7 +2005,7 @@ static class PdfPainter
                     ? Mark(surface, page, image.Selector ?? owner, image.Order, text: false)
                     : Artifact(surface, page);
 
-                PaintInlineImage(surface, image);
+                PaintInlineImage(surface, image, page);
             }
 
             // With the image rather than at the end of the layer, for the same reason an inline-block's
@@ -1870,7 +2029,7 @@ static class PdfPainter
                     continue;
                 }
 
-                PaintLayer(surface, atomic, page);
+                PaintLayer(surface, atomic, page, owner: owner);
             }
 
             // Outermost first, so a highlight inside another comes out on top.
@@ -1895,7 +2054,7 @@ static class PdfPainter
         {
             using (Artifact(surface, page))
             {
-                PaintInlineImage(surface, marker);
+                PaintInlineImage(surface, marker, page);
             }
         }
 
@@ -1984,13 +2143,14 @@ static class PdfPainter
     ///
     /// Each with the clips around it, which its own phase puts it outside of.
     /// </remarks>
-    static IEnumerable<HoistedBox> Floats(LayoutBox box, ClipChain? clips)
+    static IEnumerable<HoistedBox> Floats(LayoutBox box, ClipChain? clips, string? owner)
     {
         clips = ClipChain.Inside(box, clips);
+        owner = box.Selector ?? owner;
 
         foreach (var child in InFlow(box))
         {
-            foreach (var floated in Floats(child, clips))
+            foreach (var floated in Floats(child, clips, owner))
             {
                 yield return floated;
             }
@@ -2000,7 +2160,7 @@ static class PdfPainter
         {
             if (box.Paints(floated.Box))
             {
-                yield return new(floated.Box, clips);
+                yield return new(floated.Box, clips, owner);
             }
         }
     }
@@ -2146,15 +2306,11 @@ static class PdfPainter
         List<RepeatedRows> Footers,
         Dictionary<LayoutBox, float> Floors);
 
-    static void PaintBackground(Surface surface, LayoutBox box, PageSlice page)
+    static void PaintBackground(Surface surface, LayoutBox box, PageSlice page, bool isClipped)
     {
         var style = box.Style;
 
-        // Whatever `background-clip` says, which is about the background alone. A hidden row keeps
-        // its shadow, being asked for only where a cell of it shows.
-        PaintShadows(surface, style, box.Frame);
-
-        PaintFill(surface, box, page);
+        PaintFill(surface, box, page, isClipped);
 
         // INSET shadows last: they shade the inside of the box, so they go OVER the background and
         // under the border — which is where CSS Backgrounds 3 puts them, and it is what makes an
@@ -2164,13 +2320,13 @@ static class PdfPainter
         {
             if (shadow.Inset)
             {
-                PaintInsetShadow(surface, style, box, shadow);
+                PaintInsetShadow(surface, style, box.Frame, shadow);
             }
         }
     }
 
     /// <summary>The colour and the image of a box's background.</summary>
-    static void PaintFill(Surface surface, LayoutBox box, PageSlice page)
+    static void PaintFill(Surface surface, LayoutBox box, PageSlice page, bool isClipped)
     {
         var style = box.Style;
 
@@ -2201,6 +2357,23 @@ static class PdfPainter
         }
 
         using var behind = Behind(surface, through, rect);
+
+        // A row has no corners of its own to round, its background being its cells'.
+        var isRounded = style.HasRadius && !isRow && !isClipped;
+        var shape = Pixels(rect);
+
+        if (isRounded &&
+            style is {BackgroundClip: BoxArea.Border, BorderHidesBackground: true})
+        {
+            // The two lines of a double border are a third of it each, so a half would show between them.
+            var part = style.HasDoubleBorder ? 1f / 6 : 1f / 2;
+
+            shape = shape.Deflate(
+                style.BorderTop * part,
+                style.BorderRight * part,
+                style.BorderBottom * part,
+                style.BorderLeft * part);
+        }
 
         // The colour first and the image over it: they are two layers of one background rather
         // than alternatives, so a translucent gradient shows the colour through it.
@@ -2240,6 +2413,8 @@ static class PdfPainter
 
         if (style.BackgroundPicture is {} picture)
         {
+            using var rounded = new LayerScope(isRounded ? Rounded(surface, style, box.Frame, shape) : null);
+
             PaintBackgroundImage(surface, style, rect, isRow ? box.Frame : Area(box, style.BackgroundOrigin), picture);
         }
 
@@ -2248,33 +2423,21 @@ static class PdfPainter
             using var owned = paint;
             var fill = new Fill(owned, opacity);
 
-            // A row has no corners of its own to round, its background being its cells'.
-            if (!style.HasRadius || isRow)
+            // Snapped to whole pixels, because that is what the browser fills: a box from 786.5 to
+            // 816.5 is painted over rows 787 to 816, not spread over 31 rows with half coverage at each
+            // end. The same construction argument the inline background fill and the background image
+            // both record.
+            if (!isRounded)
             {
-                // Snapped to whole pixels, because that is what the browser fills — a box from
-                // 786.5 to 816.5 is painted over rows 787 to 816, not spread over 31 rows with half
-                // coverage at each end. The same construction argument the inline background fill
-                // and the background image both record; it shows here because `aspect-ratio` is the
-                // first thing in the corpus that produces a fractional box height on purpose.
-                //
-                // Only the square path. A rounded one is a bezier outline whose corners would have
-                // to be snapped with it, and no scenario asks for a fractional rounded box.
-                var left = Snap(rect.X);
-                var top = Snap(rect.Y);
-
                 using var rectangle = PdfPath.Rectangle(
-                    Rectangle.FromSize(
-                        left,
-                        top,
-                        Snap(rect.Right) - left,
-                        Snap(rect.Bottom) - top));
+                    Rectangle.FromSize(shape.X, shape.Y, shape.Width, shape.Height));
 
                 surface.SetFill(fill).DrawPath(rectangle);
                 return;
             }
 
             using var builder = new PathBuilder();
-            RoundedBox.Resolve(style, rect).Trace(builder, rect, clockwise: true);
+            Radii(style, box.Frame, shape).Trace(builder, shape, clockwise: true);
 
             using var path = builder.Build();
             surface.SetFill(fill).DrawPath(path);
@@ -2735,20 +2898,32 @@ static class PdfPainter
     /// shadow at the inside of that border, not at the box's own edge.
     /// </para>
     /// <para>
-    /// With no blur and no spread it is a subtraction: the padding box, less the same rectangle
-    /// moved by the offset. A positive offset therefore leaves a band along the top and the left,
-    /// which is what makes a box look pressed in.
+    /// With no blur and no spread it is a subtraction: everything, less the padding box moved by the
+    /// offset, and clipped to the padding box where it is. A positive offset therefore leaves a band
+    /// along the top and the left, which is what makes a box look pressed in.
     /// </para>
     /// <para>
-    /// The clip is doing real work rather than tidying up. The offset copy hangs OUT of the padding
-    /// box on the far side, and under the non-zero rule the region outside the outer contour but
-    /// inside the inner one would come out filled — so the shadow would leak past the box's own
-    /// edge in exactly the direction it was offset.
+    /// What is filled goes past the clip on every side. Filled up to the padding box and no further, a
+    /// rounded edge was antialiased twice, once by the clip and once by the fill, and a faint ring was
+    /// left on the sides that have no shadow.
     /// </para>
     /// </remarks>
-    static void PaintInsetShadow(Surface surface, ComputedStyle style, LayoutBox box, BoxShadow shadow)
+    /// <param name="surface">What to draw on.</param>
+    /// <param name="style">The style of the box.</param>
+    /// <param name="border">Its border box.</param>
+    /// <param name="shadow">The shadow.</param>
+    /// <param name="fragment">
+    /// The part of an inline element it is for. There is no shadow at the end of a line that the element
+    /// goes on over.
+    /// </param>
+    static void PaintInsetShadow(
+        Surface surface,
+        ComputedStyle style,
+        Rect border,
+        BoxShadow shadow,
+        InlineFragment? fragment = null)
     {
-        var padding = Area(box, BoxArea.Padding);
+        var padding = border.Deflate(style.BorderTop, style.BorderRight, style.BorderBottom, style.BorderLeft);
 
         if (padding.Width <= 0 || padding.Height <= 0)
         {
@@ -2756,7 +2931,7 @@ static class PdfPainter
         }
 
         var radii = RoundedBox
-            .Resolve(style, box.Frame)
+            .Resolve(style, border)
             .Deflate(style.BorderTop, style.BorderRight, style.BorderBottom, style.BorderLeft);
 
         using var clipBuilder = new PathBuilder();
@@ -2764,9 +2939,17 @@ static class PdfPainter
         using var clipPath = clipBuilder.Build();
         using var clip = surface.PushClip(clipPath);
 
+        var hole = Beyond(padding.Offset(shadow.OffsetX, shadow.OffsetY), fragment, Math.Abs(shadow.OffsetX));
+
         using var builder = new PathBuilder();
-        Contour(builder, padding, clockwise: true);
-        Contour(builder, padding.Offset(shadow.OffsetX, shadow.OffsetY), clockwise: false);
+        AddRectangle(
+            builder,
+            Math.Min(padding.X, hole.X) - 1,
+            Math.Min(padding.Y, hole.Y) - 1,
+            Math.Max(padding.Right, hole.Right) + 1,
+            Math.Max(padding.Bottom, hole.Bottom) + 1,
+            clockwise: true);
+        Contour(builder, hole, clockwise: false);
 
         using var path = builder.Build();
         using var paint = Krilla.Paint.Solid(shadow.Color);
@@ -2782,6 +2965,18 @@ static class PdfPainter
 
             AddRectangle(into, rect.X, rect.Y, rect.Right, rect.Bottom, clockwise);
         }
+    }
+
+    /// <summary>
+    /// A shadow's rectangle, taken further by <paramref name="by"/> where the element it is cast by goes
+    /// on over the end of the line.
+    /// </summary>
+    static Rect Beyond(Rect cast, InlineFragment? fragment, float by)
+    {
+        var left = fragment is {Opening: false} ? by : 0;
+        var right = fragment is {Closing: false} ? by : 0;
+
+        return cast.Deflate(0, -right, 0, -left);
     }
 
     /// <summary>
@@ -2805,8 +3000,12 @@ static class PdfPainter
     /// between the antialiased edge of the one and of the other. It asks about the colour alone:
     /// where <c>background-clip</c> keeps that colour away from the edge, the pixel is there to see.
     /// </para>
+    /// <para>
+    /// It does neither for an inline element. Where one goes on over the end of a line, its shadow goes
+    /// as far as that end and stops there, whichever way it is moved.
+    /// </para>
     /// </remarks>
-    static void PaintShadows(Surface surface, ComputedStyle style, Rect border)
+    static void PaintShadows(Surface surface, ComputedStyle style, Rect border, InlineFragment? fragment = null)
     {
         if (border.Width <= 0 || border.Height <= 0)
         {
@@ -2819,7 +3018,7 @@ static class PdfPainter
             Snap(border.Right) - Snap(border.X),
             Snap(border.Bottom) - Snap(border.Y));
 
-        var inset = style is {BackgroundColor: not null, BackgroundAlpha: >= 1} ? 1 : 0;
+        var inset = fragment is null && style is {BackgroundColor: not null, BackgroundAlpha: >= 1} ? 1 : 0;
 
         // Farthest first, so the layer written first ends up on top. `BoxShadows` is already in
         // that order.
@@ -2830,15 +3029,15 @@ static class PdfPainter
                 continue;
             }
 
-            var cast = box.Offset(shadow.OffsetX, shadow.OffsetY);
+            var cast = Beyond(box.Offset(shadow.OffsetX, shadow.OffsetY), fragment, Math.Abs(shadow.OffsetX));
 
             // The box as a hole in something that covers everything the shadow could reach.
             using var clipBuilder = new PathBuilder();
             AddRectangle(
                 clipBuilder,
-                Math.Min(box.X, cast.X) - 1,
+                fragment is {Opening: false} ? box.X : Math.Min(box.X, cast.X) - 1,
                 Math.Min(box.Y, cast.Y) - 1,
-                Math.Max(box.Right, cast.Right) + 1,
+                fragment is {Closing: false} ? box.Right : Math.Max(box.Right, cast.Right) + 1,
                 Math.Max(box.Bottom, cast.Bottom) + 1,
                 clockwise: true);
             Contour(clipBuilder, box, inset, clockwise: false);
@@ -2890,7 +3089,11 @@ static class PdfPainter
     /// the un-mitred version drew.
     /// </para>
     /// </remarks>
-    static void PaintBorders(Surface surface, ComputedStyle style, Rect frame)
+    /// <param name="surface">What to draw on.</param>
+    /// <param name="style">The style of the box.</param>
+    /// <param name="frame">Its border box.</param>
+    /// <param name="isClipped">Whether the outside is rounded already, by a clip.</param>
+    static void PaintBorders(Surface surface, ComputedStyle style, Rect frame, bool isClipped = false)
     {
         if (!style.HasBorder)
         {
@@ -2933,7 +3136,17 @@ static class PdfPainter
                 innerLeft,
                 innerTop,
                 innerRight,
-                innerBottom);
+                innerBottom,
+                isClipped);
+            return;
+        }
+
+        // Faded as one, or a corner two edges both reach is drawn twice.
+        if (style.BorderAlpha is {} shared and < 1)
+        {
+            using var faded = surface.PushOpacity(shared);
+            using var isolated = surface.PushIsolated();
+            PaintBorders(surface, style.WithOpaqueBorder(), frame, isClipped);
             return;
         }
 
@@ -3053,12 +3266,46 @@ static class PdfPainter
             (float Left, float Top, float Right, float Bottom) a,
             (float Left, float Top, float Right, float Bottom) b)
         {
+            // Taken on along its diagonals past the inner corners. A curved corner reaches further in than
+            // the edge is wide, and with nothing on the side beside it that part belongs to this edge. It
+            // goes no further than the two curves do, or it would reach the corners across the box, where
+            // this edge has nothing and its colour would show in the antialiasing.
+            var (left, top, right, bottom) = (b.Left - a.Left, b.Top - a.Top, a.Right - b.Right, a.Bottom - b.Bottom);
+            var (width, height) = (a.Right - a.Left, a.Bottom - a.Top);
+            var reach = side switch
+            {
+                Side.Top => MitreReach(Depth(height - bottom, top, radii.TopLeft.Y, radii.TopRight.Y), top, width, left + right),
+                Side.Bottom => MitreReach(Depth(height - top, bottom, radii.BottomLeft.Y, radii.BottomRight.Y), bottom, width, left + right),
+                Side.Left => MitreReach(Depth(width - right, left, radii.TopLeft.X, radii.BottomLeft.X), left, height, top + bottom),
+                _ => MitreReach(Depth(width - left, right, radii.TopRight.X, radii.BottomRight.X), right, height, top + bottom)
+            };
+
+            static float Depth(float room, float wide, float first, float second) =>
+                MathF.Min(room, MathF.Max(wide, MathF.Max(first, second)));
+
+            if (!float.IsFinite(reach))
+            {
+                return;
+            }
+
+            var far = (
+                Left: a.Left + left * reach,
+                Top: a.Top + top * reach,
+                Right: a.Right - right * reach,
+                Bottom: a.Bottom - bottom * reach);
+
             var wedge = side switch
             {
-                Side.Top => new Point[] {new(a.Left, a.Top), new(a.Right, a.Top), new(b.Right, b.Top), new(b.Left, b.Top)},
-                Side.Bottom => [new(a.Right, a.Bottom), new(a.Left, a.Bottom), new(b.Left, b.Bottom), new(b.Right, b.Bottom)],
-                Side.Left => [new(a.Left, a.Bottom), new(a.Left, a.Top), new(b.Left, b.Top), new(b.Left, b.Bottom)],
-                _ => [new(a.Right, a.Top), new(a.Right, a.Bottom), new(b.Right, b.Bottom), new(b.Right, b.Top)]
+                Side.Top => new Point[]
+                {
+                    new(a.Left, a.Top),
+                    new(a.Right, a.Top),
+                    new(far.Right, far.Top),
+                    new(far.Left, far.Top)
+                },
+                Side.Bottom => [new(a.Right, a.Bottom), new(a.Left, a.Bottom), new(far.Left, far.Bottom), new(far.Right, far.Bottom)],
+                Side.Left => [new(a.Left, a.Bottom), new(a.Left, a.Top), new(far.Left, far.Top), new(far.Left, far.Bottom)],
+                _ => [new(a.Right, a.Top), new(a.Right, a.Bottom), new(far.Right, far.Bottom), new(far.Right, far.Top)]
             };
 
             using var clip = new PathBuilder();
@@ -3078,9 +3325,14 @@ static class PdfPainter
             var outerRect = new Rect(a.Left, a.Top, a.Right - a.Left, a.Bottom - a.Top);
             var innerRect = new Rect(b.Left, b.Top, b.Right - b.Left, b.Bottom - b.Top);
 
-            radii
-                .Deflate(style.BorderTop * from, style.BorderRight * from, style.BorderBottom * from, style.BorderLeft * from)
-                .Trace(builder, outerRect, clockwise: true);
+            var outside = radii.Deflate(style.BorderTop * from, style.BorderRight * from, style.BorderBottom * from, style.BorderLeft * from);
+
+            if (isClipped && from == 0)
+            {
+                outside = default;
+            }
+
+            outside.Trace(builder, outerRect, clockwise: true);
 
             // Wound the other way so the non-zero rule cuts it out, and skipped once the band has
             // closed on itself and there is nothing left to remove.
@@ -3230,23 +3482,25 @@ static class PdfPainter
             // run past the corner rather than mitring, so this is the border box's own extent.
             var side = horizontal ? outer.Width : outer.Height;
 
+            using var cut = new LayerScope(Cut(surface, style, outer, (kind, paint, alpha), horizontal, near));
+
             if (kind == BorderStyleKind.Dashed)
             {
                 Line(width, width / 2, paint, Dashes(side, width));
                 return;
             }
 
-            // A dot is the border's width across and repeats at twice it.
-            var dots = FlushPattern(side, width, width);
-
             // A SMALL dot is a snapped square rather than a circle, which is what Chromium draws
             // and is not something either shape can approximate: at three pixels it comes out of
             // the browser with no antialiased pixel anywhere in it.
             if (width <= SquareDot)
             {
-                Squares(paint, dots.Count, width + dots.Gap);
+                Squares(paint);
                 return;
             }
+
+            // A dot is the border's width across and repeats at twice it.
+            var dots = FlushPattern(side, width, width);
 
             using var builder = new PathBuilder();
             AddDots(builder, dots.Count, width + dots.Gap);
@@ -3273,29 +3527,25 @@ static class PdfPainter
                 }
             }
 
-            void Squares(Color line, int count, float pitch)
+            void Squares(Color line)
             {
-                for (var index = 0; index < count; index++)
-                {
-                    // FLOORED, not rounded. Measured across a 200px side at three widths: the
-                    // browser's dots land on exactly this sequence, and rounding moves half of
-                    // them a pixel on.
-                    var along = MathF.Floor(index * pitch);
+                using var dot = Krilla.Paint.Solid(line);
 
+                foreach (var (along, size) in SquareDots(side, width))
+                {
                     var rect = horizontal
                         ? Rectangle.FromSize(
                             outer.X + along,
                             near ? outer.Y : outer.Bottom - width,
-                            width,
+                            size,
                             width)
                         : Rectangle.FromSize(
                             near ? outer.X : outer.Right - width,
                             outer.Y + along,
                             width,
-                            width);
+                            size);
 
                     using var path = PdfPath.Rectangle(rect);
-                    using var dot = Krilla.Paint.Solid(line);
                     surface.SetFill(new Fill(dot, alpha)).DrawPath(path);
                 }
             }
@@ -3337,6 +3587,74 @@ static class PdfPainter
                 surface.SetStroke(null);
             }
         }
+    }
+
+    /// <summary>
+    /// Clips a dashed or dotted edge to its side of the diagonal at a corner, where the edge it meets there
+    /// is of another colour or another kind.
+    /// </summary>
+    /// <remarks>
+    /// Two alike both paint the corner, and so does one that meets a solid or a bevelled edge, which is
+    /// drawn over it. An edge cut at one end alone goes a tenth of a pixel past the diagonal, as Chromium's
+    /// does.
+    /// </remarks>
+    static Layer? Cut(
+        Surface surface,
+        ComputedStyle style,
+        Rect outer,
+        (BorderStyleKind Kind, Color Color, float Alpha) edge,
+        bool horizontal,
+        bool near)
+    {
+        var (left, top, right, bottom) = (style.BorderLeft, style.BorderTop, style.BorderRight, style.BorderBottom);
+
+        var (first, last) = horizontal
+            ? (Differs(left, style.BorderLeftStyle, style.BorderLeftColor, style.BorderLeftAlpha),
+                Differs(right, style.BorderRightStyle, style.BorderRightColor, style.BorderRightAlpha))
+            : (Differs(top, style.BorderTopStyle, style.BorderTopColor, style.BorderTopAlpha),
+                Differs(bottom, style.BorderBottomStyle, style.BorderBottomColor, style.BorderBottomAlpha));
+
+        if (!first && !last)
+        {
+            return null;
+        }
+
+        var past = first && last ? 0 : 0.1f;
+        var start = first ? -past : 0;
+        var end = last ? past : 0;
+
+        using var builder = new PathBuilder();
+
+        if (horizontal)
+        {
+            var (from, to) = near ? (outer.Y, outer.Y + top) : (outer.Bottom, outer.Bottom - bottom);
+
+            builder
+                .MoveTo(outer.X + start, from)
+                .LineTo((first ? outer.X + left : outer.X) + start, to)
+                .LineTo((last ? outer.Right - right : outer.Right) + end, to)
+                .LineTo(outer.Right + end, from);
+        }
+        else
+        {
+            var (from, to) = near ? (outer.X, outer.X + left) : (outer.Right, outer.Right - right);
+
+            builder
+                .MoveTo(from, outer.Y + start)
+                .LineTo(to, (first ? outer.Y + top : outer.Y) + start)
+                .LineTo(to, (last ? outer.Bottom - bottom : outer.Bottom) + end)
+                .LineTo(from, outer.Bottom + end);
+        }
+
+        builder.Close();
+
+        using var path = builder.Build();
+        return surface.PushClip(path);
+
+        bool Differs(float width, BorderStyleKind kind, Color? color, float alpha) =>
+            width > 0 &&
+            !Mitred(kind) &&
+            (kind != edge.Kind || color != edge.Color || alpha != edge.Alpha);
     }
 
     /// <summary>
@@ -3392,7 +3710,8 @@ static class PdfPainter
         float innerLeft,
         float innerTop,
         float innerRight,
-        float innerBottom)
+        float innerBottom,
+        bool isClipped = false)
     {
         var radii = RoundedBox.Resolve(style, outer);
 
@@ -3400,7 +3719,7 @@ static class PdfPainter
         // rounded less than its border is thick comes to a square inner corner.
         PaintRing(
             surface,
-            radii,
+            isClipped ? default : radii,
             outer,
             radii.Deflate(style.BorderTop, style.BorderRight, style.BorderBottom, style.BorderLeft),
             new(innerLeft, innerTop, innerRight - innerLeft, innerBottom - innerTop),
@@ -3538,6 +3857,45 @@ static class PdfPainter
     }
 
     /// <summary>Fills a closed polygon with a solid colour.</summary>
+    /// <summary>
+    /// Where the square dots of a line go, and how long each is.
+    /// </summary>
+    /// <remarks>
+    /// A dot and the space after it are the same number of whole pixels all the way along. What does not
+    /// come out even is taken up at the two ends, in the first and the last space or in the dots beside
+    /// them, by a pixel and no more. Measured at every length from 40 to 51 and each of the three widths.
+    /// </remarks>
+    static IEnumerable<(float At, float Size)> SquareDots(float length, float width)
+    {
+        var (first, start, end, last) = (width, length % (width * 2)) switch
+        {
+            (1, 0) => (1, 0, 0, 0),
+            (2, 0) or (3, 1) => (0, -1, -1, 0),
+            (2, 1) or (3, 2) => (0, -1, 0, 0),
+            (2, 3) or (3, 4) => (0, 1, 0, 0),
+            (3, 0) => (1, 0, 1, 1),
+            (3, 5) => (0, 1, 1, 0),
+            _ => (0, 0, 0, 0)
+        };
+
+        var final = length - width - last;
+
+        if (final < width + first)
+        {
+            yield return (0, length);
+            yield break;
+        }
+
+        yield return (0, width + first);
+
+        for (var at = width * 2 + first + start; at + width * 2 + end <= final; at += width * 2)
+        {
+            yield return (at, width);
+        }
+
+        yield return (final, width + last);
+    }
+
     /// <summary>
     /// How many dashes fit <paramref name="length"/> exactly, and the gap that makes them.
     /// </summary>
@@ -3776,8 +4134,9 @@ static class PdfPainter
     /// push in the PDF — and <c>fill</c> and <c>contain</c> never need one.
     /// </para>
     /// </remarks>
-    static void PaintReplaced(Surface surface, ImageData image, Rect content, ComputedStyle style)
+    static void PaintReplaced(Surface surface, ImageData image, Rect border, Rect content, ComputedStyle style)
     {
+        using var rounded = new LayerScope(Rounded(surface, style, border, Pixels(content)));
         var fit = style.ObjectFit;
 
         // An `<svg>` in the document fits itself into its box, and `object-fit` has no say in it.

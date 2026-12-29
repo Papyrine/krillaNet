@@ -135,16 +135,14 @@ public sealed class FontFace :
         MathF.Round(metrics.UnderlineOffset * fontSize / metrics.UnitsPerEm);
 
     /// <summary>
-    /// Underline thickness in CSS pixels, never less than one: a rule rounded away to nothing is
-    /// worse than one a little too thick.
+    /// Underline thickness in CSS pixels, never less than one.
     /// </summary>
     /// <remarks>
-    /// NOT what a text decoration is drawn at. Chrome ignores the face here and uses a tenth of the
-    /// size, and <see cref="DecorationPainter"/> has where it puts each line. This is kept as the font's
-    /// own answer.
+    /// What <c>text-decoration-thickness: from-font</c> asks for. A decoration that asks for nothing is a
+    /// tenth of the font size instead, whatever the font says.
     /// </remarks>
     public float UnderlineThickness(float fontSize) =>
-        MathF.Max(1, MathF.Round(metrics.UnderlineThickness * fontSize / metrics.UnitsPerEm));
+        MathF.Max(1, metrics.UnderlineThickness * fontSize / metrics.UnitsPerEm);
 
     /// <summary>
     /// Distance from the baseline up to the BOTTOM of a strike, in CSS pixels, rounded to a whole

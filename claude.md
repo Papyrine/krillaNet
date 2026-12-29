@@ -209,7 +209,7 @@ It records two independent measurements, and **asserts neither**:
 - **`reference.boxes.json`** — the browser's `getBoundingClientRect()` per element, against our box tree. Integer-exact, localising ("this paragraph is 14px low" is a defect report), and — the practical reason it leads — computable without the native library, so it works on a machine with no Rust toolchain.
 - **`reference_0001.png`** — pixels, via AbsoluteError and SSIM.
 
-**Box geometry currently sits at zero across all 266 scenarios, with nothing unmatched**, and 221
+**Box geometry currently sits at zero across all 283 scenarios, with nothing unmatched**, and 238
 read SSIM 1.0000. Several got there by finding a defect first, which is the argument for adding a
 scenario for anything the engine implements rather than only for what it implements well:
 `block/anonymous` found trailing inline content hoisted above a block sibling, `position/fixed`
@@ -220,7 +220,8 @@ on a section with no columns, `page/table_break` found a break taken at the line
 `position/z_index` found an absolute box inside a stacking context painted twice — once where it
 belonged and once flattened onto the page, `flex/direction` found a column container's items at zero
 width, and `page/flex_break` refuted the rule it was written to confirm. Each is written up in its own `notes.md`. The remaining pixel residuals each have a named cause rather than
-a mystery: `block/border_styles` (0.9995) is a vertical dotted edge Chromium constructs differently,
+a mystery: `block/border_styles` (0.9999) is the corner of a double border, `block/border_radius_sides`
+(0.9996) the seam where two edges of a rounded one meet,
 PDFium truncating krilla's fractional `/W` glyph widths, which is `text/kerning` (0.9945), `text/ligatures`
 (0.9982) and nearly every page of text, measured and written up below,
 `block/bevelled_borders` and `table/bevelled_borders` (0.9990) are antialiasing where two
@@ -231,7 +232,7 @@ fractional position. Some are the browser's rather than this engine's: `table/ce
 `table/rowspan_heights` (0.9997), where Chromium's printer disagrees with its own layout; `page/tall_image`
 (0.9750), where its printer drops a margin the same layout keeps; and `block/background_repeat`
 (0.9842), where it blurs a spaced background's tile edges. A scenario reading SSIM 1.0000 is not necessarily
-pixel-identical. A hundred and forty-five are identical outright, compared pixel by pixel. `AE` shows most of
+pixel-identical. A hundred and fifty-nine are identical outright, compared pixel by pixel. `AE` shows most of
 the others, but it is rounded, and leaves out a difference of a few dozen pixels.
 
 **The unmatched count is an assertion, not a statistic.** `BaselineHealthTests.EveryElementIsMeasured`
@@ -493,6 +494,18 @@ Three of these were found the same way: a scenario sat at SSIM ~0.93 while its b
   the piece, used to start again at every word of a justified line. `text/piece_runs` measures it.
 - **What hangs off the end is rounded DOWN.** A preserved space where a line wraps is in the same piece as
   the word before it, so the word is as wide as the two together less that.
+- **A line takes 1/64 of a pixel more than it has room for**, whatever is on it. And a LENGTH is rounded down to
+  1/64 where a piece of text is rounded up: padding, `text-indent`, the width of an image or an inline-block.
+  `text/line_fit` measures it.
+- **Text is kerned ACROSS an element boundary** where both sides are in one font, `<span>A</span>V` being as wide
+  as `AV`. A margin, a border or a padding between them ends that, and so do a `vertical-align`, a box, a `<wbr>` and
+  another letter spacing. An empty element, a colour and a position do not. No ligature goes across.
+  `InlineLayout.Shaping` shapes everything that goes together as one. `text/element_kerning` measures it.
+- **The last letter of a line is kerned with the space the line DROPS, but only where the width does not matter.**
+  On a line aligned left it is. On one aligned any other way it is not, nor in an element with a background, a
+  border, a shadow or a decoration. What decides is the element the letter is in, and where the space is in the next
+  element the letter keeps its kerning always. A line that breaks without a space never kerns across the break.
+  `text/line_end_kerning` and `text/line_end_widths` measure it.
 - **`line-height: normal` needs the font's metrics rounded to whole pixels *before* summing.** Liberation Sans at 16px gives 14.48 + 3.39 + 0.52, which is 18.4 unrounded but 14 + 3 + 1 = 18 the way a browser does it. Four tenths of a pixel per line is invisible on one line and a whole line of drift down a page. This is the one place the engine imitates a specific implementation rather than a specification — CSS defines `normal` as UA-defined, so there is no correct value to compute and agreeing with the reference browser is the useful choice.
 - **A page break can be needed where no line offers one.** `Paginator` breaks before a line that would straddle the boundary, but a block taller than the page contains no lines at all — so there is no candidate anywhere inside it, the break lands after the whole block, and everything between the page edge and the block's end is never drawn. `NextTop` falls back to breaking at the page edge for exactly that case.
 - **A page ends where the next one begins, not at the bottom of the paper.** `Paginator` moves a straddling line whole to the next page, so the last line on a page can end well short of the sheet. `PdfPainter.Paint` therefore takes `pageEnd` separately from the page box: painting down to the paper instead draws that line here clipped in half AND again overleaf in full.
@@ -572,6 +585,8 @@ below; both are exact against Chrome.
 - **A percentage width resolves against the CONTAINER, not against what is left of it.** `width: 50%` on an image in a 600px block is 300px of picture whatever padding the image carries — taking the image's own padding and border off the 600 first makes a padded image narrower than an unpadded one asking for the same share. Measured; `image/percent_width` keeps it, in both box-sizing modes, and its heights are what check that the aspect ratio is applied to the content box on both.
 - **The vertical surround is its own quantity, not the horizontal one.** `box-sizing: border-box` takes the padding and border out of a declared `height` as well as a declared `width`, and the two pairs differ the moment the padding is not uniform — so deflating a height by the horizontal pair feeds a wrong number into the aspect ratio and the WIDTH comes out wrong too, on the axis nobody declared. `image/percent_width`'s `#ratio` is 250x120 against the 170x120 that mistake produces.
 - **Clamping a width has to rescale an auto height.** `max-width: 100%` on a photograph in a narrow container must shrink both dimensions; rescaling only the width is how images end up distorted in responsive layouts. `ReplacedSizing` does it, and `image/max_width` exists to catch a regression.
+- **`border-radius` clips a picture to its CONTENT box**, the radii less the border and the padding. It did nothing.
+  A background image and an `overflow` box are clipped by the same curve. `image/rounded` measures it.
 - **And so does clamping a HEIGHT**, which it did not, so `max-height` on a photograph squashed it.
   With neither dimension given, CSS 2.1 §10.4's table decides: of two limits on one side the one
   broken by more wins and the other dimension follows, and two pulling opposite ways are both kept and
@@ -1258,7 +1273,9 @@ cannot express, each of which is about something NOT being repeated.
 - **A row group has borders where it meets another GROUP, not only at the table's edges.** Both take part, after the cells and the rows, and the one above wins a full tie. A group with no rows is between nothing and contributes none. A rule there can have uprights on one side only, so it runs past a crossing by half the wider of the two. `table/collapse_group_borders` measures it.
 - **The halving has to run BEFORE anything measures a cell.** The column algorithm sizes columns from cell border-box widths, so resolving afterwards sizes the table with one set of borders and paints it with another. And only ONCE, a flex item being laid out more than once, so `BoxBuilder` does it as the tree is built. Rewriting the boxes' styles is what lets the rest of table layout stay untouched.
 - **The lines are painted once, never as two halves.** Two cells each drawing their own half seam at any odd width — 3px gives two 1.5px halves meeting on a half pixel, which antialiases into a visible join down every line. `#odd` is in the scenario for exactly this.
-- **The WIDER line owns a crossing.** Lines run half a crossing line past each end so no corner is unpainted, which makes junctions overlap, and the list is sorted by width so the wider one goes down last. Painting the horizontals last regardless — the obvious way to fill corners — puts the wrong colour on all four corners of a framed table.
+- **One line owns a CROSSING and the others stop at its side.** It is the edge that no other beats: by width, then by style, then by what the border is on, then by which box comes first in the document. Both edges of one box go through. Drawn through one another, two lines cover a crossing twice, which shows as soon as one is translucent. Painting the horizontals last regardless puts the wrong colour on all four corners of a framed table. `table/collapse_crossings` measures it.
+- **Where two cells tie, the edge between them is that of the one first in the DOCUMENT**, which is not always the one above or to the left.
+- **A pattern is fitted to ONE row or column at a time**, dashes and dots alike, and goes round a cell that spans. An `inset` rule is drawn as `ridge` and an `outset` one as `groove`. A double one is two lines of a third of the width, and solid under 3px. All of them were drawn solid. `table/collapse_styles` measures it.
 - **A cell painted APART keeps its background off the rules.** Its border box reaches the middle of every rule around it, which nothing shows while the rules go down last. Position or fade the cell, its row or its group and it is painted after them, and covered half of each. Chrome fills each cell's PADDING box there, for a row's background as much as for a cell's, so `CollapsedBorders` marks those boxes and `PdfPainter.Through` gives their padding boxes. `table/collapse_layers` measures it, and its unmoved rows are the common case: a sticky header in a ruled table.
 - **The rules move with the table and with a row GROUP, and with nothing else.** They are the table's
   and hang off no box under it, so `LayoutBox.Translate` carries them by name. A relatively positioned
@@ -1335,6 +1352,11 @@ pixel-identical.
   are not fitted, so the last one is cut.
 - **`text-decoration: none` inside an underlined element takes nothing away**, and neither does a colour or
   a thickness on its own. A second line inside is drawn over the first.
+- **A THICKNESS in the shorthand made AngleSharp drop all of it**, so `underline 4px` drew nothing.
+  `DecorationShorthand` reads it from the stylesheet and from `style`, with order, specificity and `!important`
+  compared, which the other recovered declarations do not have. A percentage is of the font size. `from-font` is
+  the one number that does come out of the font, and it is not rounded, so its underline is as far down as the
+  unrounded thickness says. `text/decoration_shorthand` measures it.
 - **It is not handed on to what stands on its own**: a float, an absolute box, an inline-block, an
   inline-flex or an inline-table. A block inside does get it, and goes by its own font size.
 - **An `inside` number is underlined with the text and a bullet is not.**
@@ -1360,9 +1382,14 @@ pixel-identical.
 - **A dot up to 3px is a square and a larger one a circle.** The circle is FILLED. Asking for a dash of no
   length under a round cap looks the same and is not: PDFium draws such a dash a tenth of a pixel long, so
   each dot is that much further out than the one before. `block/dotted_borders` measures it.
+- **Square dots are fitted in WHOLE pixels.** The dot and the space are both as wide as the border, and what the
+  length leaves over goes to the ends, a pixel at a time. Which end depends on the width and on what is left, and
+  no formula was found: `PdfPainter.SquareDots` is a table out of `block/dot_fitting`, which has every length from
+  40 to 51.
 - **An `<hr>` is grey**, by a rule in the browser's own sheet, so a border of the author's with no colour is
   grey on one, in coloured text too.
-- **A patterned edge does not mitre.** Dashes run past the corner and a double border's two bands span the whole side, so those edges are stroked along their own centre lines while solid edges still take the trapezium path — which `block/border_styles`' mixed row keeps honest.
+- **A patterned edge does not mitre with one that is LIKE it**, and both paint the corner. Beside a dashed or dotted edge of another colour, width or kind each is cut on the diagonal, and beside a solid or a bevelled one it is not cut at all, that one being painted over it. An edge cut at one end only goes a tenth of a pixel past the diagonal. `block/patterned_corners` measures it.
+- **A border that is translucent and has one alpha all round is painted opaque and faded as ONE.** Edge by edge its corners were painted twice.
 - **A rounded corner is SEVERAL curves, as many as its size needs.** Skia cuts the quarter circle into 1, 2, 4,
   8 or 16 until each is within a fiftieth of a pixel, or a twelfth for a clip.
   PDFium flattens each curve on its own and allows itself half a pixel, so one curve for the whole corner is
@@ -1371,6 +1398,11 @@ pixel-identical.
 - **A ring of even width is STROKED along its middle**, and not filled between two contours. That is a
   uniform rounded border, and an outline round one rectangle. An outline of any other shape is filled
   through two clips.
+- **A background under a rounded border goes only as far as the MIDDLE of the border**, where the border hides it
+  all the way round: opaque, solid or bevelled, and on all four sides. Filled to the edge of the box it shows in the
+  antialiasing. Under a double one it goes a sixth of the way in. Under any other border the two are drawn as a
+  group inside one rounded clip. An INLINE element's does go to the outer edge. `block/rounded_backgrounds`
+  measures it.
 - **An over-large radius scales the WHOLE box, not each side.** `border-radius: 999px` on a box 40px tall scales every radius by one factor, the smallest that makes each side fit. Clamping per side gives a rectangle with mismatched circular ends where a browser gives a pill.
 - **An inner radius is the outer one less the edge it runs along, floored at zero**, which is what makes a thick rounded border read as a ring rather than a tube.
 
@@ -1559,6 +1591,10 @@ they came from, which is the point the section below about measurement makes.
   that is waiting if more follows on the line, and before it if not. It makes a line taller that is
   there anyway and never makes one, so blocks either side still collapse their margins.
   `TokenKind.Empty` carries it and `inline/empty_elements` measures it.
+- **An outline on an empty inline element is a ring round that rectangle.** So is one round a space that is gone, or
+  round nothing but a `<br>`. Where there is no line there is none. `inline/empty_outline` measures it.
+- **An edge of no width says nothing about how TALL an element is.** One with a border above or below only has two of
+  those, so `BoxDump` takes the height from the text as well.
 - **Ancestors are reachable without extra bookkeeping, because a selector path is its own ancestry.**
   Every prefix of `body > p > b > i` names an enclosing element. Prefixes that turn out to be
   block-level are filtered by having produced a box of their own.
@@ -1759,6 +1795,8 @@ and pixel-identical to Chrome.
   that does — ordinary words before a long one — found a defect: the long word was MOVED to a fresh
   line by the ordinary break rule and added there directly, so nothing afterwards asked whether it
   could be cut. A word moved to a fresh line has to fall through to the splitting loop.
+- **A `break-all` word is cut on the line it STARTS on**, even where it would fit whole on the next. It went down
+  first and was cut there, which is `break-word`. `text/break_all_words` measures it.
 - **Splitting walks outward rather than binary-searching**, because `ShapedText` answers a sub-range
   by summing advances it already holds: the walk costs one width query and yields every candidate on
   the way. A cut takes at least one character on an empty line whatever the width, or a character
@@ -1977,7 +2015,10 @@ and its serialisation had to be worked around, and all were found by measuring.
   text at all.
 - **`display` cannot go through that test at all**, and it is the property the whole feature turns on. A `<div>` whose `::before` declares nothing but `content` comes back with `display: block`, leaked from the user-agent rule for `div` — which is exactly the value a block pseudo would declare, so the two are indistinguishable for every host anyone writes one for. It is recovered from the stylesheet's own RULES instead, bounded the way the `@page` scan is and carrying the same two limitations: specificity is not compared and media queries are not evaluated.
 - **A BLOCK pseudo's run must not carry the generated flag.** The flag tells the painter that a run has a background to fill despite having no element to name one — and a block pseudo's box has already filled it, so the flag fills it twice and draws the box's border a second time inside its own padding. Its runs are the block's own text, which is what they are.
-- **An INLINE host has nowhere block to put one.** It contributes runs to a line rather than a list of boxes, so a block pseudo inside one would have to blockify the host — reported instead, which is what narrowed that entry rather than removing it.
+- **One that is not `display: inline` is a BOX, wherever its host is**, laid out as an element of that style would be: absolute, floated, an inline-block, a flex item, a block in a `span`. All but a block in a block used to go into the line with the text. `block/generated_boxes` measures it.
+- **A value the host and the pseudo-element AGREE on is the pseudo-element's where a rule for it declares the property.** The test by value took it for the host's, so a relative `::before` in a relative box was not positioned.
+- **One with an empty `content` is an empty inline element**, with a place on the line, a height that counts and an outline.
+- **The text of one painted apart belongs to its HOST in the tag tree.** It has no element of its own, so the painter carries the owner to it. `NothingIsPaintedOutsideASpan` found it.
 - **`counters(section, ".")` comes back as `counters(section .)`**, comma gone, while
   `counter(chapter, upper-roman)` keeps its. Splitting arguments on commas alone read the whole of the
   first as one argument and silently dropped every nested counter.
@@ -1993,10 +2034,13 @@ and its serialisation had to be worked around, and all were found by measuring.
   block's — the reference identity `InlineLayout.IsElement` starts from — looks equivalent and is wrong inside an
   anonymous block, whose style is a fresh instance while its text keeps the parent's, so every
   anonymous run painted its parent's background twice.
-- **A counter's scope is its declaring element's SUBTREE**, nested inside any counter of the same name
-  outside it, which is what makes `counters()` produce `1.1` and `1.2`. Popping it when the subtree
-  ends is what stops a second list continuing the first's numbering. The reset applies before the
-  increment, CSS's order and observable: an element doing both to one counter gives 1 rather than 0.
+- **A counter lasts for the element that made it AND ITS LATER SIBLINGS**, so it ends with the parent. It ended with
+  the element here, and an `h5` after the `h4` that reset its counter started again. Reset by a later sibling it
+  starts over, and reset inside an element that has it already it nests, which is what makes `counters()` produce
+  `1.1` and `1.2`. An increment or a set makes one where there is none. The reset applies before the increment, CSS's
+  order and observable: an element doing both to one counter gives 1 rather than 0. `block/counter_scope` measures it.
+- **A `::before` changes counters too**, if it has `content`, and so do an `<img>` and a `<br>`. A `<wbr>` and what is
+  `display: none` do not.
 - **`counter-set` creates no SCOPE, and that is the whole of what separates it from `counter-reset`.**
   Setting a counter already in scope changes the one that is there where resetting it nests a second
   inside it, so a `counters()` after a set reads one level and after a reset reads two. The order is
@@ -2030,9 +2074,11 @@ and its serialisation had to be worked around, and all were found by measuring.
 - **The one-ring shortcut has to agree about the OPACITY as well as the colour.** Four mitred trapezia at one alpha are not the same picture as one ring at that alpha — the diagonals antialias against each other and composite to more than either — so `UniformColor` compares the four alphas before taking it.
 - **A decoration's opacity follows the DECORATION, not the text**, the same rule its colour already followed. An element declaring a translucent underline and then a different `color` for its words draws the rule at the opacity the rule was given.
 - **A translucent colour has to be measured over something SATURATED.** Over white it is merely a lighter version of itself and a property that lost its alpha reads as a slightly wrong shade; over a saturated backdrop it is a different colour entirely. `block/translucent` uses one for that reason, and that is how the next rule was found.
-- **An alpha is one of 255 steps, written to three decimals.** Chromium keeps a colour that way, so `0.5` is written as `.502`. PDFium cuts what it reads down to a step, so `0.5` as it stands comes out one step lower. That was recorded for a long time as the two rounding a composite differently. `opacity` is not a colour and is not stepped. `CssValues.ParseAlpha` has it.
+- **An alpha is one of 255 steps, a half rounded UP, written to FOUR decimals.** Chromium keeps a colour that way, so `0.5` is written as `.502`. PDFium cuts what it reads down to a step, so `0.5` as it stands comes out one step lower. That was recorded for a long time as the two rounding a composite differently. With three decimals half the steps came out one lower. `opacity` is not a colour and is not stepped. `CssValues.ParseAlpha` has it, and `block/alpha_steps` measures it.
 - **An INSET shadow is a subtraction rather than a halo**, which is why it can be drawn where a blurred one cannot: the padding box, less the same rectangle moved by the offset. It starts at the inside of the box's BORDER — measured — and paints over the background and under the border.
-- **Its clip is load-bearing.** The offset copy hangs OUT of the padding box on the far side, and under the non-zero winding rule the region outside the outer contour but inside the inner one comes out FILLED — so without the clip the shadow leaks past the box's own edge in exactly the direction it was offset.
+- **What is filled for an inset shadow goes PAST its clip**, a pixel beyond the padding box on every side. Filled up to the padding box and no further, a rounded edge is antialiased twice, and a faint ring is left on the sides with no shadow.
+- **An INLINE element casts a shadow too**, behind each of its lines. It is cut at the exact edge of the border, opaque background or not, and stops at the end of a line the element goes on over. An inset one has no band there. `inline/shadows` measures it.
+- **A shadow with no colour takes the element's `color`.**
 
 ## Traps in column definitions
 
@@ -2165,8 +2211,9 @@ element box — the same position `link/` is in, and the same answer.
 - **`sh` and `Do` are not ink, for the purpose of checking that nothing is untagged.** Both
   REFERENCE content held in a stream of its own — a shading, and the form XObject krilla emits for
   an isolated transparency group — so the ink is checked where it is written rather than where it
-  is invoked. Without that carve-out `block/gradients` and `block/opacity` report a gap they do not
-  have.
+  is invoked. But what a form draws IS inside a span where the `Do` that draws it is, which is ISO 32000's
+  rule, so a stream is let off where every `Do` naming it is in one. A border faded as a group is drawn that way.
+  `WhatIsOutsideASpanIsFound` keeps the check able to fail.
 - **Tagging must change no ink**, and that is asserted rather than assumed: every corpus scenario is
   rendered twice, tagged and not, and compared. The artifact spans are bracketed THROUGH the
   painting rather than around it, so an opening on the wrong side of a clip or a transform would
@@ -2263,7 +2310,7 @@ The other thing the audit cannot see is a syntax the resolver does not PARSE. `c
 
 The presentational attributes left the table wholesale, which is the largest single removal it has had: `<table width>`, `cellpadding`, `cellspacing`, `border`, `bgcolor`, `align`, `valign`, `nowrap`, `<hr>`'s four, `<font>`'s three, `<img align/border/hspace/vspace>` and `type` on both kinds of list are all mapped onto CSS now — by AngleSharp.Css itself since 1.6, with `PresentationalHints` supplying what its mapping refuses and correcting the bordered table and the paragraph `align` it gets wrong. What is left in `UnsupportedAttributes` reaches no property at all — `rules` and `frame` on a table, and body's three link colours — and `PresentationalHints` reports a colour only the legacy parse reads, `<table align="middle">`, and a list `type` that belongs to the other kind of list. A value that names nothing is no longer reported: Chrome ignores each one as this does, which makes the report a false positive.
 
-Still reported rather than implemented: `column-count` and `column-width`, `writing-mode`, `direction`, `unicode-bidi`, `font-variant`, `font-stretch`, `font-size-adjust`, `font-kerning`, `text-justify`, `line-break`, `text-wrap: balance` and `pretty`, `white-space-collapse: preserve-spaces`, `mix-blend-mode` and `background-blend-mode`, `isolation`, `background-attachment`, `border-image-source`, `mask-image`, `content-visibility`, `initial-letter`, `perspective` and `transform-style`, a wavy text decoration, `word-break: keep-all`, a blurred or spread shadow, automatic hyphenation, a `position: fixed` box with neither `top` nor `bottom` given, `visibility: collapse` on a table row, an unrecognised `list-style-type`, an unresolved `list-style-image`, a `content` value that names something unreadable, a non-inline `display` on a pseudo-element of an INLINE host, a named `@page` selector, and a rounded corner on a DASHED, DOTTED or DOUBLE border.
+Still reported rather than implemented: `column-count` and `column-width`, `writing-mode`, `direction`, `unicode-bidi`, `font-variant`, `font-stretch`, `font-size-adjust`, `font-kerning`, `text-justify`, `line-break`, `text-wrap: balance` and `pretty`, `white-space-collapse: preserve-spaces`, `mix-blend-mode` and `background-blend-mode`, `isolation`, `background-attachment`, `border-image-source`, `mask-image`, `content-visibility`, `initial-letter`, `perspective` and `transform-style`, a wavy text decoration, `word-break: keep-all`, a blurred or spread shadow, automatic hyphenation, a `position: fixed` box with neither `top` nor `bottom` given, `visibility: collapse` on a table row, an unrecognised `list-style-type`, an unresolved `list-style-image`, a `content` value that names something unreadable, a named `@page` selector, and a rounded corner on a DASHED, DOTTED or DOUBLE border.
 
 The INNER corner of a rounded inline element whose border edges disagree about a colour used to end that list, having narrowed onto it from the whole corner. It is gone too: the edges that cannot be drawn as one ring are drawn as one mitre sector each, cut to that same ring, and `inline/border_radius` reads SSIM 1.0000 and reports nothing. `white-space: break-spaces` came off the list the other way — not implemented, but found to be unreachable: AngleSharp drops it from both the shorthand and the longhand, so nothing can see it to report it.
 
@@ -2298,13 +2345,12 @@ one uniform ring.
   it.
 - **Square borders keep the polygon path untouched**, which is what leaves every existing scenario
   identical: the clip is reached only when a radius is actually asked for.
-- **The corner transition is a pixel out, and that is why the report narrowed rather than
-  disappearing.** Chromium carries one colour a fraction further around the arc than the
-  outer-to-inner diagonal puts it, leaving a thin seam at each corner — SSIM 0.9988, the same
-  mechanism `block/bevelled_borders` records for two antialiased fills meeting on a diagonal. It is
-  the one rounded border in the corpus that is not exact. What is still reported is a **patterned**
-  edge: a dashed, dotted or double edge is stroked along its own centre line and deliberately runs
-  past the corner, so there is no corner there to curve at all.
+- **A side reaches as far in as the curves beside it do, and no further.** A curved corner goes further in than its
+  side is wide, and with nothing on the next side that part is this side's as well. Cut at the inner corner, a
+  callout's bar ended too soon. Taken right across the box, it left a faint line round the corners on the far side.
+- **What is left is a seam where two sides meet**, SSIM 0.9996, the same mechanism `block/bevelled_borders` records
+  for two antialiased fills meeting on a diagonal. What is still reported is a **patterned** edge: a dashed, dotted or
+  double edge is drawn along its own centre line, where Chromium follows the curve.
 
 ## Traps in the WebAssembly target
 

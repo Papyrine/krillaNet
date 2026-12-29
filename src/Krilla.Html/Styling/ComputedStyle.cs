@@ -1244,6 +1244,76 @@ sealed record ComputedStyle
         BorderLeftColor == colour;
 
     /// <summary>
+    /// Whether there is a border on all four sides that nothing behind its outer edge shows through.
+    /// </summary>
+    public bool BorderHidesBackground
+    {
+        get
+        {
+            return Hides(BorderTop, BorderTopStyle, BorderTopAlpha) &&
+                   Hides(BorderRight, BorderRightStyle, BorderRightAlpha) &&
+                   Hides(BorderBottom, BorderBottomStyle, BorderBottomAlpha) &&
+                   Hides(BorderLeft, BorderLeftStyle, BorderLeftAlpha);
+
+            static bool Hides(float width, BorderStyleKind style, float alpha) =>
+                width > 0 &&
+                alpha >= 1 &&
+                style is not (BorderStyleKind.Dashed or BorderStyleKind.Dotted);
+        }
+    }
+
+    /// <summary>
+    /// How opaque the border is, or null where its edges differ.
+    /// </summary>
+    public float? BorderAlpha
+    {
+        get
+        {
+            float? shared = null;
+
+            foreach (var (width, alpha) in new[]
+                     {
+                         (BorderTop, BorderTopAlpha),
+                         (BorderRight, BorderRightAlpha),
+                         (BorderBottom, BorderBottomAlpha),
+                         (BorderLeft, BorderLeftAlpha)
+                     })
+            {
+                if (width <= 0)
+                {
+                    continue;
+                }
+
+                if (shared is {} other && other != alpha)
+                {
+                    return null;
+                }
+
+                shared = alpha;
+            }
+
+            return shared;
+        }
+    }
+
+    /// <summary>The same style with nothing showing through its border.</summary>
+    public ComputedStyle WithOpaqueBorder() =>
+        this with
+        {
+            BorderTopAlpha = 1,
+            BorderRightAlpha = 1,
+            BorderBottomAlpha = 1,
+            BorderLeftAlpha = 1
+        };
+
+    /// <summary>Whether any edge is two lines with a gap between them.</summary>
+    public bool HasDoubleBorder =>
+        BorderTopStyle == BorderStyleKind.Double ||
+        BorderRightStyle == BorderStyleKind.Double ||
+        BorderBottomStyle == BorderStyleKind.Double ||
+        BorderLeftStyle == BorderStyleKind.Double;
+
+    /// <summary>
     /// Whether every edge is drawn as one unbroken band.
     /// </summary>
     public bool IsBorderSolid =>

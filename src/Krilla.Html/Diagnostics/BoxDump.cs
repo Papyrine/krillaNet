@@ -77,7 +77,8 @@ public static class BoxDump
         {
             var matrix = Transformed(box, inherited);
 
-            if (box.Selector is {} selector)
+            if (box.Selector is {} selector &&
+                SelectorPath.IsElement(selector))
             {
                 boxes.Add(Geometry(selector, Visual(box.BorderBox, matrix)));
             }
@@ -160,7 +161,16 @@ public static class BoxDump
         {
             foreach (var run in line.Runs)
             {
-                Fragment(run.Selector, InlineMetrics.Bounds(run), run.Backdrops, run.Y, matrix);
+                // As tall as its element, border and padding included. An element with those above and
+                // below only has edges of no width, which say nothing about how tall it is.
+                var bounds = InlineMetrics.Bounds(run);
+
+                if (run.Selector is not null)
+                {
+                    bounds = InlineMetrics.Reframe(bounds, run.Style, run.Measured, run.Y);
+                }
+
+                Fragment(run.Selector, bounds, run.Backdrops, run.Y, matrix);
             }
 
             // An inline element's padding and border are part of the rectangle a browser

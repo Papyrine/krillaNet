@@ -17,7 +17,7 @@ sealed class DocumentContext :
 
     List<((string Prefix, string Pseudo) Selector, ICssStyleDeclaration Style)>? pseudos;
 
-    readonly Dictionary<string, List<(string Selector, string Value)>> dropped =
+    readonly Dictionary<string, List<(ISelector Selector, string? Pseudo, SourceDeclaration Declaration)>> dropped =
         new(StringComparer.OrdinalIgnoreCase);
 
     DocumentContext(
@@ -201,8 +201,12 @@ sealed class DocumentContext :
     /// <see cref="StyleResolver.Resolve(IElement, ComputedStyle, DocumentContext)"/> against a parent whose values are already resolved —
     /// doing it here would mean inheriting a string and resolving it twice.
     /// </remarks>
-    public ICssStyleDeclaration Cascade(IElement element) =>
-        styles.ComputeCascadedStyle(element, null!);
+    public ICssStyleDeclaration Cascade(IElement element)
+    {
+        var declaration = styles.ComputeCascadedStyle(element, null!);
+        DecorationShorthand.Restore(element, declaration, this);
+        return declaration;
+    }
 
     /// <summary>
     /// The cascaded style of one of <paramref name="element"/>'s pseudo-elements, or null when the
@@ -283,6 +287,12 @@ sealed class DocumentContext :
     }
 
     /// <summary>
+    /// Whether one of the document's rules for a pseudo-element gives <paramref name="property"/> a value.
+    /// </summary>
+    public bool Declares(IElement element, string pseudo, string property) =>
+        PseudoValues(element, pseudo, property).Any();
+
+    /// <summary>
     /// What the document's rules for a pseudo-element give one property, in document order.
     /// </summary>
     IEnumerable<string> PseudoValues(IElement element, string pseudo, string property)
@@ -311,21 +321,46 @@ sealed class DocumentContext :
     /// cannot be recovered by the brace scan that rescues the rest of that at-rule.
     /// </para>
     /// <para>
-    /// The same limitations the pseudo-element scan carries, and for the same reason: cascade order
-    /// is document order, specificity is not compared, media queries are not evaluated, and an
-    /// inline <c>style</c> attribute is not seen. A document declaring one property twice for one
-    /// element takes the later rule.
+    /// The one that wins is found the way a cascade finds it, an inline <c>style</c> included. Media
+    /// queries are not evaluated, which the pseudo-element scan does not do either.
     /// </para>
     /// </remarks>
-    public string? Declared(IElement element, string property)
-    {
-        string? found = null;
+    public string? Declared(IElement element, string property) =>
+        Source(element, property)?.Value;
 
-        foreach (var (selector, value) in Rules(property))
+    /// <summary>
+    /// The declaration of a property that wins for an element, or for one of its pseudo-elements, as
+    /// the document has it.
+    /// </summary>
+    /// <inheritdoc cref="Declared"/>
+    public SourceDeclaration? Source(IElement element, string property, string? pseudo = null)
+    {
+        SourceDeclaration? found = null;
+
+        foreach (var (selector, part, declaration) in Rules(property))
         {
-            if (Matches(element, selector))
+            if (part == pseudo &&
+                selector.Match(element) &&
+                (found is null || declaration.Beats(found)))
             {
-                found = value;
+                found = declaration;
+            }
+        }
+
+        if (pseudo is not null ||
+            element.GetAttribute("style") is not {} inline ||
+            !inline.Contains(property, StringComparison.OrdinalIgnoreCase))
+        {
+            return found;
+        }
+
+        foreach (var (_, value, index) in CssSource.Declarations($"*{{{inline}}}", property))
+        {
+            var declaration = SourceDeclaration.Create(value, Priority.Inline, 0, index);
+
+            if (found is null || declaration.Beats(found))
+            {
+                found = declaration;
             }
         }
 
@@ -333,35 +368,38 @@ sealed class DocumentContext :
     }
 
     /// <summary>Every declaration of one property, with the selector that carried it.</summary>
-    List<(string Selector, string Value)> Rules(string property)
+    List<(ISelector Selector, string? Pseudo, SourceDeclaration Declaration)> Rules(string property)
     {
         if (dropped.TryGetValue(property, out var cached))
         {
             return cached;
         }
 
-        var found = new List<(string, string)>();
+        var found = new List<(ISelector, string?, SourceDeclaration)>();
         dropped[property] = found;
 
-        foreach (var sheet in document.StyleSheets.OfType<ICssStyleSheet>())
+        var parser = document.Context.GetService<AngleSharp.Css.Parser.ICssSelectorParser>();
+        var sheets = document.StyleSheets.OfType<ICssStyleSheet>().ToList();
+
+        for (var sheet = 0; sheet < sheets.Count; sheet++)
         {
-            if (sheet.OwnerNode is not {} owner)
+            if (sheets[sheet].OwnerNode is not {} owner)
             {
                 continue;
             }
 
-            foreach (var (selectors, value) in CssSource.Declarations(owner.TextContent, property))
+            foreach (var (selectors, value, index) in CssSource.Declarations(owner.TextContent, property))
             {
-                foreach (var selector in selectors.Split(','))
+                foreach (var text in CssValues.SplitLayers(selectors))
                 {
-                    var text = selector.Trim();
+                    var split = Split(text);
+                    var prefix = split?.Prefix ?? text.Trim();
 
-                    // A pseudo-element carries neither of these, and `Matches` throws on the
-                    // double-colon form — so a rule naming one is skipped rather than guessed at.
-                    if (text.Length > 0 &&
-                        !text.Contains("::"))
+                    // One for a pseudo-element of any other kind is for nothing here.
+                    if (!prefix.Contains("::") &&
+                        parser?.ParseSelector(prefix) is {} selector)
                     {
-                        found.Add((text, value));
+                        found.Add((selector, split?.Pseudo, SourceDeclaration.Create(value, selector.Specificity, sheet, index)));
                     }
                 }
             }

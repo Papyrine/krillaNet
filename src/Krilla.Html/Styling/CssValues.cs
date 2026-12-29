@@ -268,12 +268,12 @@ static class CssValues
     /// How opaque a colour is, in the steps a browser keeps it in.
     /// </summary>
     /// <remarks>
-    /// Chromium holds it as one of 255 and writes that to three decimals, so half comes out as
+    /// Chromium holds it as one of 255 and writes that to four decimals, so half comes out as
     /// <c>.502</c> in its PDF. PDFium cuts what it reads down to one of 255 again, and 0.5 is a step
     /// lower there than 0.502 is. <c>opacity</c> is not a colour, and is written as it was given.
     /// </remarks>
     public static float ParseAlpha(string value) =>
-        MathF.Round(MathF.Round(ReadAlpha(value) * 255) / 255, 3);
+        MathF.Round(MathF.Round(ReadAlpha(value) * 255, MidpointRounding.AwayFromZero) / 255, 4);
 
     static float ReadAlpha(string value)
     {

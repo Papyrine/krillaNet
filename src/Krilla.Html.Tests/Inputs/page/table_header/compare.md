@@ -64,7 +64,7 @@ its edges. Page three has none at all.
 
 | Reference (Chrome) | Krilla.Html |
 | --- | --- |
-| **Page 1** | **Page 1. AE 0.0031 · SSIM 0.9977** |
+| **Page 1** | **Page 1. AE 0.0028 · SSIM 0.9995** |
 | <img src="reference_0001.png" width="480"> | <img src="result%23page_0001.verified.png" width="480"> |
 | **Page 2** | **Page 2. AE 0.0104 · SSIM 0.9986** |
 | <img src="reference_0002.png" width="480"> | <img src="result%23page_0002.verified.png" width="480"> |

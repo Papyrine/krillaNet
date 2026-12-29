@@ -1,0 +1,5 @@
+.f { width: 190px; height: 42px; margin: 0 0 6px; background: #eeeeee; position: relative; }
+.f:nth-child(4n+2) { margin: -48px 0 6px 196px; }
+.f:nth-child(4n+3) { margin: -48px 0 6px 392px; }
+.f:nth-child(4n) { margin: -48px 0 6px 588px; }
+.v::before { content: "V"; }

@@ -31,10 +31,10 @@ therefore leaves a band along the top and the left, which is what makes a box lo
 Pixel-identical to Chrome, and exact on all 8 boxes — which is expected rather than lucky, since
 nothing here moves a box.
 
-The clip is doing real work rather than tidying up: the offset copy of the padding box hangs OUT of
-it on the far side, and under the non-zero winding rule the region outside the outer contour but
-inside the inner one comes out filled. Without the clip the shadow leaks past the box's own edge in
-exactly the direction it was offset.
+The clip is doing real work rather than tidying up: what is filled is everything outside the offset copy, a
+pixel past the padding box on every side. Filling only up to the padding box is the same on a square box and
+leaves a faint ring on a rounded one, its edge being antialiased twice. `inline/shadows` and `image/rounded` show
+that.
 
 What to look at: which EDGES carry a band, and whether the band starts at the border's inner edge.
 Bands on the wrong sides is the offset's sign; a band starting at the box's outer edge is the border

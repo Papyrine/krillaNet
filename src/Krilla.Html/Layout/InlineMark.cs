@@ -4,7 +4,8 @@
 /// </summary>
 /// <remarks>
 /// A browser reports a rectangle for such an element as for any other, the height of its own font
-/// box, and paints its background behind the image. A line's runs reach neither, being text.
+/// box, and paints its background behind the image. A line's runs reach neither, being text. An
+/// element with nothing in it has no background to see, and an outline all the same.
 /// </remarks>
 /// <param name="Selector">The element's path, or the image's or the box's.</param>
 /// <param name="Bounds">
@@ -13,6 +14,9 @@
 /// </param>
 /// <param name="Baseline">The baseline of the line.</param>
 /// <param name="Ancestors">The inline elements enclosing it, outermost first, or null.</param>
+/// <param name="Empty">
+/// The element with nothing in it that this is, or null where it is something's room.
+/// </param>
 /// <param name="Apart">
 /// The element painted apart that this is the room of, or null. The room stays where flow put it, and
 /// the element may have been moved out of it.
@@ -22,4 +26,5 @@ readonly record struct InlineMark(
     Rect Bounds,
     float Baseline,
     IReadOnlyList<InlineBackdrop>? Ancestors,
+    InlineBackdrop? Empty = null,
     LayoutBox? Apart = null);

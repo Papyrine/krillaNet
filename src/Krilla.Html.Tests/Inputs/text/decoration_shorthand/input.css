@@ -1,0 +1,22 @@
+.f { width: 190px; height: 42px; margin: 0 0 6px; background: #eeeeee; position: relative; }
+.f:nth-child(4n+2) { margin: -48px 0 6px 196px; }
+.f:nth-child(4n+3) { margin: -48px 0 6px 392px; }
+.f:nth-child(4n) { margin: -48px 0 6px 588px; }
+#ca span { text-decoration: underline 4px; }
+#cb span { text-decoration: underline 4px; }
+#cb .x { text-decoration: none; }
+#cc b { text-decoration: underline 4px; } #cc span { color: red; font-size: 24px }
+#cd a { text-decoration: underline 3px red; color: #4060c0; }
+.p.q { text-decoration: line-through; }
+.q { text-decoration: underline 4px red; }
+#w5 { text-decoration-color: #4060c0; }
+.r { text-decoration: underline 4px !important; }
+#v6 .r { text-decoration: none; }
+.s { text-decoration-thickness: 1px; text-decoration: overline 3px; }
+#v7 { padding-top: 6px; height: 36px; }
+#x1 span::before { content: "thick "; text-decoration: underline 4px; }
+#x2 span:after { content: " after"; text-decoration: overline dotted red 3px; } #x2 { padding-top: 6px; height: 36px; }
+#x3 span { text-decoration: underline 4px; } #x3 span::before { content: "a b "; }
+#x4 span::before { content: "thick "; text-decoration: underline 4px !important; text-decoration-color: red; }
+@media print { #x5 span { text-decoration: underline 4px red; } }
+.t > b, .t > i { text-decoration: underline 4px red; } #x6 :is(b, i) { font-weight: 400; }

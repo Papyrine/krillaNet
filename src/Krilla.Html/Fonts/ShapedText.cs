@@ -157,6 +157,33 @@ sealed class ShapedText
     }
 
     /// <summary>
+    /// How much wider the character before <paramref name="end"/> would be with nothing after it, in
+    /// layout units.
+    /// </summary>
+    public float Kerning(int end)
+    {
+        if (end >= Text.Length ||
+            glyphStarts[end] == 0)
+        {
+            return 0;
+        }
+
+        var glyph = glyphs[glyphStarts[end] - 1];
+
+        return (Face.GlyphAdvance((ushort) glyph.GlyphId) - glyph.XAdvance) / Face.UnitsPerEm * FontSize;
+    }
+
+    /// <summary>Whether one glyph is drawn for the characters either side of <paramref name="position"/>.</summary>
+    public bool IsJoined(int position) =>
+        glyphStarts[position] > 0 &&
+        glyphs[glyphStarts[position] - 1] is var glyph &&
+        glyph.TextStart + glyph.TextLength > position;
+
+    /// <summary>A piece of the text shaped with nothing round it.</summary>
+    public ShapedText Alone(int start, int end) =>
+        Create(Face, Text[start..end], FontSize, letterSpacing, wordSpacing);
+
+    /// <summary>
     /// The glyphs covering a UTF-16 range, rebased onto the substring they cover.
     /// </summary>
     /// <remarks>

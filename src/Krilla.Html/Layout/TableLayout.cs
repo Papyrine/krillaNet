@@ -186,8 +186,10 @@ static class TableLayout
             table.RowBaseline = FirstRowBaseline(grid, contentY) - y;
         }
 
-        // After placement, since every line is centred on a boundary two placed cells share.
-        table.CollapsedLines = table.CollapsedBorders?.Lines(grid);
+        table.CollapsedLines = table.CollapsedBorders?.Lines(
+            grid,
+            [.. columnX.Select(_ => contentX + _)],
+            contentY);
 
         return borderBoxHeight;
     }

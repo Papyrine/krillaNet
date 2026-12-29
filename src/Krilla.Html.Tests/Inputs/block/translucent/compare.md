@@ -40,14 +40,14 @@ this it is a different colour entirely, so a property that lost its alpha is unm
   side of them and are painted from a list of their own. They needed the alpha carried through that
   list as well as through the cells' styles.
 
-**Residual**: SSIM 1.0000. Three things are left. The top and the right of `#sides` are out by one level:
+**Residual**: SSIM 1.0000. Two things are left. The top and the right of `#sides` are out by one level:
 Chromium paints a border of several alphas as groups inside groups, which rounds more than once. On its
 corner diagonals two antialiased trapezia meet and composite to more than either alpha, the same shortfall
-`block/bevelled_borders` records. And in the junctions of the table's grid lines the crossing lines
-deliberately overlap, so that no corner is left unpainted.
+`block/bevelled_borders` records: 24 pixels, by up to 44 levels. The grid lines of the table used to be a third,
+overlapping where they cross. `table/collapse_crossings` measures that.
 
 Every translucent pixel here used to be out by one of 255, which was put down to the two engines rounding a
-composite differently. They do not. Chromium keeps an alpha as one of 255 steps and writes it to three
+composite differently. They do not. Chromium keeps an alpha as one of 255 steps and writes it to four
 decimals, so `0.5` is written as `.502`, and PDFium cuts what it reads down to a step. Written as `0.5`
 it came out one step lower.
 
@@ -58,6 +58,6 @@ saturated is its alpha being dropped; a row that comes out too dark is an alpha 
 
 | Reference (Chrome) | Krilla.Html |
 | --- | --- |
-| **Page 1** | **Page 1. AE 0.0027 · SSIM 1.0000** |
+| **Page 1** | **Page 1. AE 0.0026 · SSIM 1.0000** |
 | <img src="reference_0001.png" width="480"> | <img src="result%23page_0001.verified.png" width="480"> |
 

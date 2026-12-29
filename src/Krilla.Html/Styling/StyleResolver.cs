@@ -131,7 +131,10 @@ static class StyleResolver
             return null;
         }
 
-        var style = Resolve(element, Own(element, pseudo, declaration, host, context), parent, context, pseudo: true);
+        var own = Own(element, pseudo, declaration, host, context);
+        DecorationShorthand.Restore(element, own, context, pseudo);
+
+        var style = Resolve(element, own, parent, context, pseudo: true);
 
         // A pseudo-element's display defaults to `inline`, not to whatever the host's element name
         // defaults to: a ::before on a div is inline.
@@ -171,11 +174,9 @@ static class StyleResolver
     /// CSS with shorthands expanded.
     /// </para>
     /// <para>
-    /// A value the two AGREE on is treated as the host's, which is the limitation this heuristic
-    /// carries: a pseudo declaring exactly what its host declares loses the declaration. It is the
-    /// same shape as every other origin question here — <c>ComputeCascadedStyle</c> does not say
-    /// where a declaration came from — and it is why <c>display</c> is recovered from the rules
-    /// instead, that being the property the two agree on for every block host.
+    /// A value the two AGREE on is the host's unless a rule for the pseudo-element declares the
+    /// property, <c>ComputeCascadedStyle</c> not saying where a declaration came from. An absolutely
+    /// positioned box with an absolutely positioned arrow is where they agree.
     /// </para>
     /// </remarks>
     static ICssStyleDeclaration Own(
@@ -196,8 +197,16 @@ static class StyleResolver
         {
             var property = declaration[index];
 
-            if (Own(declaration, host, property) is {} value &&
-                !context.IsHandedDown(element, pseudo, property, value))
+            var value = declaration.GetPropertyValue(property);
+
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                continue;
+            }
+
+            if (value == host.GetPropertyValue(property)
+                    ? context.Declares(element, pseudo, property)
+                    : !context.IsHandedDown(element, pseudo, property, value))
             {
                 text.Append(property).Append(':').Append(value).Append(';');
             }
@@ -409,8 +418,8 @@ static class StyleResolver
             TabSize = ParseTabSize(declaration.GetPropertyValue("tab-size"), parent.TabSize),
             TabStop = ParseTabStop(declaration.GetPropertyValue("tab-size"), font, root, parent.TabStop),
             AspectRatio = ParseRatio(declaration.GetPropertyValue("aspect-ratio")),
-            BoxShadows = Shadows(declaration, "box-shadow", font, root),
-            TextShadows = Shadows(declaration, "text-shadow", font, root),
+            BoxShadows = Shadows(declaration, "box-shadow", font, root, color, alpha),
+            TextShadows = Shadows(declaration, "text-shadow", font, root, color, alpha),
             UnderlineOffset = underlineOffset,
             CounterReset = Counters(declaration, "counter-reset", 0),
             CounterIncrement = Counters(declaration, "counter-increment", 1),
@@ -2074,6 +2083,11 @@ static class StyleResolver
             thickness = MathF.Max(1, MathF.Round(length, MidpointRounding.AwayFromZero));
         }
 
+        if (declaration.GetPropertyValue("text-decoration-thickness").Trim() == "from-font")
+        {
+            thickness = face?.UnderlineThickness(font.Size);
+        }
+
         return new()
         {
             Lines = lines,
@@ -2262,7 +2276,9 @@ static class StyleResolver
         ICssStyleDeclaration declaration,
         string property,
         CssFont fontSize,
-        CssRoot root)
+        CssRoot root,
+        Color color,
+        float alpha)
     {
         var value = declaration.GetPropertyValue(property).Trim();
 
@@ -2279,7 +2295,7 @@ static class StyleResolver
 
         foreach (var layer in CssValues.SplitLayers(value))
         {
-            if (Shadow(layer, fontSize, root, insettable) is {} shadow)
+            if (Shadow(layer, fontSize, root, insettable, color, alpha) is {} shadow)
             {
                 shadows.Add(shadow);
             }
@@ -2289,10 +2305,20 @@ static class StyleResolver
         return [.. shadows];
     }
 
-    static BoxShadow? Shadow(string layer, CssFont fontSize, CssRoot root, bool insettable)
+    /// <param name="layer">One shadow, as it was written.</param>
+    /// <param name="fontSize">The element's font.</param>
+    /// <param name="root">The root's font and the viewport.</param>
+    /// <param name="insettable">Whether <c>inset</c> means anything.</param>
+    /// <param name="color">The element's own colour, for a shadow that names none.</param>
+    /// <param name="opacity">How opaque that is.</param>
+    static BoxShadow? Shadow(
+        string layer,
+        CssFont fontSize,
+        CssRoot root,
+        bool insettable,
+        Color color,
+        float opacity)
     {
-        Color? color = null;
-        var opacity = 1f;
         var inset = false;
         var lengths = new List<float>();
 
@@ -2306,6 +2332,11 @@ static class StyleResolver
                 }
 
                 inset = true;
+                continue;
+            }
+
+            if (token.Equals("currentcolor", StringComparison.OrdinalIgnoreCase))
+            {
                 continue;
             }
 
@@ -2331,10 +2362,9 @@ static class StyleResolver
         // Exactly two lengths: the offset, with no blur and no spread. A third length is a blur —
         // or a spread that AngleSharp has made indistinguishable from one — and either way this
         // cannot draw it.
-        if (lengths.Count == 2 &&
-            color is {} painted)
+        if (lengths.Count == 2)
         {
-            return new(lengths[0], lengths[1], painted, opacity, inset);
+            return new(lengths[0], lengths[1], color, opacity, inset);
         }
 
         return null;
@@ -2384,9 +2414,9 @@ static class StyleResolver
     /// A length that means "take the font's own" when absent.
     /// </summary>
     /// <remarks>
-    /// <c>auto</c> and <c>from-font</c> both mean that, and both are the values an author writes to
-    /// undo an inherited override — so they come back null rather than zero, which would draw no
-    /// rule at all.
+    /// <c>auto</c> is what an author writes to undo an inherited override, so it comes back null rather
+    /// than zero, which would draw no rule at all. So does <c>from-font</c>, which only a thickness has
+    /// a number for. A percentage is of the font size.
     /// </remarks>
     static float? Thickness(
         ICssStyleDeclaration declaration,
@@ -2403,9 +2433,9 @@ static class StyleResolver
 
         var length = CssValues.ParseLength(value, fontSize, root, CssLength.None);
 
-        if (length.Kind == LengthKind.Absolute)
+        if (length.Kind is LengthKind.Absolute or LengthKind.Percent or LengthKind.Calc)
         {
-            return length.Value;
+            return length.Resolve(fontSize.Size);
         }
 
         return null;

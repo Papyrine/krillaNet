@@ -52,16 +52,47 @@ sealed class CollapsedBorders
         BorderStyleKind Style,
         Origin Origin,
         float Alpha = 1,
-        bool FromAbove = false)
+        int Order = 0)
     {
         public static readonly Edge None = new(0, null, BorderStyleKind.Solid, Origin.Table);
+
+        /// <summary>
+        /// Whether this one gives way to another where they cross.
+        /// </summary>
+        /// <remarks>
+        /// To a wider one, then to a stronger style, then to the border of an earlier box, a cell before
+        /// a row before a group before the table. Two of one box do not give way to each other.
+        /// </remarks>
+        public bool GivesWayTo(Edge other)
+        {
+            if (Width != other.Width)
+            {
+                return Width < other.Width;
+            }
+
+            var mine = Rank(Style);
+            var theirs = Rank(other.Style);
+
+            if (mine != theirs)
+            {
+                return mine < theirs;
+            }
+
+            if (Origin != other.Origin)
+            {
+                return Origin < other.Origin;
+            }
+
+            return Order > other.Order;
+        }
 
         /// <summary>
         /// The winner of a conflict between two candidates for one edge.
         /// </summary>
         /// <remarks>
-        /// Widest first, then style, then origin — the specification's order. A tie on all three
-        /// means the two are indistinguishable and either answer is the same answer.
+        /// Widest first, then style, then origin — the specification's order. After that the box
+        /// written first has it, which is not always the one to the left: beside a cell that spans
+        /// rows it is that cell.
         /// </remarks>
         public Edge Against(Edge other)
         {
@@ -102,7 +133,17 @@ sealed class CollapsedBorders
                 return other;
             }
 
-            if (Origin >= other.Origin)
+            if (Origin != other.Origin)
+            {
+                if (Origin > other.Origin)
+                {
+                    return this;
+                }
+
+                return other;
+            }
+
+            if (Order <= other.Order)
             {
                 return this;
             }
@@ -232,16 +273,25 @@ sealed class CollapsedBorders
     {
         var winner = Edge.None;
 
+        // There is none inside a cell that spans columns.
+        if (line > 0 &&
+            line < columns &&
+            occupancy[row, line] is {} across &&
+            ReferenceEquals(across, occupancy[row, line - 1]))
+        {
+            return winner;
+        }
+
         if (line > 0 &&
             occupancy[row, line - 1] is {} left)
         {
-            winner = winner.Against(Of(left.Box.Style, Side.Right, Origin.Cell));
+            winner = winner.Against(Of(left.Box, Side.Right, Origin.Cell));
         }
 
         if (line < columns &&
             occupancy[row, line] is {} right)
         {
-            winner = winner.Against(Of(right.Box.Style, Side.Left, Origin.Cell));
+            winner = winner.Against(Of(right.Box, Side.Left, Origin.Cell));
         }
 
         // A row's own side borders reach only the outer edges of the grid, and a group's likewise.
@@ -249,14 +299,14 @@ sealed class CollapsedBorders
         {
             var side = line == 0 ? Side.Left : Side.Right;
 
-            winner = winner.Against(Of(grid.Rows[row].Box.Style, side, Origin.Row));
+            winner = winner.Against(Of(grid.Rows[row].Box, side, Origin.Row));
 
             if (grid.Rows[row].Group is {} group)
             {
-                winner = winner.Against(Of(group.Style, side, Origin.Group));
+                winner = winner.Against(Of(group, side, Origin.Group));
             }
 
-            winner = winner.Against(Of(table.Style, side, Origin.Table));
+            winner = winner.Against(Of(table, side, Origin.Table));
         }
 
         return winner;
@@ -272,28 +322,37 @@ sealed class CollapsedBorders
     {
         var winner = Edge.None;
 
+        // There is none inside a cell that spans rows.
+        if (line > 0 &&
+            line < rows &&
+            occupancy[line, column] is {} across &&
+            ReferenceEquals(across, occupancy[line - 1, column]))
+        {
+            return winner;
+        }
+
         if (line > 0 &&
             occupancy[line - 1, column] is {} above)
         {
-            winner = winner.Against(Of(above.Box.Style, Side.Bottom, Origin.Cell) with {FromAbove = true});
+            winner = winner.Against(Of(above.Box, Side.Bottom, Origin.Cell));
         }
 
         if (line < rows &&
             occupancy[line, column] is {} below)
         {
-            winner = winner.Against(Of(below.Box.Style, Side.Top, Origin.Cell));
+            winner = winner.Against(Of(below.Box, Side.Top, Origin.Cell));
         }
 
         // The row above contributes its bottom edge and the row below its top, whether or not the
         // line is at the table's own boundary — a row border shows between rows too.
         if (line > 0)
         {
-            winner = winner.Against(Of(grid.Rows[line - 1].Box.Style, Side.Bottom, Origin.Row) with {FromAbove = true});
+            winner = winner.Against(Of(grid.Rows[line - 1].Box, Side.Bottom, Origin.Row));
         }
 
         if (line < rows)
         {
-            winner = winner.Against(Of(grid.Rows[line].Box.Style, Side.Top, Origin.Row));
+            winner = winner.Against(Of(grid.Rows[line].Box, Side.Top, Origin.Row));
         }
 
         // A group has a border where it ends, against the table's edge or another group. A group with
@@ -305,18 +364,18 @@ sealed class CollapsedBorders
         {
             if (upper is not null)
             {
-                winner = winner.Against(Of(upper.Style, Side.Bottom, Origin.Group) with {FromAbove = true});
+                winner = winner.Against(Of(upper, Side.Bottom, Origin.Group));
             }
 
             if (lower is not null)
             {
-                winner = winner.Against(Of(lower.Style, Side.Top, Origin.Group));
+                winner = winner.Against(Of(lower, Side.Top, Origin.Group));
             }
         }
 
         if (line == 0 || line == rows)
         {
-            winner = winner.Against(Of(table.Style, line == 0 ? Side.Top : Side.Bottom, Origin.Table));
+            winner = winner.Against(Of(table, line == 0 ? Side.Top : Side.Bottom, Origin.Table));
         }
 
         return winner;
@@ -330,14 +389,18 @@ sealed class CollapsedBorders
         Left
     }
 
-    static Edge Of(ComputedStyle style, Side side, Origin origin) =>
-        side switch
+    static Edge Of(LayoutBox box, Side side, Origin origin)
+    {
+        var style = box.Style;
+
+        return side switch
         {
-            Side.Top => new(style.BorderTop, style.BorderTopColor, style.BorderTopStyle, origin, style.BorderTopAlpha),
-            Side.Right => new(style.BorderRight, style.BorderRightColor, style.BorderRightStyle, origin, style.BorderRightAlpha),
-            Side.Bottom => new(style.BorderBottom, style.BorderBottomColor, style.BorderBottomStyle, origin, style.BorderBottomAlpha),
-            _ => new(style.BorderLeft, style.BorderLeftColor, style.BorderLeftStyle, origin, style.BorderLeftAlpha)
+            Side.Top => new(style.BorderTop, style.BorderTopColor, style.BorderTopStyle, origin, style.BorderTopAlpha, box.Order),
+            Side.Right => new(style.BorderRight, style.BorderRightColor, style.BorderRightStyle, origin, style.BorderRightAlpha, box.Order),
+            Side.Bottom => new(style.BorderBottom, style.BorderBottomColor, style.BorderBottomStyle, origin, style.BorderBottomAlpha, box.Order),
+            _ => new(style.BorderLeft, style.BorderLeftColor, style.BorderLeftStyle, origin, style.BorderLeftAlpha, box.Order)
         };
+    }
 
     /// <summary>
     /// Rewrites every box's borders to half the lines around it, and clears their colours.
@@ -469,97 +532,93 @@ sealed class CollapsedBorders
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Each line is centred on the boundary the two boxes share, which after the halving above is
-    /// exactly where their border boxes meet — so the geometry falls out of the placed cells rather
-    /// than having to be tracked alongside them.
+    /// Each line is centred on the boundary between two rows or two columns, which after the halving
+    /// above is where the border boxes of the cells either side meet. A cell that spans has a line for
+    /// each row or column it covers.
     /// </para>
     /// <para>
-    /// Every line runs its FULL length, half a crossing line past each end, so no corner is left
-    /// unpainted. That makes the crossings overlap, and the order settles them: the list comes back
-    /// sorted by width so the wider line is painted last and owns the junction. Measured — where a
-    /// 4px table border crosses a 2px row line, Chrome shows the table's colour, and drawing the
-    /// horizontals last regardless puts the wrong one on top at every corner of the frame.
+    /// Where lines cross, the one no other beats has the whole crossing and the rest stop at the edge of
+    /// it, which <see cref="Edge.GivesWayTo"/> decides. Dashes are fitted to what each line is left with,
+    /// so it shows. Two borders of ONE box both go through, and the later in the list is on top.
     /// </para>
     /// <para>
     /// A row group with <c>position: relative</c> takes its lines along, which a moved row or cell
     /// does not. The line between two groups goes with the one ABOVE it, so where they part the
-    /// lower group's uprights are left without it, and <see cref="Reaches"/> says how far up they
-    /// go.
+    /// lower group's uprights are left without it.
     /// </para>
     /// </remarks>
-    public List<CollapsedLine> Lines(TableGrid grid)
+    /// <param name="grid">The table, with the height of every row settled.</param>
+    /// <param name="edges">Where each column starts, and where the last one ends.</param>
+    /// <param name="top">Where the first row starts.</param>
+    public List<CollapsedLine> Lines(TableGrid grid, float[] edges, float top)
     {
-        var occupancy = Occupancy(grid, rows, columns);
-        var lines = new List<(float Width, CollapsedLine Line)>();
+        var lines = new List<CollapsedLine>();
 
-        for (var row = 0; row < rows; row++)
+        for (var row = 0; row <= rows; row++)
         {
-            for (var line = 0; line <= columns; line++)
+            for (var column = 0; column <= columns; column++)
             {
-                var edge = vertical[line, row];
-
-                if (edge is not {Width: > 0, Color: {} color} ||
-                    Column(occupancy, row, line) is not {} x)
-                {
-                    continue;
-                }
-
-                var (top, bottom) = Extent(occupancy, row);
-                var column = Math.Min(line, columns - 1);
-
-                // Half the crossing line at each end, which is what fills the junctions.
-                var above = horizontal[row, column];
-
-                if (Moved(row) == Moved(row - 1) ||
-                    Reaches(edge, above))
-                {
-                    top -= above.Width / 2;
-                }
-                else
-                {
-                    top += above.Width / 2;
-                }
-
-                bottom += horizontal[row + 1, column].Width / 2;
-
-                var (dx, dy) = Moved(row);
-
-                lines.Add((
-                    edge.Width,
-                    new(new(x - edge.Width / 2 + dx, top + dy, edge.Width, bottom - top), color, edge.Alpha)));
+                AddUpright(row, column);
+                AddLevel(row, column);
             }
         }
 
-        for (var line = 0; line <= rows; line++)
+        return lines;
+
+        void AddUpright(int row, int line)
         {
-            for (var column = 0; column < columns; column++)
+            if (row == rows ||
+                vertical[line, row] is not {Width: > 0, Color: {} color} edge)
             {
-                var edge = horizontal[line, column];
-
-                if (edge is not {Width: > 0, Color: {} color} ||
-                    Row(occupancy, line, column) is not {} y ||
-                    Span(occupancy, line, column) is not var (from, to))
-                {
-                    continue;
-                }
-
-                // The wider of the uprights above and below, since a group may have them on one side
-                // of its edge and not on the other.
-                var over = Math.Max(0, line - 1);
-                var under = Math.Min(line, rows - 1);
-
-                from -= Math.Max(vertical[column, over].Width, vertical[column, under].Width) / 2;
-                to += Math.Max(vertical[column + 1, over].Width, vertical[column + 1, under].Width) / 2;
-
-                var (dx, dy) = Moved(line - 1);
-
-                lines.Add((
-                    edge.Width,
-                    new(new(from + dx, y - edge.Width / 2 + dy, to - from, edge.Width), color, edge.Alpha)));
+                return;
             }
+
+            var from = At(row) + Within(edge, row, line, isUpright: true);
+            var to = At(row + 1) - Within(edge, row + 1, line, isUpright: true);
+
+            var (dx, dy) = Moved(row);
+
+            lines.Add(
+                new(
+                    new(edges[line] - edge.Width / 2 + dx, from + dy, edge.Width, to - from),
+                    IsUpright: true,
+                    color,
+                    edge.Style,
+                    edge.Alpha));
         }
 
-        return [.. lines.OrderBy(_ => _.Width).Select(_ => _.Line)];
+        void AddLevel(int line, int column)
+        {
+            if (column == columns ||
+                horizontal[line, column] is not {Width: > 0, Color: {} color} edge)
+            {
+                return;
+            }
+
+            var from = edges[column] + Within(edge, line, column, isUpright: false);
+            var to = edges[column + 1] - Within(edge, line, column + 1, isUpright: false);
+
+            var (dx, dy) = Moved(line - 1);
+
+            lines.Add(
+                new(
+                    new(from + dx, At(line) - edge.Width / 2 + dy, to - from, edge.Width),
+                    IsUpright: false,
+                    color,
+                    edge.Style,
+                    edge.Alpha));
+        }
+
+        // Where a row starts, or where the last one ends.
+        float At(int row)
+        {
+            if (row < rows)
+            {
+                return top + grid.Rows[row].Y;
+            }
+
+            return top + grid.Rows[rows - 1].Y + grid.Rows[rows - 1].Height;
+        }
 
         // How far a row's group has been moved. Above the first row is the first row's own group.
         (float X, float Y) Moved(int row) =>
@@ -567,102 +626,29 @@ sealed class CollapsedBorders
     }
 
     /// <summary>
-    /// Whether an upright goes through the line above it to the far side, rather than starting
-    /// beneath it.
+    /// How far inside the middle of a crossing a line ends, which is below zero for one that goes
+    /// through it.
     /// </summary>
-    /// <remarks>
-    /// The one that won the crossing has it. Between equals that is the border belonging to the
-    /// earlier box, which is the line only when it came from the row above: a line the row below
-    /// contributed is the same box's as the upright, and neither gives way.
-    /// </remarks>
-    static bool Reaches(Edge upright, Edge above)
+    float Within(Edge edge, int row, int column, bool isUpright)
     {
-        if (upright.Width == above.Width)
+        var above = row > 0 ? vertical[column, row - 1] : Edge.None;
+        var below = row < rows ? vertical[column, row] : Edge.None;
+        var before = column > 0 ? horizontal[row, column - 1] : Edge.None;
+        var after = column < columns ? horizontal[row, column] : Edge.None;
+
+        // As wide as what crosses it, which two groups can have on one side of an edge alone.
+        var half = isUpright
+            ? Math.Max(before.Width, after.Width) / 2
+            : Math.Max(above.Width, below.Width) / 2;
+
+        if (edge.GivesWayTo(above) ||
+            edge.GivesWayTo(below) ||
+            edge.GivesWayTo(before) ||
+            edge.GivesWayTo(after))
         {
-            return !above.FromAbove;
+            return half;
         }
 
-        return upright.Width > above.Width;
-    }
-
-    /// <summary>The x a vertical line is centred on, taken from the cells either side of it.</summary>
-    static float? Column(TableCell?[,] occupancy, int row, int line)
-    {
-        var columns = occupancy.GetLength(1);
-
-        if (line < columns &&
-            occupancy[row, line] is {} right)
-        {
-            return right.Box.BorderBox.X;
-        }
-
-        if (line > 0 &&
-            occupancy[row, line - 1] is {} left)
-        {
-            return left.Box.BorderBox.Right;
-        }
-
-        return null;
-    }
-
-    /// <summary>The y a horizontal line is centred on.</summary>
-    static float? Row(TableCell?[,] occupancy, int line, int column)
-    {
-        var rows = occupancy.GetLength(0);
-
-        if (line < rows &&
-            occupancy[line, column] is {} below)
-        {
-            return below.Box.BorderBox.Y;
-        }
-
-        if (line > 0 &&
-            occupancy[line - 1, column] is {} above)
-        {
-            return above.Box.BorderBox.Bottom;
-        }
-
-        return null;
-    }
-
-    /// <summary>The vertical extent of a row, from its cells.</summary>
-    static (float Top, float Bottom) Extent(TableCell?[,] occupancy, int row)
-    {
-        var top = float.MaxValue;
-        var bottom = float.MinValue;
-
-        for (var column = 0; column < occupancy.GetLength(1); column++)
-        {
-            if (occupancy[row, column] is not {} cell)
-            {
-                continue;
-            }
-
-            top = MathF.Min(top, cell.Box.BorderBox.Y);
-            bottom = MathF.Max(bottom, cell.Box.BorderBox.Bottom);
-        }
-
-        if (top > bottom)
-        {
-            return (0, 0);
-        }
-
-        return (top, bottom);
-    }
-
-    /// <summary>The horizontal extent of one column at one row boundary.</summary>
-    static (float From, float To)? Span(TableCell?[,] occupancy, int line, int column)
-    {
-        var rows = occupancy.GetLength(0);
-
-        var cell = line < rows ? occupancy[line, column] : null;
-        cell ??= line > 0 ? occupancy[line - 1, column] : null;
-
-        if (cell is null)
-        {
-            return null;
-        }
-
-        return (cell.Box.BorderBox.X, cell.Box.BorderBox.Right);
+        return -half;
     }
 }
