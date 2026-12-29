@@ -5,27 +5,38 @@
 /// <param name="Table">
 /// The table it belongs to. Carried for two reasons: a COLLAPSED table's grid lines belong to the
 /// table rather than to the boxes either side of them, so the group's own rules are not in its
-/// subtree; and the band re-drawn on a continuation page reaches to the TABLE's outer edge rather
-/// than to the group's.
+/// subtree; and those rules put the edge of the band at the TABLE's outer edge rather than at the
+/// group's.
 /// </param>
 /// <param name="AtFoot">
 /// Whether this is the footer group. The two are mirror images — a band reserved at the bottom of
 /// a page rather than at the top, and a translate that puts the group where the page's content
 /// ended rather than where it began — which is why one record carries both.
 /// </param>
-readonly record struct RepeatedRows(LayoutBox Group, LayoutBox Table, bool AtFoot)
+/// <param name="Beside">
+/// For a table in a positioned box, how far down the document anything OUTSIDE that box reaches.
+/// Negative infinity for a table in flow. A band is made by moving the whole slice, which is right while the
+/// table is what the page holds and wrong for text the table merely lies beside: a browser leaves
+/// that where it was. So such a group repeats only where there is nothing beside it to move.
+/// </param>
+readonly record struct RepeatedRows(LayoutBox Group, LayoutBox Table, bool AtFoot, float Beside)
 {
     /// <summary>
-    /// The strip re-drawn on a continuation page: the group, and the table's own edge beyond it.
+    /// The strip re-drawn on a continuation page: the group, and the gap or the rule beyond it.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// A header's band starts at the TABLE's edge and not at the group's, which is a difference of
-    /// half a rule under the collapsing model and of a border plus <c>border-spacing</c> under the
-    /// separated one. Measured: Chromium lands the first continued row 61.5px down a page whose
-    /// header is 61px tall, and the half pixel is the top rule the table draws above it. Reserving
-    /// the group's own height instead puts every horizontal rule on the page one device pixel high.
-    /// A footer's band reaches to the table's bottom edge for the same reason.
+    /// Under the COLLAPSING model a header's band starts at the table's edge and not at the
+    /// group's, which is a difference of half a rule. Measured: Chromium lands the first continued
+    /// row 61.5px down a page whose header is 61px tall, and the half pixel is the top rule the
+    /// table draws above it. Reserving the group's own height instead puts every horizontal rule
+    /// on the page one device pixel high. A footer's band reaches to the table's bottom edge for
+    /// the same reason.
+    /// </para>
+    /// <para>
+    /// Under the SEPARATED model there is no shared rule, and what lies above the header is the
+    /// table's own border, padding and first gap. None of those is there again overleaf: Chromium
+    /// puts the header flush with the top of the page and one <c>border-spacing</c> under it.
     /// </para>
     /// <para>
     /// A CAPTION is not repeated, so the band stops short of one. Without that a captioned table
@@ -36,6 +47,16 @@ readonly record struct RepeatedRows(LayoutBox Group, LayoutBox Table, bool AtFoo
     {
         get
         {
+            if (!AtFoot &&
+                Table.Style.BorderCollapse == BorderCollapseKind.Separate)
+            {
+                return new(
+                    Table.BorderBox.X,
+                    Group.BorderBox.Y,
+                    Table.BorderBox.Width,
+                    Group.BorderBox.Height + Table.Style.BorderSpacingY);
+            }
+
             var top = AtFoot ? Group.BorderBox.Y : Table.BorderBox.Y;
             var bottom = AtFoot ? Table.BorderBox.Bottom : Group.BorderBox.Bottom;
 

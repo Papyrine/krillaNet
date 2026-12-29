@@ -150,7 +150,8 @@ static class PdfPainter
             reserved,
             links,
             toPage,
-            tags);
+            tags,
+            Repeats(start));
 
         // A footer band is placed against `End`, which is infinite on the last page — and a page
         // holding no more of a table than its own end has no footer to repeat, so the two never
@@ -163,7 +164,49 @@ static class PdfPainter
         // box happened to contain it, and painting one inside its declaring parent buries it under
         // any later sibling; the box it is anchored to is frequently an ancestor of that sibling,
         // so the burial is the normal case rather than a corner one.
-        PaintStack(surface, root, slice, collects: true, repeats: start);
+        PaintStack(surface, root, slice, collects: true);
+    }
+
+    /// <summary>
+    /// What this page re-draws, or null when it re-draws nothing, which is nearly every page.
+    /// </summary>
+    /// <remarks>
+    /// A repeated header pushes the whole slice down, so what a table's boxes had above the page's
+    /// top now lands in the band rather than off the sheet. Most of them ended on the page before
+    /// and are culled for it. The ones the break falls INSIDE, a row group with a fill of its own
+    /// or a cell spanning rows on both sides, are fragments that resume below the header, and are
+    /// what <see cref="PageRepeats.Floors"/> records. The table itself is not among them: its own
+    /// background and side borders do run behind its header.
+    /// </remarks>
+    static PageRepeats? Repeats(PageStart start)
+    {
+        if (start.Headers.Count == 0 &&
+            start.Footers.Count == 0)
+        {
+            return null;
+        }
+
+        var floors = new Dictionary<LayoutBox, float>();
+        var floor = start.Top - start.Reserved;
+
+        // Outermost table first, so a nested table's boxes are overwritten with the lower of the
+        // two bands they have to clear.
+        foreach (var header in start.Headers)
+        {
+            floor += header.Band.Height;
+
+            foreach (var box in header.Table.Descendants())
+            {
+                if (!ReferenceEquals(box, header.Table) &&
+                    box.BorderBox.Y < start.Top &&
+                    box.BorderBox.Bottom > start.Top)
+                {
+                    floors[box] = floor;
+                }
+            }
+        }
+
+        return new(start.Headers, start.Footers, floors);
     }
 
     /// <summary>
@@ -209,9 +252,17 @@ static class PdfPainter
     }
 
     /// <summary>
-    /// Re-draws a continuation page's table headers and footers in the bands reserved for them.
+    /// Re-draws <paramref name="table"/>'s header and footer in the bands this page reserved for
+    /// them.
     /// </summary>
     /// <remarks>
+    /// <para>
+    /// Called with the table's own content rather than once for the page, because the copy belongs
+    /// to whatever stacking layer the table does. A positioned table paints after everything in
+    /// flow, and so does a table inside a faded or positioned box, so a header drawn with the
+    /// page's in-flow content is under the background of the very table it labels. This is also
+    /// what fades it with the table and clips it to the same <c>overflow</c>.
+    /// </para>
     /// <para>
     /// Each group keeps the x it was laid out at — a browser puts a repeated header at the table's
     /// own left edge rather than at the page's — and is stacked past the one before it, which is
@@ -229,19 +280,43 @@ static class PdfPainter
     /// would then have two answers for one element.
     /// </para>
     /// </remarks>
+    static void PaintRepeats(Surface surface, LayoutBox table, PageSlice page)
+    {
+        if (page.Repeats is not {} repeats)
+        {
+            return;
+        }
+
+        PaintRepeats(surface, table, repeats.Headers, page, page.ToPageOrigin, ArtifactKind.Header);
+
+        // Where the page's content ended, in the document coordinates everything here is drawn in.
+        // `End` is the next page's top, so the footer's band begins exactly where the last row on
+        // this page left off.
+        PaintRepeats(surface, table, repeats.Footers, page, page.End, ArtifactKind.Footer);
+    }
+
     static void PaintRepeats(
         Surface surface,
+        LayoutBox table,
         List<RepeatedRows> groups,
         PageSlice page,
         float origin,
         ArtifactKind kind)
     {
+        // Counted over every group on the page and not only this table's, since that is what the
+        // bands were stacked by.
         var stacked = 0f;
 
         foreach (var group in groups)
         {
             var band = group.Band;
             var dy = origin + stacked - band.Y;
+            stacked += band.Height;
+
+            if (!ReferenceEquals(group.Table, table))
+            {
+                continue;
+            }
 
             using var moved = surface.PushTransform(Matrix3x2.CreateTranslation(0, dy));
 
@@ -255,8 +330,6 @@ static class PdfPainter
 
             PaintStack(surface, group.Group, slice, collects: true);
             PaintHeaderLines(surface, group.Table, band);
-
-            stacked += band.Height;
         }
     }
 
@@ -285,21 +358,8 @@ static class PdfPainter
     /// its own. Its positioned descendants were flattened onto the page by the walk that found it,
     /// so gathering them again here would paint every one of them a second time.
     /// </para>
-    /// <para>
-    /// <paramref name="repeats"/> is passed by the page and by nothing else. A repeated table
-    /// header or footer is a copy of table CONTENT, so it belongs between steps 3–5 and step 7 —
-    /// after every in-flow background and line on the page, and under everything positioned, which
-    /// is where a fixed running header has to stay. Drawing it before the page instead puts it
-    /// under the root element's own background, which every stylesheet that colours the page paints
-    /// over the whole sheet; drawing it after puts it over a fixed box it should sit below.
-    /// </para>
     /// </remarks>
-    static void PaintStack(
-        Surface surface,
-        LayoutBox box,
-        PageSlice page,
-        bool collects,
-        PageStart? repeats = null)
+    static void PaintStack(Surface surface, LayoutBox box, PageSlice page, bool collects)
     {
         var contexts = Ordered(box, collects);
 
@@ -320,16 +380,6 @@ static class PdfPainter
         }
 
         PaintLayer(surface, box, page, decorated: true);
-
-        if (repeats is {} start)
-        {
-            PaintRepeats(surface, start.Headers, page, page.ToPageOrigin, ArtifactKind.Header);
-
-            // Where the page's content ended, in the document coordinates everything here is drawn
-            // in. `End` is the next page's top, so the footer's band begins exactly where the last
-            // row on this page left off.
-            PaintRepeats(surface, start.Footers, page, page.End, ArtifactKind.Footer);
-        }
 
         for (var i = above; i < contexts.Count; i++)
         {
@@ -674,10 +724,15 @@ static class PdfPainter
     ///
     /// Bounding only the lines is what left a table row moved overleaf with a sliver of its cell
     /// backgrounds stranded at the foot of the page before. `page/table_break` measures it.
+    ///
+    /// And one ENDING at or before this page's top is not on it either, which needs a test only
+    /// where a repeated table header pushes the slice down: the row before the break otherwise
+    /// shows through the header. `page/header_band` measures that one.
     /// </remarks>
     static void Decorate(Surface surface, LayoutBox box, PageSlice page)
     {
         if (page.Skip(box) ||
+            page.Ended(box.BorderBox) ||
             box.BorderBox.Y >= page.End ||
             box.Style.Visibility != VisibilityKind.Visible ||
             Suppressed(box))
@@ -685,6 +740,7 @@ static class PdfPainter
             return;
         }
 
+        using var resumed = Resume(surface, box, box.BorderBox, page);
         using var _ = Artifact(surface, page);
 
         PaintBackground(surface, box);
@@ -722,13 +778,33 @@ static class PdfPainter
             // That stopped being the same thing once a continuation page could push its content
             // down: a line from the page BEFORE then lands inside the band a repeated header
             // fills, which is where it does not belong.
-            if (line.Bounds.Bottom <= page.Top ||
-                line.Bounds.Y >= page.End)
+            var bounds = line.Bounds;
+
+            if (bounds.Bottom <= page.Top ||
+                bounds.Y >= page.End)
             {
                 continue;
             }
 
-            Rule(surface, line);
+            // A vertical rule runs half a crossing line past the end of its row, so the row above
+            // the break always reaches onto this page by that much and none of it is culled. In
+            // front of a band it is cut to the page's own part instead. A horizontal one is centred
+            // on the boundary and is this page's top rule, so it is drawn whole.
+            if (page.Reserved > 0 &&
+                bounds.Y < page.Top &&
+                bounds.Height > bounds.Width)
+            {
+                bounds = bounds with
+                {
+                    Y = page.Top,
+                    Height = bounds.Bottom - page.Top
+                };
+            }
+
+            Rule(surface, line with
+            {
+                Bounds = bounds
+            });
         }
     }
 
@@ -757,11 +833,10 @@ static class PdfPainter
     /// unruled cells.
     /// </para>
     /// <para>
-    /// Only the lines lying WITHIN the header's band. A vertical rule spans the table's whole
-    /// height, so it fails that and is left to the table's own paint, which draws it at the right
-    /// length — copied here it would run from the top of the page down past wherever the table
-    /// ends on it. The tolerance is the line's own thickness, since a rule is centred ON the
-    /// boundary and so hangs half its width above the header's top edge.
+    /// Only the lines lying WITHIN the header's band, which takes in the vertical ones between its
+    /// cells: those are one per row rather than one down the table. The tolerance is the line's own
+    /// thickness, since a rule is centred ON the boundary and so hangs half its width above the
+    /// header's top edge.
     /// </para>
     /// </remarks>
     static void PaintHeaderLines(Surface surface, LayoutBox table, Rect band)
@@ -1625,9 +1700,11 @@ static class PdfPainter
         using var _ = Clip(surface, box);
 
         if (box.Image is {} replaced &&
+            !page.Ended(box.BorderBox) &&
             box.BorderBox.Y < page.End &&
             box.Style.Visibility == VisibilityKind.Visible)
         {
+            using var resumed = Resume(surface, box, box.BorderBox, page);
             using var image = Mark(surface, page, box.Selector ?? owner, text: false);
 
             PaintReplaced(surface, replaced, box.ContentBox, box.Style);
@@ -1649,11 +1726,17 @@ static class PdfPainter
         foreach (var line in box.Lines)
         {
             // Bounded by where the next page starts, not by the paper. A line at or past the break
-            // belongs overleaf and must not be drawn here even though it overlaps this sheet.
-            if (line.Bounds.Bottom < page.Top || line.Bounds.Y >= page.End)
+            // belongs overleaf and must not be drawn here even though it overlaps this sheet. Nor,
+            // under a repeated header, must the last line of the page before, which ends exactly
+            // where this one begins.
+            if (line.Bounds.Bottom < page.Top ||
+                page.Ended(line.Bounds) ||
+                line.Bounds.Y >= page.End)
             {
                 continue;
             }
+
+            using var resumed = Resume(surface, box, line.Bounds, page);
 
             var fragments = grouped?.On(line);
 
@@ -1763,6 +1846,37 @@ static class PdfPainter
         {
             Inlines(surface, child, page, owner);
         }
+
+        // Last, so it is over every background and line of the layer the table is in, and under
+        // whatever is positioned above that layer, which is where a fixed running header has to
+        // stay.
+        PaintRepeats(surface, box, page);
+    }
+
+    /// <summary>
+    /// The clip that keeps a box resuming on this page out of the header repeated above it, or
+    /// nothing.
+    /// </summary>
+    /// <remarks>
+    /// Only for what began on an earlier page. A box starting on this one is left alone, since its
+    /// outline and its shadow may reach up over the header and do in a browser. Sideways the clip
+    /// is as good as unbounded, for the same reason: it is there to cut one edge.
+    /// </remarks>
+    static LayerScope Resume(Surface surface, LayoutBox box, Rect bounds, PageSlice page)
+    {
+        if (page.Repeats is not {} repeats ||
+            bounds.Y >= page.Top ||
+            !repeats.Floors.TryGetValue(box, out var floor))
+        {
+            return default;
+        }
+
+        const float reach = 100_000;
+
+        using var path = PdfPath.Rectangle(
+            Rectangle.FromSize(-reach, floor, 2 * reach, page.Bottom - floor));
+
+        return new(surface.PushClip(path));
     }
 
     /// <summary>
@@ -1827,6 +1941,9 @@ static class PdfPainter
     /// structure tree. Nothing here builds the tree; it only notes which element each span came
     /// from, because the order the painter emits content in is not reading order.
     /// </param>
+    /// <param name="Repeats">
+    /// The table headers and footers re-drawn on this page, or null for nearly every page.
+    /// </param>
     readonly record struct PageSlice(
         float Top,
         float Bottom,
@@ -1834,7 +1951,8 @@ static class PdfPainter
         float Reserved,
         LinkTargets? Links,
         Func<Rect, Rect> ToPage,
-        DocumentTags? Tags = null)
+        DocumentTags? Tags = null,
+        PageRepeats? Repeats = null)
     {
         /// <summary>
         /// How far a box has to move to go from its position in the document to the same position
@@ -1867,6 +1985,27 @@ static class PdfPainter
             (box.BorderBox.Bottom < Top || box.BorderBox.Y > Bottom);
 
         /// <summary>
+        /// Whether something occupying <paramref name="bounds"/> was finished by the page before,
+        /// and would show in the band above this one's content.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// Ending exactly at the top counts, that being the ordinary case: a page starts where a
+        /// row or a line starts, and the one before it ends there.
+        /// </para>
+        /// <para>
+        /// Only where there IS a band. Without one the page's top is the sheet's top and what is
+        /// above it is cut off by the paper, except for what hangs out of its own box: an outline,
+        /// an offset shadow, the descenders of a line set tighter than its font. Chromium paints
+        /// those onto the next sheet, so culling the box they belong to would lose them.
+        /// </para>
+        /// </remarks>
+        public bool Ended(Rect bounds) =>
+            Reserved > 0 &&
+            bounds.Y < Top &&
+            bounds.Bottom <= Top + Paginator.Tolerance;
+
+        /// <summary>
         /// This slice as seen by content drawn at a page-relative position rather than a
         /// document-relative one.
         /// </summary>
@@ -1887,6 +2026,7 @@ static class PdfPainter
         /// <para>
         /// <see cref="End"/> goes to infinity for the same reason it exists at all — it culls a
         /// box that was moved WHOLE to a later page, and a box drawn again here was moved nowhere.
+        /// The same goes for <see cref="Repeats"/>: what is drawn again here repeats nothing itself.
         /// </para>
         /// </remarks>
         public PageSlice Repeated(float dy, float top, float bottom)
@@ -1901,10 +2041,25 @@ static class PdfPainter
                 Bottom = bottom,
                 End = float.PositiveInfinity,
                 Reserved = 0,
-                ToPage = rect => toPage(rect.Offset(0, dy))
+                ToPage = rect => toPage(rect.Offset(0, dy)),
+                Repeats = null
             };
         }
     }
+
+    /// <summary>
+    /// What one page re-draws, and what has to stay clear of it.
+    /// </summary>
+    /// <param name="Headers">The table headers re-drawn at the top, outermost table first.</param>
+    /// <param name="Footers">The table footers re-drawn at the foot, outermost table first.</param>
+    /// <param name="Floors">
+    /// The boxes of those tables that began on an earlier page and go on into this one, each with
+    /// the document position it resumes at, which is the bottom of its own table's header.
+    /// </param>
+    sealed record PageRepeats(
+        List<RepeatedRows> Headers,
+        List<RepeatedRows> Footers,
+        Dictionary<LayoutBox, float> Floors);
 
     static void PaintBackground(Surface surface, LayoutBox box)
     {
@@ -3065,6 +3220,19 @@ static class PdfPainter
         if (box.Marker is not {} marker ||
             marker.Bounds.Bottom < top ||
             marker.Bounds.Y >= pageEnd)
+        {
+            return;
+        }
+
+        // Against a repeated header it is the marker's MIDDLE that says which page it belongs to.
+        // A counter's bounds are its em box, which under a tight `line-height` hangs out of the
+        // line at both ends, so the last marker of the page before reaches past its own row.
+        var upper = marker.Bounds with
+        {
+            Height = marker.Bounds.Height / 2
+        };
+
+        if (page.Ended(upper))
         {
             return;
         }

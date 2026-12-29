@@ -1,0 +1,45 @@
+﻿{
+  "ReferencePageCount": 6,
+  "ResultingPageCount": 6,
+  "Boxes": {
+    "Matched": 109
+  },
+  "PageDiffs": [
+    {
+      "Page": 1,
+      "Ssim": 1.0,
+      "ReferenceFile": "reference_0001.png",
+      "RenderedFile": "result#page_0001.verified.png"
+    },
+    {
+      "Page": 2,
+      "Ssim": 1.0,
+      "ReferenceFile": "reference_0002.png",
+      "RenderedFile": "result#page_0002.verified.png"
+    },
+    {
+      "Page": 3,
+      "Ssim": 1.0,
+      "ReferenceFile": "reference_0003.png",
+      "RenderedFile": "result#page_0003.verified.png"
+    },
+    {
+      "Page": 4,
+      "Ssim": 1.0,
+      "ReferenceFile": "reference_0004.png",
+      "RenderedFile": "result#page_0004.verified.png"
+    },
+    {
+      "Page": 5,
+      "Ssim": 1.0,
+      "ReferenceFile": "reference_0005.png",
+      "RenderedFile": "result#page_0005.verified.png"
+    },
+    {
+      "Page": 6,
+      "Ssim": 1.0,
+      "ReferenceFile": "reference_0006.png",
+      "RenderedFile": "result#page_0006.verified.png"
+    }
+  ]
+}

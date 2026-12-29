@@ -1,0 +1,35 @@
+#intro {
+  margin-left: 48px;
+  line-height: 20px;
+}
+
+/* 56 above it, a 50px header, five 182px rows and a 40px footer: 1056, which is the sheet. */
+#ledger {
+  position: absolute;
+  top: 56px;
+  left: 48px;
+  width: 480px;
+  table-layout: fixed;
+  border-spacing: 0;
+}
+
+/* Chromium splits a row at the page edge and this engine never does. */
+tr { break-inside: avoid; }
+
+th, td {
+  vertical-align: bottom;
+  text-align: left;
+  line-height: 20px;
+}
+
+/* No fill in either band, so a row showing through one would be seen. */
+th { height: 50px; }
+tfoot td { height: 40px; }
+tbody td { height: 182px; }
+
+.a td { background-color: #f4b6b6; }
+.b td { background-color: #b6d8f4; }
+.c td { background-color: #c8f4b6; }
+.d td { background-color: #f4e3b6; }
+.e td { background-color: #d3b6f4; }
+.f td { background-color: #b6f4e8; }
