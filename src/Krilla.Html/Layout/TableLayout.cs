@@ -192,30 +192,6 @@ static class TableLayout
         return borderBoxHeight;
     }
 
-    /// <summary>
-    /// Where the baseline of the first row is, which is the table's own.
-    /// </summary>
-    /// <remarks>
-    /// With no cell aligned on it by its text, CSS 2.1 §17.5.4 has it at the bottom of the lowest
-    /// cell's content box. A cell that goes on into the next row is not one of those.
-    /// </remarks>
-    static float FirstRowBaseline(TableGrid grid, float contentY)
-    {
-        var top = contentY + grid.Rows[0].Y;
-        var cells = grid.Cells.Where(_ => _.Row == 0).ToList();
-
-        if (cells.Any(_ => Aligns(_) && BoxBaseline.First(_.Box) is not null))
-        {
-            return top + grid.Rows[0].Baseline;
-        }
-
-        return cells
-            .Where(_ => _.RowSpan == 1)
-            .Select(_ => _.Box.ContentBox.Bottom)
-            .DefaultIfEmpty(top)
-            .Max();
-    }
-
     /// <summary>The gaps between cells, along each axis.</summary>
     /// <remarks>
     /// Collapsed tables have no spacing at all: the boundary a gap would sit in is where the
@@ -443,6 +419,30 @@ static class TableLayout
     static float FirstBaseline(LayoutBox box, float containingWidth) =>
         BoxBaseline.First(box) ??
         box.Style.BorderTop + box.Style.PaddingTop.Resolve(containingWidth) + box.FlowHeight;
+
+    /// <summary>
+    /// Where the baseline of the first row is, which is the table's own.
+    /// </summary>
+    /// <remarks>
+    /// With no cell aligned on it by its text, CSS 2.1 §17.5.4 has it at the bottom of the lowest
+    /// cell's content box. A cell that goes on into the next row is not one of those.
+    /// </remarks>
+    static float FirstRowBaseline(TableGrid grid, float contentY)
+    {
+        var top = contentY + grid.Rows[0].Y;
+        var cells = grid.Cells.Where(_ => _.Row == 0).ToList();
+
+        if (cells.Any(_ => Aligns(_) && BoxBaseline.First(_.Box) is not null))
+        {
+            return top + grid.Rows[0].Baseline;
+        }
+
+        return cells
+            .Where(_ => _.RowSpan == 1)
+            .Select(_ => _.Box.ContentBox.Bottom)
+            .DefaultIfEmpty(top)
+            .Max();
+    }
 
     /// <summary>The border-box width a cell gets: its columns, and the gaps it spans across.</summary>
     static float CellWidth(TableCell cell, float[] widths, float spacingX)
