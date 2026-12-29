@@ -236,6 +236,20 @@ sealed class LayoutBox
     /// </remarks>
     public (float Width, float ContainingWidth, CellHeight Height)? Measured { get; set; }
 
+    /// <summary>
+    /// What a flex item came to with each sizing it has been asked about.
+    /// </summary>
+    /// <remarks>
+    /// The same thing for a flex container, whose items are laid out more than once each time it is.
+    /// </remarks>
+    public Dictionary<FlexSizing, FlexExtent> Extents => field ??= [];
+
+    /// <summary>
+    /// What a flex item was last laid out with, while it is still at the origin, and null once its
+    /// container has put it in its place.
+    /// </summary>
+    public FlexSizing? Arrangement { get; set; }
+
     /// <summary>Child boxes, in document order.</summary>
     /// <remarks>
     /// Document order even for a flex container whose items declare <c>order</c>. That property is

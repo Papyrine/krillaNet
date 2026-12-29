@@ -48,6 +48,9 @@ static class FlexLayout
     /// Neither makes the height definite, so a percentage in an item is still of nothing, but the
     /// items are arranged in the height the two leave the container.
     /// </param>
+    /// <param name="measuring">
+    /// Whether only the height is wanted, the caller being about to arrange the items again.
+    /// </param>
     public static float Layout(
         LayoutBox container,
         float contentX,
@@ -56,7 +59,8 @@ static class FlexLayout
         FontSet fonts,
         float? contentHeight,
         float least,
-        float most)
+        float most,
+        bool measuring = false)
     {
         var style = container.Style;
         var row = style.FlexDirection is FlexDirectionKind.Row or FlexDirectionKind.RowReverse;
@@ -107,7 +111,7 @@ static class FlexLayout
             }
         }
 
-        SizeLines(lines, style);
+        SizeLines(lines, style, fonts);
 
         // The same on the other axis, for a row container whose height is not settled.
         var cross = crossSize ?? Math.Clamp(lines.Sum(_ => _.Cross) + Gaps(lines.Count, crossGap), least, most);
@@ -122,15 +126,18 @@ static class FlexLayout
         }
 
         Distribute(lines, cross, crossGap, style.AlignContent);
-        Stretch(lines, container, contentWidth, contentHeight, row, fonts);
+        Stretch(lines, container, contentWidth, contentHeight, row);
 
-        foreach (var line in lines)
+        if (!measuring)
         {
-            Justify(line, main, mainGap, style.JustifyContent);
-            Align(line, style, row);
-        }
+            foreach (var line in lines)
+            {
+                Justify(line, main, mainGap, style.JustifyContent);
+                Align(line, style, row);
+            }
 
-        Place(lines, contentX, contentY, main, cross, row, style);
+            Place(lines, contentX, contentY, main, cross, row, style, fonts);
+        }
 
         if (row)
         {
@@ -344,14 +351,7 @@ static class FlexLayout
         }
         else
         {
-            item.Base = BlockLayout.Layout(
-                item.Box,
-                0,
-                0,
-                contentWidth,
-                fonts,
-                item.Cross,
-                containingHeight: contentHeight);
+            item.Base = Extent(item.Box, new(contentWidth, item.Cross, null, contentHeight, false, false), fonts).Height;
         }
 
         item.MinMain = Minimum(item, container, contentWidth, contentHeight, row, squeezed, fonts);
@@ -477,15 +477,7 @@ static class FlexLayout
             return item.Base;
         }
 
-        return BlockLayout.Layout(
-            item.Box,
-            0,
-            0,
-            contentWidth,
-            fonts,
-            item.Cross,
-            containingHeight: contentHeight,
-            natural: item.Box.Image is null);
+        return Extent(item.Box, new(contentWidth, item.Cross, null, contentHeight, false, item.Box.Image is null), fonts).Height;
     }
 
     /// <summary>
@@ -859,14 +851,8 @@ static class FlexLayout
     {
         if (row)
         {
-            item.Cross = BlockLayout.Layout(
-                item.Box,
-                0,
-                0,
-                contentWidth,
-                fonts,
-                item.Main,
-                containingHeight: contentHeight);
+            item.Sizing = new(contentWidth, item.Main, null, contentHeight, false, false);
+            item.Cross = Extent(item.Box, item.Sizing, fonts).Height;
 
             return;
         }
@@ -876,19 +862,15 @@ static class FlexLayout
         // first measurement. A ratio works the other way, the height deciding the width.
         item.Cross = Proportioned(item, container, contentWidth, contentHeight, fonts) ?? item.Cross;
 
-        BlockLayout.Layout(
-            item.Box,
-            0,
-            0,
+        item.Sizing = new(
             contentWidth,
-            fonts,
             item.Cross,
-            assignedHeight: Math.Max(0, item.Main - item.MainSurround),
-            containingHeight: contentHeight,
-            loose: contentHeight is null && !item.IsDeclared,
-            natural: true);
+            Math.Max(0, item.Main - item.MainSurround),
+            contentHeight,
+            contentHeight is null && !item.IsDeclared,
+            true);
 
-        item.Cross = item.Box.BorderBox.Width;
+        item.Cross = Extent(item.Box, item.Sizing, fonts).Width;
     }
 
     /// <summary>
@@ -900,13 +882,13 @@ static class FlexLayout
     /// descent below any baseline, and no single item accounts for that sum. The same rule a table
     /// row's height follows, reached from a different specification.
     /// </remarks>
-    static void SizeLines(List<FlexLine> lines, ComputedStyle style)
+    static void SizeLines(List<FlexLine> lines, ComputedStyle style, FontSet fonts)
     {
         var row = style.FlexDirection is FlexDirectionKind.Row or FlexDirectionKind.RowReverse;
 
         foreach (var line in lines)
         {
-            line.Baseline = Baselines(line, style, row);
+            line.Baseline = Baselines(line, style, row, fonts);
 
             var extent = line.Baseline;
 
@@ -932,7 +914,7 @@ static class FlexLayout
     /// CSS Flexbox §8.3 asks for by name — so an empty item, or one holding nothing but a picture,
     /// aligns by its bottom border edge rather than dropping out of the group.
     /// </remarks>
-    static float Baselines(FlexLine line, ComputedStyle style, bool row)
+    static float Baselines(FlexLine line, ComputedStyle style, bool row, FontSet fonts)
     {
         var deepest = 0f;
 
@@ -943,7 +925,7 @@ static class FlexLayout
                 continue;
             }
 
-            item.Baseline = item.CrossStart + (BoxBaseline.First(item.Box) - item.Box.BorderBox.Y ?? item.Box.BorderBox.Height);
+            item.Baseline = item.CrossStart + Extent(item.Box, item.Sizing, fonts).Baseline;
             deepest = Math.Max(deepest, item.Baseline);
         }
 
@@ -972,8 +954,7 @@ static class FlexLayout
         LayoutBox container,
         float contentWidth,
         float? contentHeight,
-        bool row,
-        FontSet fonts)
+        bool row)
     {
         var style = container.Style;
 
@@ -1007,31 +988,11 @@ static class FlexLayout
                 // card in a row of taller cards reaches nothing.
                 stretched = ClampCross(item, stretched, contentWidth, contentHeight, row);
 
-                if (row)
-                {
-                    BlockLayout.Layout(
-                        item.Box,
-                        0,
-                        0,
-                        contentWidth,
-                        fonts,
-                        item.Main,
-                        assignedHeight: Math.Max(0, stretched - item.CrossSurround),
-                        containingHeight: contentHeight);
-                }
-                else
-                {
-                    BlockLayout.Layout(
-                        item.Box,
-                        0,
-                        0,
-                        contentWidth,
-                        fonts,
-                        stretched,
-                        assignedHeight: Math.Max(0, item.Main - item.MainSurround),
-                        containingHeight: contentHeight);
-                }
+                var (width, height) = row
+                    ? (item.Main, stretched - item.CrossSurround)
+                    : (stretched, item.Main - item.MainSurround);
 
+                item.Sizing = new(contentWidth, width, Math.Max(0, height), contentHeight, false, false);
                 item.Cross = stretched;
             }
         }
@@ -1345,7 +1306,8 @@ static class FlexLayout
         float mainSize,
         float crossSize,
         bool row,
-        ComputedStyle style)
+        ComputedStyle style,
+        FontSet fonts)
     {
         var reverseMain = style.FlexDirection is FlexDirectionKind.RowReverse or FlexDirectionKind.ColumnReverse;
         var reverseCross = style.FlexWrap == FlexWrapKind.WrapReverse;
@@ -1373,8 +1335,60 @@ static class FlexLayout
                     ? (contentX + main, contentY + crossPosition + cross)
                     : (contentX + crossPosition + cross, contentY + main);
 
+                if (item.Box.Arrangement != item.Sizing)
+                {
+                    Arrange(item.Box, item.Sizing, fonts);
+                }
+
+                item.Box.Arrangement = null;
                 item.Box.Translate(x, y);
             }
         }
+    }
+
+    /// <summary>
+    /// What an item comes to with <paramref name="sizing"/>, laying it out only where that has not been
+    /// asked before.
+    /// </summary>
+    /// <remarks>
+    /// A column asks how tall an item is and then lays it out in what it was flexed to, and everything in
+    /// the item is laid out both times. Asked of the layout each time, that doubles the work with every
+    /// container inside another, and one 24 deep took over a minute. So what each item came to is kept,
+    /// and what it is laid out with in the end waits for <see cref="Place"/>, which does it once.
+    /// </remarks>
+    static FlexExtent Extent(LayoutBox box, FlexSizing sizing, FontSet fonts)
+    {
+        if (box.Extents.TryGetValue(sizing, out var known))
+        {
+            return known;
+        }
+
+        var height = Arrange(box, sizing, fonts);
+        var extent = new FlexExtent(
+            box.BorderBox.Width,
+            height,
+            BoxBaseline.First(box) - box.BorderBox.Y ?? box.BorderBox.Height);
+
+        box.Extents[sizing] = extent;
+
+        return extent;
+    }
+
+    /// <summary>Lays an item out at the origin, and notes what with.</summary>
+    static float Arrange(LayoutBox box, FlexSizing sizing, FontSet fonts)
+    {
+        box.Arrangement = sizing;
+
+        return BlockLayout.Layout(
+            box,
+            0,
+            0,
+            sizing.ContainingWidth,
+            fonts,
+            sizing.Width,
+            assignedHeight: sizing.Height,
+            containingHeight: sizing.ContainingHeight,
+            loose: sizing.Loose,
+            natural: sizing.Natural);
     }
 }

@@ -324,6 +324,9 @@ The lesson generalises past the three: a corpus written alongside an engine test
   every height against zero, so an empty box at `height: 50%` counted as having none and the next box
   was drawn on top of it. The margin walks are handed the containing height for that alone.
   `block/percent_height_flow` measures it.
+- **What comes out of the two ends of such a box is the same set**, every margin in it. The walks for
+  the two each went through all of it, so empty blocks inside one another took twice as long with every
+  level. `WholeMargin` goes through it once.
 - **The same walk already collapsed through such a box when an ANCESTOR asked for its leading
   margin.** `LeadingMargin` and `TrailingMargin` both step over a self-collapsing child; it was only
   the sequential placement in `LayoutChildren` that did not, which is why the defect needed a box
@@ -881,6 +884,11 @@ says the specification was read correctly, which on four counts it had not been.
   being a percentage. `BlockLayout.Layout` takes the other kind as `loose`.
 - **Lines share out the container's height BEFORE items stretch**, so a stretched item in a wrapped
   row takes in what its line was given.
+- **An item is ASKED what it comes to and laid out only once.** A column wants the height of each item
+  before it can flex any of them, and then lays it out at another. Doing both doubled the work with every
+  container inside another, and one 24 deep took over a minute. `FlexLayout.Extent` keeps every answer
+  on the box, and `Place` lays an item out with the last sizing it was given. `NestingTests` holds it,
+  along with the row that is stretched, the ratio that is asked about first, and the empty block.
 - **A flex LINE is not a table row, and that was measured rather than reasoned.** It looks like one
   — items side by side, so a break through the middle seems certain to leave the shorter items'
   backgrounds on the page before and their content on the page after — and it was written as an

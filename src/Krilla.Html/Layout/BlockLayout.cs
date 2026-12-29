@@ -228,7 +228,8 @@ static class BlockLayout
                 fonts,
                 declared is null ? null : inner,
                 least,
-                most);
+                most,
+                declared is null && inner is not null);
 
             // With only a ratio to go by, how tall the items come to is asked first, because the
             // container may not be shorter than that, and then they are arranged in what it gets.
@@ -1349,14 +1350,36 @@ static class BlockLayout
         for (var index = box.Children.Count - 1; index >= 0; index--)
         {
             var child = box.Children[index];
-            margin = margin.Merge(TrailingMargin(child, containingWidth, inner));
 
             if (!IsSelfCollapsing(child, containingWidth, inner))
             {
-                break;
+                return margin.Merge(TrailingMargin(child, containingWidth, inner));
             }
 
-            margin = margin.Merge(LeadingMargin(child, containingWidth, inner));
+            margin = margin.Merge(WholeMargin(child, containingWidth));
+        }
+
+        return margin;
+    }
+
+    /// <summary>
+    /// Every margin in a box that collapses through itself, which is what comes out of both its ends
+    /// together.
+    /// </summary>
+    /// <remarks>
+    /// Its leading and its trailing margin merged come to the same, and each of those goes through the
+    /// whole box. Asked for one after the other they doubled the work with every empty box inside
+    /// another, and 30 of them took minutes.
+    /// </remarks>
+    static CollapsedMargin WholeMargin(LayoutBox box, float containingWidth)
+    {
+        var margin = CollapsedMargin
+            .Of(box.Style.MarginTop.Resolve(containingWidth))
+            .Merge(CollapsedMargin.Of(box.Style.MarginBottom.Resolve(containingWidth)));
+
+        foreach (var child in box.Children)
+        {
+            margin = margin.Merge(WholeMargin(child, containingWidth));
         }
 
         return margin;

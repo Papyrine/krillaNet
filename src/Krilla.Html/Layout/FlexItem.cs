@@ -87,6 +87,9 @@ sealed class FlexItem
     /// <summary>The cross size the item ended up with.</summary>
     public float Cross { get; set; }
 
+    /// <summary>What it is laid out with to come out at those two.</summary>
+    public FlexSizing Sizing { get; set; }
+
     /// <summary>Whether the flexible-length loop has settled this item.</summary>
     public bool Frozen { get; set; }
 
