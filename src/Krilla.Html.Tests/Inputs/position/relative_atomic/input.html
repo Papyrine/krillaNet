@@ -1,0 +1,48 @@
+<div class="row" id="block"><div class="box moved"></div></div>
+<div class="row" id="floats"><div class="box moved left"></div><div class="thin mark left"></div></div>
+<div class="row" id="far"><div class="box back right"></div><div class="thin mark right"></div></div>
+<div class="row" id="inline"><span class="box moved atom"></span><span class="thin mark atom"></span></div>
+<div class="row flex" id="flex"><div class="box moved"></div><div class="box mark"></div></div>
+<div class="row" id="cell">
+  <table>
+    <tr>
+      <td><div class="box mark"></div></td>
+      <td class="moved"><div class="box"></div></td>
+      <td><div class="box mark"></div></td>
+    </tr>
+  </table>
+</div>
+<div class="row" id="table"><table class="moved left"><tr><td><div class="box"></div></td></tr></table></div>
+<div class="row" id="parts">
+  <table class="left">
+    <tr class="moved"><td><div class="box"></div></td></tr>
+    <tr><td><div class="box mark"></div></td></tr>
+  </table>
+  <table class="left apart">
+    <thead class="moved"><tr><td><div class="box"></div></td></tr></thead>
+    <tbody><tr><td><div class="box mark"></div></td></tr></tbody>
+  </table>
+</div>
+<div class="row" id="percent">
+  <table class="left"><tr><td><div class="box mark"></div></td><td class="part"><div class="box"></div></td></tr></table>
+  <div class="box part left"></div>
+  <span class="box part atom inset"></span>
+</div>
+<div class="row" id="baselines">
+  <span class="atom"><div class="lower"><span class="box atom"></span></div></span>
+  <span class="box mark atom"></span>
+</div>
+<div class="row flex aligned" id="items">
+  <div><div class="lower"><span class="box atom"></span></div></div>
+  <div><span class="small mark atom"></span></div>
+</div>
+<div class="row" id="centred">
+  <table><tr><td class="tall"><div class="box lower"></div></td></tr></table>
+</div>
+<div class="row" id="nested">
+  <div class="left moved"><table class="moved"><tr><td class="moved"><div class="box"></div></td></tr></table></div>
+</div>
+<div class="row" id="sticky">
+  <table class="left"><tr><th class="stuck"><div class="box"></div></th><td><div class="box mark"></div></td></tr></table>
+  <div class="box stuck left"></div>
+</div>

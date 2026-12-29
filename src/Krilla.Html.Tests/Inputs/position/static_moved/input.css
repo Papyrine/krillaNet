@@ -1,0 +1,23 @@
+.row { width: 400px; height: 60px; margin-bottom: 10px; background: #eeeeee; }
+.shim { width: 30px; height: 20px; background: #999999; }
+.box { width: 40px; height: 10px; background: #3366cc; }
+.wide { width: 60px; background: #ddccee; }
+
+/* No offset on either axis, so it goes where flow would have put it. */
+.auto { position: absolute; width: 20px; height: 8px; background: #cc3333; }
+.large { width: 50px; height: 30px; background: #eeccaa; }
+/* One offset each, so only the other axis is static. */
+.down { top: 40px; }
+.across { left: 200px; }
+
+.left { float: left; }
+.atom { display: inline-block; }
+.flex { display: flex; }
+
+.moved { position: relative; left: 50px; top: 10px; }
+.anchor { position: relative; }
+.placed { position: absolute; left: 100px; top: 15px; }
+
+table { border-spacing: 2px; background: #dddddd; }
+td { background: #bbccbb; }
+.tall { height: 50px; vertical-align: middle; }

@@ -51,13 +51,22 @@ static class TableLayout
     /// inside <c>&lt;div align="center"&gt;</c> or <c>&lt;center&gt;</c>. A table is the box that
     /// alignment is nearly always written for, being narrower than its container by default.
     /// </param>
+    /// <param name="containingHeight">
+    /// The containing block's content height when that is definite, for a percentage height.
+    /// </param>
+    /// <param name="assignedHeight">
+    /// A content height the container decided on, caption included, for a table with none of its
+    /// own. A stretched flex item has one.
+    /// </param>
     public static float Layout(
         LayoutBox table,
         float x,
         float y,
         float containingWidth,
         FontSet fonts,
-        TextAlignKind? align = null)
+        TextAlignKind? align = null,
+        float? containingHeight = null,
+        float? assignedHeight = null)
     {
         var grid = TableGrid.Build(table);
 
@@ -98,8 +107,21 @@ static class TableLayout
 
         var marginLeft = ResolveMargin(style, containingWidth, surround, contentWidth, align);
         var borderBoxX = x + marginLeft;
+        var borderBoxWidth = contentWidth + surround;
         var contentX = borderBoxX + style.BorderLeft + paddingLeft;
-        var contentY = y + style.BorderTop + paddingTop;
+
+        // A caption goes OUTSIDE the table's border and padding and is as wide as they are. A top
+        // one moves the whole grid down, its border included, and a bottom one waits for the grid's
+        // height below.
+        var captionHeight = LayoutCaption(grid.Caption, borderBoxX, y, borderBoxWidth, fonts);
+        var gridY = y;
+
+        if (grid.Caption is {Style.CaptionSide: CaptionSideKind.Top})
+        {
+            gridY += captionHeight;
+        }
+
+        var contentY = gridY + style.BorderTop + paddingTop;
 
         // Column left edges, relative to the table's content box. The leading gap is the edge
         // spacing, which the separated model puts outside the first column as well as between.
@@ -111,46 +133,41 @@ static class TableLayout
             columnX[index + 1] = columnX[index] + widths[index] + spacingX;
         }
 
-        var top = 0f;
-
-        if (grid.Caption is {Style.CaptionSide: CaptionSideKind.Top} caption)
-        {
-            top = BlockLayout.Layout(caption, contentX, contentY, contentWidth, fonts);
-        }
-
         // The gap above the first row, which exists only when there is a row for it to be above.
-        if (grid.Rows.Count > 0)
-        {
-            top += spacingY;
-        }
+        var top = grid.Rows.Count > 0 ? spacingY : 0f;
 
         var natural = MeasureCells(grid, widths, contentWidth, spacingX, fonts);
         SetRowHeights(grid, natural, spacingY);
+
+        var surroundY = paddingTop + paddingBottom + style.BorderWidthY;
+        var wanted = BlockLayout.ClampHeight(
+            BlockLayout.Definite(style.Height, containingHeight, style, surroundY) ??
+            assignedHeight - captionHeight ??
+            0,
+            style,
+            surroundY,
+            containingHeight);
+
+        StretchRows(grid, wanted, spacingY);
         PlaceRows(grid, ref top, spacingY);
 
-        var contentHeight = top;
+        // Still more than the rows only when there were none to give it to.
+        var contentHeight = Math.Max(top, wanted);
+        var gridHeight = contentHeight + surroundY;
 
-        // Below the grid, and below the trailing edge spacing the grid already added — measured
-        // against Chrome, where a bottom caption sits exactly as far under the last row as a top
-        // one sits above the first.
         if (grid.Caption is {Style.CaptionSide: CaptionSideKind.Bottom} below)
         {
-            contentHeight += BlockLayout.Layout(
-                below,
-                contentX,
-                contentY + contentHeight,
-                contentWidth,
-                fonts);
+            below.Translate(0, gridHeight);
         }
 
         PlaceCells(grid, natural, widths, columnX, contentX, contentY, spacingX, spacingY);
         PlaceColumns(grid, widths, columnX, contentY);
         PlaceRowBoxes(grid, contentX, contentY, contentWidth, spacingX);
 
-        var borderBoxWidth = contentWidth + surround;
-        var borderBoxHeight = contentHeight + paddingTop + paddingBottom + style.BorderWidthY;
+        var borderBoxHeight = captionHeight + gridHeight;
 
         table.BorderBox = new(borderBoxX, y, borderBoxWidth, borderBoxHeight);
+        table.GridBox = new(borderBoxX, gridY, borderBoxWidth, gridHeight);
         table.ContentBox = new(contentX, contentY, contentWidth, contentHeight);
 
         // After placement, since every line is centred on a boundary two placed cells share.
@@ -541,7 +558,24 @@ static class TableLayout
     }
 
     /// <summary>
-    /// The width the caption forces the table to be at least.
+    /// Lays the caption out with its margin box at (<paramref name="x"/>, <paramref name="y"/>),
+    /// and returns the height that takes up, which is nothing when there is no caption.
+    /// </summary>
+    static float LayoutCaption(LayoutBox? caption, float x, float y, float width, FontSet fonts)
+    {
+        if (caption is null)
+        {
+            return 0;
+        }
+
+        var above = caption.Style.MarginTop.Resolve(width);
+        var used = BlockLayout.Layout(caption, x, y + above, width, fonts);
+
+        return above + used + caption.Style.MarginBottom.Resolve(width);
+    }
+
+    /// <summary>
+    /// The content width the caption forces the table to be at least.
     /// </summary>
     /// <remarks>
     /// Its MIN-content width, not its maximum: a table is never narrower than its caption's
@@ -556,9 +590,15 @@ static class TableLayout
             return 0;
         }
 
+        var style = grid.Table.Style;
+
+        // Less what the table has round its grid, because the caption is as wide as that is too.
         return IntrinsicWidths.Measure(caption, fonts).Min +
                caption.Style.MarginLeft.Resolve(0) +
-               caption.Style.MarginRight.Resolve(0);
+               caption.Style.MarginRight.Resolve(0) -
+               style.PaddingLeft.Resolve(0) -
+               style.PaddingRight.Resolve(0) -
+               style.BorderWidthX;
     }
 
     /// <summary>
@@ -727,14 +767,18 @@ static class TableLayout
                 fonts,
                 CellWidth(cell, widths, spacingX));
 
-            natural[index] = new(used, ContentExtent(cell.Box), FirstBaseline(cell.Box));
+            natural[index] = new(used, cell.Box.FlowHeight, FirstBaseline(cell.Box));
         }
 
         return natural;
     }
 
     /// <param name="Used">The cell's border-box height, which is what a row has to hold.</param>
-    /// <param name="Content">How much of it the content actually occupies.</param>
+    /// <param name="Content">
+    /// How much of it the content actually occupies, which is what is centred. A cell with
+    /// <c>height: 100px</c> holding one line is a hundred pixels tall and its content is eighteen, so
+    /// centring the first leaves the text against the top edge.
+    /// </param>
     /// <param name="Baseline">
     /// How far its first line's baseline sits below its border-box top, or null when it has no
     /// line to take one from.
@@ -777,32 +821,6 @@ static class TableLayout
         return null;
     }
 
-    /// <summary>
-    /// How far a cell's content actually reaches below its content edge.
-    /// </summary>
-    /// <remarks>
-    /// Not the same as the height layout gave the cell, and the difference is the whole reason this
-    /// exists: a cell with <c>height: 100px</c> holding one line of text is a hundred pixels tall
-    /// and its content is eighteen. Centring the height rather than the content leaves the text
-    /// against the top edge, looking as though vertical alignment were not implemented at all.
-    /// </remarks>
-    static float ContentExtent(LayoutBox box)
-    {
-        var bottom = box.ContentBox.Y;
-
-        foreach (var line in box.Lines)
-        {
-            bottom = Math.Max(bottom, line.Bounds.Bottom);
-        }
-
-        foreach (var child in box.Children)
-        {
-            bottom = Math.Max(bottom, child.BorderBox.Bottom);
-        }
-
-        return Math.Max(0, bottom - box.ContentBox.Y);
-    }
-
     /// <summary>The border-box width a cell gets: its columns, and the gaps it spans across.</summary>
     static float CellWidth(TableCell cell, float[] widths, float spacingX)
     {
@@ -832,6 +850,16 @@ static class TableLayout
             row.Height = row.Box.Style.Height.Kind == LengthKind.Absolute
                 ? Math.Max(0, row.Box.Style.Height.Value)
                 : 0;
+
+            row.Ask(row.Box.Style.Height);
+        }
+
+        foreach (var cell in grid.Cells)
+        {
+            if (cell.RowSpan == 1)
+            {
+                grid.Rows[cell.Row].Ask(cell.Box.Style.Height);
+            }
         }
 
         // The row's own baseline first, because a baseline-aligned cell's contribution to the
@@ -900,6 +928,130 @@ static class TableLayout
             }
         }
 
+    }
+
+    /// <summary>
+    /// Makes the rows taller until the grid's content is <paramref name="wanted"/> high.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A height on a table is the least it may be, so rows that already come to more are left
+    /// alone. What is over goes to the <c>tbody</c> sections, and reaches a header or a footer only
+    /// in a table without one. Each section takes it in proportion to its height, whatever its rows
+    /// declare, and then shares it out among them.
+    /// </para>
+    /// <para>
+    /// CSS 2.1 §17.5.3 leaves the distribution undefined, so all of it was measured.
+    /// <c>table/height</c> keeps the arrangements.
+    /// </para>
+    /// </remarks>
+    static void StretchRows(TableGrid grid, float wanted, float spacingY)
+    {
+        var sections = grid.Rows
+            .GroupBy(_ => _.Group)
+            .Select(_ => _.ToList())
+            .ToList();
+
+        var extra = wanted - spacingY - sections.Sum(_ => SectionHeight(_, spacingY) + spacingY);
+
+        if (sections.Count == 0 ||
+            extra <= 0)
+        {
+            return;
+        }
+
+        // Rows with no group round them are in an anonymous `tbody`.
+        var bodies = sections
+            .Where(_ => _[0].Group is null or {Style.Display: DisplayKind.TableRowGroup})
+            .ToList();
+
+        if (bodies.Count > 0)
+        {
+            sections = bodies;
+        }
+
+        var shares = Split(extra, sections.ConvertAll(_ => SectionHeight(_, spacingY)));
+
+        for (var index = 0; index < sections.Count; index++)
+        {
+            StretchSection(sections[index], shares[index], spacingY);
+        }
+    }
+
+    /// <summary>
+    /// Shares <paramref name="extra"/> among the rows of one section.
+    /// </summary>
+    /// <remarks>
+    /// Percentage rows first, up to the part of the section each asks for, and the rest to the rows
+    /// that asked for nothing. A row with a height in pixels keeps it for as long as there is any
+    /// other to grow, an empty one included.
+    /// </remarks>
+    static void StretchSection(List<TableRow> rows, float extra, float spacingY)
+    {
+        var height = SectionHeight(rows, spacingY) + extra;
+        var missing = new List<float>();
+        var unclaimed = 1f;
+
+        foreach (var row in rows)
+        {
+            // No more than the whole section between them, the first written coming first.
+            var claimed = Math.Min(row.Percentage, unclaimed);
+
+            unclaimed -= claimed;
+            missing.Add(Math.Max(0, claimed * height - row.Height));
+        }
+
+        var given = Math.Min(extra, missing.Sum());
+
+        Grow(rows, given, missing);
+
+        if (given >= extra)
+        {
+            return;
+        }
+
+        var growing = rows.FindAll(_ => _ is {IsFixed: false, Percentage: 0, Height: > 0});
+
+        if (growing.Count == 0)
+        {
+            growing = rows.FindAll(_ => _.Height == 0);
+        }
+
+        if (growing.Count == 0)
+        {
+            growing = rows;
+        }
+
+        Grow(growing, extra - given, growing.ConvertAll(_ => _.Height));
+    }
+
+    static float SectionHeight(List<TableRow> rows, float spacingY) =>
+        rows.Sum(_ => _.Height) + (rows.Count - 1) * spacingY;
+
+    static void Grow(List<TableRow> rows, float amount, List<float> weights)
+    {
+        var shares = Split(amount, weights);
+
+        for (var index = 0; index < rows.Count; index++)
+        {
+            rows[index].Height += shares[index];
+        }
+    }
+
+    /// <summary>
+    /// Splits <paramref name="amount"/> in proportion to <paramref name="weights"/>, or equally when
+    /// there is nothing to be in proportion to.
+    /// </summary>
+    static List<float> Split(float amount, List<float> weights)
+    {
+        var total = weights.Sum();
+
+        if (total == 0)
+        {
+            return weights.ConvertAll(_ => amount / weights.Count);
+        }
+
+        return weights.ConvertAll(_ => amount * _ / total);
     }
 
     /// <summary>Whether a cell's content is aligned on its row's baseline.</summary>
@@ -1075,10 +1227,22 @@ static class TableLayout
         {
             row.Box.BorderBox = new(left, contentY + row.Y, width, row.Height);
             row.Box.ContentBox = row.Box.BorderBox;
+            BlockLayout.Relocate(row.Box, width, null);
+        }
+
+        // A second time for a cell, whose own layout worked it out from the table's width. Measured:
+        // a percentage offset on a cell or a row is of the row, without the spacing at either end,
+        // and one on a group is of the table with it. A vertical one has nothing to be of, even in
+        // a row that declares a height, because that is only the least the row may be.
+        foreach (var cell in grid.Cells)
+        {
+            BlockLayout.Relocate(cell.Box, width, null);
         }
 
         foreach (var group in grid.Groups)
         {
+            BlockLayout.Relocate(group, contentWidth, null);
+
             var owned = grid.Rows.Where(_ => ReferenceEquals(_.Group, group)).ToList();
             if (owned.Count == 0)
             {

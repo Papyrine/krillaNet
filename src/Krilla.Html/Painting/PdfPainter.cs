@@ -391,25 +391,74 @@ static class PdfPainter
     /// The contexts <paramref name="box"/> paints, in the order Appendix E paints them.
     /// </summary>
     /// <remarks>
-    /// A STABLE sort on <see cref="ComputedStyle.StackingOrder"/>, which is what settles steps 6
-    /// and 7 between them: <c>auto</c> and <c>0</c> share step 6 and fall back to tree order,
-    /// which is the order <see cref="Hoisted"/> already yields. An unstable sort would reorder
-    /// them arbitrarily and be right on every arrangement where no two share a level.
+    /// By <see cref="ComputedStyle.StackingOrder"/> and then by document order, which is what
+    /// settles steps 6 and 7 between them: <c>auto</c> and <c>0</c> share step 6 and fall back to
+    /// tree order. Read off <see cref="LayoutBox.Order"/> rather than taken from the walk, which
+    /// reaches a box's children, floats, inline-blocks and absolute boxes one list at a time.
     ///
     /// Empty when <paramref name="collects"/> is false, which is the case for a positioned box
     /// that establishes no context: what is inside it belongs to the walk that found it.
     /// </remarks>
-    static List<LayoutBox> Ordered(LayoutBox box, bool collects)
+    static List<HoistedBox> Ordered(LayoutBox box, bool collects)
     {
-        if (collects)
+        if (!collects)
         {
-            return Hoisted(box)
-                .OrderBy(_ => _.Style.StackingOrder)
-                .ToList();
+            return [];
         }
 
-        return [];
+        var hoisted = new List<HoistedBox>();
+        Hoist(box, null, null, hoisted);
+
+        return hoisted
+            .OrderBy(_ => _.Style.StackingOrder)
+            .ThenBy(_ => _.Box.Order)
+            .ToList();
     }
+
+    /// <summary>
+    /// A box painted away from the one that holds it, and the clips it takes along.
+    /// </summary>
+    readonly record struct HoistedBox(LayoutBox Box, ClipChain? Clips)
+    {
+        public ComputedStyle Style => Box.Style;
+    }
+
+    /// <summary>
+    /// The boxes clipping something, innermost first.
+    /// </summary>
+    /// <remarks>
+    /// Carried because the painting is not nested the way the boxes are. A clip pushed around a
+    /// box's own phases reaches what is painted in them, and a float or a positioned box is not.
+    /// </remarks>
+    sealed record ClipChain(LayoutBox Box, ClipChain? Outer)
+    {
+        /// <summary>What clips the contents of <paramref name="box"/>, itself included.</summary>
+        public static ClipChain? Inside(LayoutBox box, ClipChain? outer)
+        {
+            if (box.ClipsOverflow)
+            {
+                return new(box, outer);
+            }
+
+            return outer;
+        }
+    }
+
+    /// <summary>Paints something under every clip in a chain.</summary>
+    static void Clipped(Surface surface, ClipChain? clips, Action paint)
+    {
+        if (clips is null)
+        {
+            paint();
+            return;
+        }
+
+        using var _ = Clip(surface, clips.Box);
+        Clipped(surface, clips.Outer, paint);
+    }
+
+    static void PaintContext(Surface surface, HoistedBox hoisted, PageSlice page) =>
+        Clipped(surface, hoisted.Clips, () => PaintContext(surface, hoisted.Box, page));
 
     /// <summary>
     /// Paints one hoisted box, and anything that establishes a context inside it.
@@ -418,7 +467,7 @@ static class PdfPainter
     /// <para>
     /// The recursion through <see cref="PaintStack"/> is what keeps a stacking context's contents
     /// INSIDE it. A positioned box is flattened to the page, which is Appendix E's rule and what
-    /// <see cref="Hoisted"/> does; a box establishing a context is not, because everything under it
+    /// <see cref="Hoist"/> does; a box establishing a context is not, because everything under it
     /// has to be composited as one group before that group is faded, and because a
     /// <c>z-index</c> inside it is measured against its siblings rather than against the page —
     /// which is what stops a descendant at <c>z-index: 100</c> climbing over a context its parent
@@ -505,7 +554,7 @@ static class PdfPainter
     }
 
     /// <summary>
-    /// Every positioned box under <paramref name="box"/>, in document order.
+    /// Collects every box under <paramref name="box"/> that is painted apart from it.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -521,69 +570,70 @@ static class PdfPainter
     /// than against its own ancestor. The one thing that stops the walk is a box that DOES
     /// establish a context, whose contents are that context's to order and to composite.
     /// </para>
+    /// <para>
+    /// A float and an inline-block are collected like any other box. Painting one in its own phase
+    /// instead puts a later sibling over it, which is only seen once it has been moved onto one.
+    /// </para>
+    /// <para>
+    /// <paramref name="clips"/> is what clips the box's surroundings, and
+    /// <paramref name="anchored"/> what clips the nearest positioned ancestor. An absolute box takes
+    /// the second: CSS clips it by its containing block and what is around that, so a static
+    /// <c>overflow</c> box on the way there lets it out. A fixed one is anchored to the page and
+    /// takes neither.
+    /// </para>
     /// </remarks>
-    static IEnumerable<LayoutBox> Hoisted(LayoutBox box)
+    static void Hoist(LayoutBox box, ClipChain? clips, ClipChain? anchored, List<HoistedBox> into)
     {
+        clips = ClipChain.Inside(box, clips);
+
+        if (box.Style.IsPositioned)
+        {
+            anchored = clips;
+        }
+
         foreach (var child in box.Children)
         {
-            if (child.Style.IsPositioned || child.Style.CreatesStackingContext)
-            {
-                yield return child;
-
-                // Not descended into when it establishes a context: whatever is positioned inside
-                // it belongs to that context and is collected by the walk over it instead.
-                if (child.Style.CreatesStackingContext)
-                {
-                    continue;
-                }
-            }
-
-            foreach (var positioned in Hoisted(child))
-            {
-                yield return positioned;
-            }
+            Visit(child, clips);
         }
 
         foreach (var floated in box.Floats)
         {
-            foreach (var positioned in Hoisted(floated.Box))
-            {
-                yield return positioned;
-            }
+            Visit(floated.Box, clips);
         }
 
-        // An inline-block hangs off a line rather than off Children, and a positioned box declared
-        // inside one belongs to this context all the same.
+        // An inline-block hangs off a line rather than off Children.
         foreach (var line in box.Lines)
         {
             foreach (var atomic in line.Boxes)
             {
-                foreach (var positioned in Hoisted(atomic))
-                {
-                    yield return positioned;
-                }
+                Visit(atomic, clips);
             }
         }
 
-        // An absolute box hangs off the box that DECLARED it rather than off its children, so this
-        // is the branch nearly every one of them arrives through — and it needs the same guard the
-        // child walk has. Without it a context reached this way is collected AND descended into,
-        // which paints everything positioned inside it twice: once inside the context where it
-        // belongs, and once flattened onto the page where its own level is compared against the
-        // page's rather than against its siblings'. `position/z_index`'s last two rows found it.
+        // An absolute box hangs off the box that DECLARED it, so this is where nearly every one of
+        // them is met.
         foreach (var entry in box.Positioned)
         {
-            yield return entry.Box;
+            Visit(entry.Box, entry.Box.Style.Position == PositionKind.Fixed ? null : anchored);
+        }
 
-            if (entry.Box.Style.CreatesStackingContext)
+        void Visit(LayoutBox inner, ClipChain? around)
+        {
+            if (inner.Style.PaintsApart)
             {
-                continue;
+                into.Add(new(inner, around));
+
+                // Not descended into when it establishes a context: whatever is positioned inside
+                // it belongs to that context and is collected by the walk over it instead. Doing
+                // both paints it twice, the second time with its level compared against the page's
+                // rather than against its siblings'. `position/z_index`'s last two rows found it.
+                if (inner.Style.CreatesStackingContext)
+                {
+                    return;
+                }
             }
 
-            foreach (var positioned in Hoisted(entry.Box))
-            {
-                yield return positioned;
-            }
+            Hoist(inner, around, anchored, into);
         }
     }
 
@@ -653,18 +703,23 @@ static class PdfPainter
     /// <para>
     /// Called again for each float and each positioned box, which Appendix E paints as though they
     /// established stacking contexts. Their positioned descendants do not come with them: those
-    /// belong to the parent context, which is why <see cref="Hoisted"/> flattens the whole page
-    /// into one list rather than nesting.
+    /// belong to the parent context, which is why <see cref="Hoist"/> flattens the whole page into
+    /// one list rather than nesting. Nor does a float or an inline-block that is positioned itself,
+    /// which is in that list too.
     /// </para>
     /// </remarks>
     static void PaintLayer(Surface surface, LayoutBox root, PageSlice page, bool decorated = false)
     {
         Backgrounds(surface, root, page, decorate: !decorated);
 
-        foreach (var floated in Floats(root))
+        foreach (var (floated, clips) in Floats(root, null))
         {
-            using var fade = Fade(surface, floated);
-            PaintLayer(surface, floated, page);
+            if (floated.Style.PaintsApart)
+            {
+                continue;
+            }
+
+            Clipped(surface, clips, () => PaintLayer(surface, floated, page));
         }
 
         Inlines(surface, root, page);
@@ -1492,12 +1547,12 @@ static class PdfPainter
     /// element to belong to — generated content and an anonymous box both reach here with no
     /// selector, and neither is something a reader is meant to meet.
     /// </remarks>
-    static TagSpan Mark(Surface surface, PageSlice page, string? selector, bool text)
+    static TagSpan Mark(Surface surface, PageSlice page, string? selector, int order, bool text)
     {
         if (page.Tags is {} tags &&
             selector is {} named)
         {
-            return new(surface, tags, named, text ? surface.BeginText() : surface.BeginContent());
+            return new(surface, tags, named, order, text ? surface.BeginText() : surface.BeginContent());
         }
 
         return default;
@@ -1513,12 +1568,12 @@ static class PdfPainter
     /// shape and stays an artifact — and the identifier is recorded apart from the item's own text,
     /// because the two hang from different nodes of the item.
     /// </remarks>
-    static TagSpan Label(Surface surface, PageSlice page, string? selector)
+    static TagSpan Label(Surface surface, PageSlice page, string? selector, int order)
     {
         if (page.Tags is {} tags &&
             selector != null)
         {
-            return new(surface, tags, selector, surface.BeginText(), marker: true);
+            return new(surface, tags, selector, order, surface.BeginText(), marker: true);
         }
 
         return Artifact(surface, page);
@@ -1553,7 +1608,7 @@ static class PdfPainter
             return default;
         }
 
-        return new(surface, null, null, surface.BeginArtifact(kind, bounds));
+        return new(surface, null, null, 0, surface.BeginArtifact(kind, bounds));
     }
 
     /// <summary>One open marked-content span, or nothing.</summary>
@@ -1565,6 +1620,7 @@ static class PdfPainter
         Surface? surface,
         DocumentTags? tags,
         string? selector,
+        int order,
         TagIdentifier identifier,
         bool marker = false) :
         IDisposable
@@ -1587,11 +1643,11 @@ static class PdfPainter
 
             if (marker)
             {
-                tags.RecordMarker(selector!, identifier);
+                tags.RecordMarker(selector!, order, identifier);
                 return;
             }
 
-            tags.Record(selector!, identifier);
+            tags.Record(selector!, order, identifier);
         }
     }
 
@@ -1632,7 +1688,7 @@ static class PdfPainter
     {
         var style = box.Style;
 
-        if (style.Overflow == OverflowKind.Visible)
+        if (!box.ClipsOverflow)
         {
             return default;
         }
@@ -1705,7 +1761,7 @@ static class PdfPainter
             box.Style.Visibility == VisibilityKind.Visible)
         {
             using var resumed = Resume(surface, box, box.BorderBox, page);
-            using var image = Mark(surface, page, box.Selector ?? owner, text: false);
+            using var image = Mark(surface, page, box.Selector ?? owner, box.Order, text: false);
 
             PaintReplaced(surface, replaced, box.ContentBox, box.Style);
         }
@@ -1777,7 +1833,7 @@ static class PdfPainter
                         }
                     }
 
-                    using (Mark(surface, page, run.Selector ?? owner, text: true))
+                    using (Mark(surface, page, run.Selector ?? owner, run.Order, text: true))
                     {
                         PaintRun(surface, run);
                     }
@@ -1825,7 +1881,7 @@ static class PdfPainter
                 // A marker image is decoration rather than content: it stands in for a bullet, and
                 // the list's own tag already says the item is one.
                 using var span = image.Decorated
-                    ? Mark(surface, page, image.Selector ?? owner, text: false)
+                    ? Mark(surface, page, image.Selector ?? owner, image.Order, text: false)
                     : Artifact(surface, page);
 
                 PaintInlineImage(surface, image);
@@ -1834,10 +1890,14 @@ static class PdfPainter
             // Appendix E step 7.2.1: an inline-block paints as though it established a stacking
             // context, so its whole subtree goes down here as one unit rather than being spread
             // across this layer's phases. Its positioned descendants are the exception, and are
-            // collected by `Hoisted` into the page's own list.
+            // collected by `Hoist` into the page's own list, as it is itself when positioned.
             foreach (var atomic in line.Boxes)
             {
-                using var fade = Fade(surface, atomic);
+                if (atomic.Style.PaintsApart)
+                {
+                    continue;
+                }
+
                 PaintLayer(surface, atomic, page);
             }
         }
@@ -1885,10 +1945,10 @@ static class PdfPainter
     /// <remarks>
     /// A positioned child is in this list in the box tree — <c>position: relative</c> leaves a box
     /// in flow — and out of the layer for painting, because Appendix E's steps 3 and 7 are both
-    /// about NON-positioned descendants. <see cref="Hoisted"/> collects it instead.
+    /// about NON-positioned descendants. <see cref="Hoist"/> collects it instead.
     /// </remarks>
     static IEnumerable<LayoutBox> InFlow(LayoutBox box) =>
-        box.Children.Where(_ => _.Style is {IsPositioned: false, CreatesStackingContext: false});
+        box.Children.Where(_ => !_.Style.PaintsApart);
 
     /// <summary>
     /// Every float in a layer, in tree order, gathered across the whole in-flow subtree rather
@@ -1903,12 +1963,16 @@ static class PdfPainter
     /// produced. Two floats settle against each other only when one is too wide to fit and
     /// overflows the other, so no corpus scenario measures their relative order and the safe
     /// choice is the one that changes nothing.
+    ///
+    /// Each with the clips around it, which its own phase puts it outside of.
     /// </remarks>
-    static IEnumerable<LayoutBox> Floats(LayoutBox box)
+    static IEnumerable<HoistedBox> Floats(LayoutBox box, ClipChain? clips)
     {
+        clips = ClipChain.Inside(box, clips);
+
         foreach (var child in InFlow(box))
         {
-            foreach (var floated in Floats(child))
+            foreach (var floated in Floats(child, clips))
             {
                 yield return floated;
             }
@@ -1916,7 +1980,7 @@ static class PdfPainter
 
         foreach (var floated in box.Floats)
         {
-            yield return floated.Box;
+            yield return new(floated.Box, clips);
         }
     }
 
@@ -2081,10 +2145,11 @@ static class PdfPainter
         {
             if (!shadow.Inset)
             {
-                PaintShadow(surface, style, box.BorderBox, shadow);
+                PaintShadow(surface, style, box.Frame, shadow);
             }
         }
 
+        using var clear = ClearOfRules(surface, box);
 
         // The colour first and the image over it: they are two layers of one background rather
         // than alternatives, so a translucent gradient shows the colour through it.
@@ -2154,6 +2219,56 @@ static class PdfPainter
 
             using var path = builder.Build();
             surface.SetFill(fill).DrawPath(path);
+        }
+    }
+
+    /// <summary>
+    /// The clip that keeps the background of a collapsed table's cell, row or group off the rules
+    /// already painted around it, or nothing.
+    /// </summary>
+    /// <remarks>
+    /// Each cell's padding box, for a row and a group as much as for a cell: the frame shows
+    /// between the cells of a row that was moved, where the rule would have been. Measured, and
+    /// <c>table/collapse_layers</c> keeps it.
+    /// </remarks>
+    static LayerScope ClearOfRules(Surface surface, LayoutBox box)
+    {
+        if (!box.ClearsRules)
+        {
+            return default;
+        }
+
+        using var builder = new PathBuilder();
+        var any = false;
+        Add(box);
+
+        // A row with no cell in it has nothing to paint through, and an empty path is refused.
+        if (!any)
+        {
+            return default;
+        }
+
+        using var path = builder.Build();
+        return new(surface.PushClip(path));
+
+        void Add(LayoutBox part)
+        {
+            if (part.Style.Display != DisplayKind.TableCell)
+            {
+                foreach (var child in part.Children)
+                {
+                    Add(child);
+                }
+
+                return;
+            }
+
+            var area = Area(part, BoxArea.Padding);
+            var (left, top) = (Snap(area.X), Snap(area.Y));
+
+            builder.AddRectangle(
+                Rectangle.FromSize(left, top, Snap(area.Right) - left, Snap(area.Bottom) - top));
+            any = true;
         }
     }
 
@@ -2408,8 +2523,8 @@ static class PdfPainter
 
         return area switch
         {
-            BoxArea.Border => box.BorderBox,
-            BoxArea.Padding => box.BorderBox.Deflate(
+            BoxArea.Border => box.Frame,
+            BoxArea.Padding => box.Frame.Deflate(
                 style.BorderTop,
                 style.BorderRight,
                 style.BorderBottom,
@@ -2510,7 +2625,7 @@ static class PdfPainter
         }
 
         var radii = RoundedBox
-            .Resolve(style, box.BorderBox)
+            .Resolve(style, box.Frame)
             .Deflate(style.BorderTop, style.BorderRight, style.BorderBottom, style.BorderLeft);
 
         using var clipBuilder = new PathBuilder();
@@ -2608,9 +2723,9 @@ static class PdfPainter
         // trapezia and the patterned edges all measure from this rectangle, and snapping only the
         // inner one would leave a uniform border a fraction of a pixel wider on one side than the
         // other.
-        var left = Snap(box.BorderBox.X);
-        var top = Snap(box.BorderBox.Y);
-        var outer = new Rect(left, top, Snap(box.BorderBox.Right) - left, Snap(box.BorderBox.Bottom) - top);
+        var left = Snap(box.Frame.X);
+        var top = Snap(box.Frame.Y);
+        var outer = new Rect(left, top, Snap(box.Frame.Right) - left, Snap(box.Frame.Bottom) - top);
 
         // The padding box, which is where all four mitres converge. Clamped so that a border
         // thicker than the box it surrounds collapses to a degenerate inner rectangle rather than
@@ -3242,7 +3357,7 @@ static class PdfPainter
         // be announcing what the list's own tag already said, where "3." says which item this is.
         if (marker.Run is {} run)
         {
-            using var label = Label(surface, page, box.Selector);
+            using var label = Label(surface, page, box.Selector, box.Order);
 
             PaintRun(surface, run);
             return;
@@ -3457,7 +3572,7 @@ static class PdfPainter
         {
             if (page.Tags is {} external)
             {
-                external.Record(anchor.Selector, surface.AddTaggedLink(bounds, href));
+                external.Record(anchor.Selector, run.Order, surface.AddTaggedLink(bounds, href));
                 return;
             }
 
@@ -3472,7 +3587,7 @@ static class PdfPainter
 
         if (page.Tags is {} tags)
         {
-            tags.Record(anchor.Selector, surface.AddTaggedLink(bounds, index, target));
+            tags.Record(anchor.Selector, run.Order, surface.AddTaggedLink(bounds, index, target));
             return;
         }
 

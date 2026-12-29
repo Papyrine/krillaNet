@@ -191,7 +191,7 @@ Three structural points worth knowing before changing anything:
 
 - **Layout needs the native, for shaping only.** `FontFace` reads its metrics out of the font bytes in managed code and `ImageData` reads image sizes from file headers, but `FontFace.Shape` calls through to krilla's rustybuzz. That crossing is unavoidable — measuring text correctly means shaping it — and it ended the earlier property that layout ran without a Rust toolchain.
 - **Nothing applies its own vertical margins.** `BlockLayout.Layout` is handed the top of the border box; the caller consults `LeadingMargin` first. Margins collapse through nesting, so the margin above a box may have come from a grandchild, and only the ancestor placing it can know the final value.
-- **An absolute box is positioned in a second pass.** `AbsoluteLayout` runs after flow, because an absolute box is measured against an ancestor that is sized by flowing the very children that may declare it. `LayoutBox.Positioned` holds them against the box that DECLARED them — which is what knows their static position, where flow would have put them and where they go when their offsets are auto — while the containing block is found by walking the ancestor chain in that second pass.
+- **An absolute box is positioned in a second pass.** `AbsoluteLayout` runs after flow, because an absolute box is measured against an ancestor that is sized by flowing the very children that may declare it. `LayoutBox.Positioned` holds them against the box that DECLARED them — which is what knows their static position, where flow would have put them and where they go when their offsets are auto — while the containing block is found by walking the ancestor chain in that second pass. A relative box is moved in the same pass, so nothing in flow ever sees its offset.
 - **A float is out of flow but not out of the tree.** `LayoutBox.Floats` holds them, apart from `Children`, each with the index of the in-flow child it was declared before — a float starts at the flow position it was written at, not at the top of its container. Keeping them out of `Children` preserves the rule that a block container is all-block or all-inline, which a float inside a paragraph would otherwise break. `Descendants()`, `Translate` and the painter all still walk them.
 - **Images do not fetch over the network**, and that is a security default rather than a missing feature — converting an untrusted document would otherwise issue requests to whatever hosts it names. `HtmlOptions.ImageResolver` is where a caller takes that decision explicitly, and `LocalImages`/`WebImages` (`ImagePolicy`) bound what any resolver may load. The policy is checked in `ImageStore.Resolve` *before* the resolver runs, which is the whole point: a caller-supplied resolver that fetches is the one with something to constrain, and a refused source is never requested. `data:` is ungated — its bytes are already in the document.
 - **`OnDiagnostic` reports only the deliberate sites, never every unrecognised declaration.** The signal worth having is "recognised, and not rendered the way a browser would" — `display: grid`, a presentational attribute, an image that resolved to nothing. Reporting unknown CSS too would bury that under the `cursor` and `content` an ordinary stylesheet carries, and would cost the invariant its meaning: **a conversion that reports nothing laid out every construct in the document the way a browser would.** `UnsupportedCss` holds the table of what to report and `UnsupportedAttributes` the presentational attributes; both run only when `DocumentContext.Reports` is true, because the scan costs a cascade lookup per property per element and a caller who is not subscribed should not pay for it. Two rules keep the false-positive rate at zero, and both were arrived at by finding the false positives first: a value that is a **no-op** is silent (`float: none` in a reset stylesheet renders exactly as asked), and so is anything the **default stylesheet** supplies rather than the document. Origin cannot be tested directly; `ComputeCascadedStyle` does not expose it, the same limitation `Inputs/flatten.css` works around — and there is nothing exempted by name any more. `hr` was the single case that needed it, exempted from border-style reporting because AngleSharp's built-in sheet makes every plain `<hr>` `inset`; implementing the four bevelled styles removed the entry that would have fired, and with it the exemption. **An exemption by element name is a sign the property is unimplemented, not a sign the report is wrong**, which is worth knowing before adding a second one.
@@ -209,7 +209,7 @@ It records two independent measurements, and **asserts neither**:
 - **`reference.boxes.json`** — the browser's `getBoundingClientRect()` per element, against our box tree. Integer-exact, localising ("this paragraph is 14px low" is a defect report), and — the practical reason it leads — computable without the native library, so it works on a machine with no Rust toolchain.
 - **`reference_0001.png`** — pixels, via AbsoluteError and SSIM.
 
-**Box geometry currently sits at zero across all 167 scenarios, with nothing unmatched**, and 117
+**Box geometry currently sits at zero across all 185 scenarios, with nothing unmatched**, and 135
 read SSIM 1.0000. Several got there by finding a defect first, which is the argument for adding a
 scenario for anything the engine implements rather than only for what it implements well:
 `block/anonymous` found trailing inline content hoisted above a block sibling, `position/fixed`
@@ -233,8 +233,8 @@ and refuted for every scenario whose text is 16px. FOUR are the browser's rather
 its printer drops a margin the same layout keeps; `block/background_repeat` (0.9842), where it blurs
 a spaced background's tile edges; and `block/translucent`'s `AE`, which is a one-unit rounding
 difference in alpha compositing. A scenario reading SSIM 1.0000 is not necessarily
-pixel-identical — thirty-four differ on a scattering of antialiased pixels, which is what `AE` is
-there to show. Eighty-three are identical outright.
+pixel-identical — thirty-five differ on a scattering of antialiased pixels, which is what `AE` is
+there to show. A hundred are identical outright.
 
 **The unmatched count is an assertion, not a statistic.** `BaselineHealthTests.EveryElementIsMeasured`
 requires every element the browser laid out to have a box on this side. It closes the same hole
@@ -305,6 +305,23 @@ The lesson generalises past the three: a corpus written alongside an engine test
   own, everything after it sat 90px down where 50 belongs. The box keeps the position the PARTIAL
   collapse gave it, which is what a browser reports for it, and the flow position returns to where
   the margin started.
+- **A box with a formatting context of its own keeps its children's margins INSIDE it**, at both ends
+  (§8.3.1). None of them did. `LayoutChildren` skipped the first margin as one the ancestor had
+  applied and let the last one out for whoever came next to apply, and nobody does either for a
+  float, an inline-block, an absolute box, a flex item or a cell, so both were lost: a `<p>` in a
+  table cell had no margin at all. An `overflow` box moved them outside itself instead, and a flex
+  container applied its items' margins twice. Whether a box is one is known two ways, and both are
+  needed. An in-flow one is asked, through `LayoutBox.EstablishesContext`; the rest are recognised by
+  being laid out with no float context, which `LayoutChildren` is told as `contains`.
+  `block/context_margins` measures each kind of box and what follows it. Every earlier scenario
+  passed either way, `flatten.css` having removed the default margins that would have shown it.
+- **A cell's content height has to be RECORDED, not read back off its children.** A margin kept
+  inside belongs to no box, so measuring to the last child's border edge centres the cell's content
+  too low by half of it. `LayoutBox.FlowHeight` carries it.
+- **A last child's margin gets out only where the box's height is its CONTENT's.** A `min-height`
+  that raises the height or a `max-height` that lowers it stops the margin, which is then lost: the
+  box's height is the limit, and nothing is added inside it. An `aspect-ratio` stops it even where it
+  asks for exactly the content's height. `block/limited_height_margins` measures it.
 - **The same walk already collapsed through such a box when an ANCESTOR asked for its leading
   margin.** `LeadingMargin` and `TrailingMargin` both step over a self-collapsing child; it was only
   the sequential placement in `LayoutChildren` that did not, which is why the defect needed a box
@@ -337,6 +354,12 @@ Every rule here was measured out of headless Chrome before it was written, becau
 
 - **A float shortens LINE boxes, never block boxes.** A block in normal flow beside a float keeps its full width and simply overlaps it — only the lines inside it wrap. This is the single most surprising thing about floats and the easiest to get plausibly wrong: narrowing the block looks right on a page of prose and is wrong the moment the block has a background. `float/basic` measures it with `#block`.
 - **Everything is measured to the MARGIN box.** Line shortening, float-against-float placement, and `clear` all use it. A float with `margin-right: 20px` holds text 20px further away, and `clear` past a float with a bottom margin lands below the margin, not the border. `FloatContext` stores margin boxes for this reason and nothing in it deals in border boxes.
+- **The flow position is BELOW the margin of the block before it.** That margin is still pending when a float is met, since it may yet collapse with the next block's, and a float started at the block's border edge instead sits too high by all of it. The same number is an absolute box's static position. `float/flow_position` measures both this and the next one.
+- **A float with no height still goes beside the float before it.** The band is half-open, so a zero-height query overlaps nothing and the float landed at the left edge under its neighbour. `FloatContext.Place` asks about a thin slice instead; the float itself still takes up no room.
+- **What is declared after the last child has an index equal to the number of CHILDREN.** The last
+  flush was handed the number of floats, so it placed them only where the two counts happened to
+  agree, and a float or an absolute box after two siblings came out at the corner of the page with no
+  size. `float/trailing` measures it.
 - **The flow position is where the margin box goes, not the border box.** Adding the top margin when choosing the position AND again when translating the box into place puts a float with `margin-top: 10px` twenty pixels down. It cost a debugging round; `float/basic` would not have caught it, because its floats have no margins.
 - **A line is shortened by the floats its box OVERLAPS, not by those under its top edge.** The two readings agree on every arrangement where floats begin and end on line boundaries, which is nearly all of them, and diverge when a float starts midway down a line. The discriminating case is the last in `FloatGeometryTests`: sampling at the top alone puts that line 150px too far left. The band is sampled over the strut height, since the real line height is not known until the line has been filled.
 - **A box that establishes a formatting context grows to contain its floats; nothing else does.** In `float/basic` the root reaches 304px to enclose a float hanging out of a wrapper that ends at 260px, and the wrapper stays 260px. `BlockLayout` keys this off whether it created the `FloatContext` rather than off a separate flag, which makes the root, a float, and a table cell all behave correctly for the same reason.
@@ -346,11 +369,11 @@ Every rule here was measured out of headless Chrome before it was written, becau
 
 ## Traps in positioning
 
-Measured out of Chrome before being written, the same as the float rules. `PositionGeometryTests` keeps the ten arrangements they were derived from; the `position/` corpus scenarios measure them in pixels.
+Measured out of Chrome before being written, the same as the float rules. `PositionGeometryTests` keeps the twelve arrangements they were derived from; the `position/` corpus scenarios measure them in pixels.
 
 - **The containing block is the ancestor's PADDING box.** Not its border box and not its content box. A parent with neither border nor padding cannot distinguish the three, which is why `position/absolute` gives its frame both — an absolute box at `top: 0; left: 0` lands inside the border and outside the padding.
 - **A static ancestor in between contributes nothing.** Its position, margins and padding are skipped entirely on the way to the nearest positioned ancestor. Walking to the DOM parent instead is a plausible reading of "containing block" and is wrong by exactly that ancestor's offset, which is what `position/anchors` measures with a 30px margin.
-- **A percentage offset resolves per axis**: `left` and `right` against the containing block's WIDTH, `top` and `bottom` against its HEIGHT. Unlike a percentage on `top` in relative positioning, which resolves against width like every other one. A square container hides the difference, so `position/anchors` deliberately uses one that is not square.
+- **A percentage offset resolves per axis**: `left` and `right` against the containing block's WIDTH, `top` and `bottom` against its HEIGHT. Relative positioning is the same, with one exception below. A square container hides the difference, so `position/anchors` deliberately uses one that is not square.
 - **The available width for shrink-to-fit is what the OFFSETS leave**, not the whole containing block. CSS 2.1 §10.3.7 subtracts both offsets before the shrink-to-fit minimum, so a box at `left: 50%` wraps where the same content at `left: 0` does not. Passing the full width makes every offset box one line too short and as much too wide — caught by `position/anchors`, not by any probe case, because the probe cases had short text.
 - **A FIXED box skips every ancestor, positioned or not.** Its containing block is the initial one, which in paged media is the page. That is the single thing distinguishing it from an absolute box, so `AbsoluteLayout` carries the initial containing block down alongside the accumulated one — treating the two alike is wrong by exactly the nearest positioned ancestor's offset, which is invisible whenever there is none. `position/fixed` is the scenario that has one.
 - **A FIXED box is drawn on EVERY page, and that is a painting rule rather than a layout one.** CSS 2.1 §9.6.1 says so and Chromium's printer agrees, which `page/fixed_repeat` measures across three sheets. It costs one transform: everything on a page is painted through a translate that has already subtracted the page's top, so adding the top back puts the box at the same place on every sheet. The corpus can only see it in PIXELS — the box harvest runs against one continuous layout, so the browser reports such a box exactly once and an engine drawing it on page one alone matches the geometry comparison perfectly.
@@ -361,8 +384,17 @@ Measured out of Chrome before being written, the same as the float rules. `Posit
 - **BOTH axes stretch, which is what makes the auto-margin rule symmetric.** An auto width spans `left` to `right` and an auto height spans `top` to `bottom` — CSS 2.1 §10.6.4 solves the equation for the height rather than for a margin — so in either case the box already fills the gap and there is no slack for a margin to absorb. `Definite` gates the auto-margin branch on a declared size for exactly that reason, and it is the same test on both axes.
 - **The gap the offsets leave is a MARGIN-box extent.** The box's own padding and border sit inside it, so the surround comes OUT of the stretched height rather than being added to it — true whatever `box-sizing` says, the number never having been a declared one for that property to reinterpret.
 - **`bottom` and `right` name the edge the box moves AWAY from.** In relative positioning `bottom: 5px` lifts a box; in absolute positioning it measures the gap from the containing block's bottom edge, so the box has to be sized before it can be placed.
-- **Relative positioning is applied to the whole subtree at the end of `BlockLayout.Layout`**, after the height has been returned. It changes no measurement: siblings sit where they would have, the parent keeps its height, and the float context keeps the pre-offset entry for any float inside — which is also correct, since content outside flows as though the offset never happened.
-- **Positioned boxes are painted from the root, not where they were declared.** They belong to the page's stacking layer rather than to their parent's flow position, and painting one inside its declaring parent buries it under any later sibling. That burial is the normal case rather than a corner one, because the box an absolute is anchored to is frequently an ancestor of the sibling that covers it. `PdfPainter.Hoisted` collects them in tree order — RELATIVE boxes too, which stay in flow and are still out of Appendix E's steps 3 and 7. It flattens the whole page into one list rather than nesting, which is Appendix E's own rule: a positioned descendant of a float, or of another positioned box, belongs to the parent stacking context.
+- **A relative offset is recorded during flow and applied after it**, by the same pass that places absolute boxes. It changes no measurement: siblings sit where they would have, the parent keeps its height, and the float context keeps the pre-offset entry for any float inside, content outside flowing as though the offset never happened.
+- **Applying it at the end of `BlockLayout.Layout` is right only for a box laid out where it belongs.** A float, an inline-block and a table cell are laid out at the origin and then moved by the difference between their place and where they are, and that difference includes the offset, so it was cancelled. It also reached what a parent reads out of the subtree: the baseline of an inline-block or a flex item, and the content a cell centres. `position/relative_atomic` measures both halves.
+- **A row and a row group take an offset too, and neither goes through `BlockLayout.Layout`.** `TableLayout.PlaceRowBoxes` records theirs. A percentage on a row or a cell is of the ROW, which leaves out the spacing at either end, and one on a group is of the table with it.
+- **A percentage `top` or `bottom` on a RELATIVE box is `auto` unless the containing block's height is definite.** `min-height` does not make it so, and `bottom` then takes over from a `top` that came to nothing. On a cell, a row or a group it is always `auto`, a row's declared height included. This resolved against the width for a long time under a comment saying the specification asked for that, which is true of `margin-top` and not of `top`. `position/relative_percent` measures it.
+- **A static position is where the MARGIN box goes.** So an absolute box with no offsets still honours its margins on each axis that has none, negative and percentage ones included. The margin of the block before it counts in full and does not collapse with its own. `position/static_margins` measures it.
+- **A STATIC POSITION has to move with the box that declared it.** It is a coordinate written down during flow and read after it, so `LayoutBox.Translate` moves it by name. Left alone, an absolute box with no offsets went to wherever its container was first laid out, which for a float, a flex item, an inline-block or a cell is the page origin. `position/static_moved` measures eleven arrangements of one.
+- **`sticky` is not `relative`.** Its offsets are limits on how near the edge a box may come, so in print `top: 56px` moves a box only when it starts within 56px of the top of the first page. Read as relative it moved every one of them, which went unnoticed on a header cell only because a cell's offset was lost.
+- **What a sticky box is limited BY is the first page, for the whole document**, or the content box of the nearest ancestor with an `overflow`. So a `bottom` limit pulls a box on page two up onto page one. It never leaves its containing block, measured to its margin box, and for a cell, a row or a group that block is the TABLE. Where the two ends disagree the start wins. `AbsoluteLayout.Stick` applies it and `position/sticky_limits` measures it.
+- **Positioned boxes are painted from the root, not where they were declared.** They belong to the page's stacking layer rather than to their parent's flow position, and painting one inside its declaring parent buries it under any later sibling. That burial is the normal case rather than a corner one, because the box an absolute is anchored to is frequently an ancestor of the sibling that covers it. `PdfPainter.Hoist` collects them — RELATIVE boxes too, which stay in flow and are still out of Appendix E's steps 3 and 7. It flattens the whole page into one list rather than nesting, which is Appendix E's own rule: a positioned descendant of a float, or of another positioned box, belongs to the parent stacking context.
+- **A FLOAT and an INLINE-BLOCK are collected too**, when positioned, faded or transformed. Each has a phase of its own in Appendix E, and painting it there puts it under a later sibling it has been moved onto. `ComputedStyle.PaintsApart` is the one test, so the walk that collects a box and the phase that skips it cannot disagree.
+- **Two boxes at one level settle by document order, which the box tree does not record.** Children, floats, inline-blocks and absolute boxes hang off four lists, and a walk visiting one list at a time puts an absolute box over a relative one written after it. `LayoutBox.Order` is counted as the tree is built, on `DocumentContext` because conversions run concurrently. `position/paint_order` measures ties across all four.
 - **Paint order is CSS 2.1 Appendix E, not document order**: in-flow blocks, then floats, then inline content, then everything positioned. It only becomes visible once boxes overlap, which is exactly what positioning is for — `position/relative` went from SSIM 0.9969 to 1.0000 on this change alone, with its geometry already exact.
 - **And Appendix E is a set of PHASES over the whole page, not an order within each box.** Every background and border in a layer goes down in tree order, then every float, then every line — so an earlier sibling's overflowing text sits on top of a later sibling's background rather than under it. Applying the same sequence box by box is indistinguishable while nothing overlaps, which is why it survived so long: making the phases global left all 69 existing scenarios pixel-identical and changed only the order of the operators in their PDFs. `block/overflow_paint` is the case that tells them apart, with a box overflowed by `max-height` and a float taller than the box that declared it.
 - **A block-level replaced element's content paints with the inline content, not with the backgrounds.** Appendix E step 7 rather than step 3: an image hanging out of a short box sits over a later sibling for the same reason that box's text does.
@@ -390,11 +422,11 @@ alone.
   walk — `Backgrounds` painted a box's decoration and then descended — so honouring it meant lifting
   Appendix E step 1 out of the layer walk into `PaintStack`. That lift is the whole structural change
   the property cost; the sort was the easy half.
-- **The sort has to be STABLE.** `auto` and `0` share step 6 and fall back to tree order, which is
-  the order `Hoisted` already yields. An unstable sort is correct on every arrangement where no two
-  boxes share a level, which is nearly all of them — hence the `#tie` row, which renders identically
-  with or without the property implemented and exists only to pin this.
-- **`Hoisted` guarded its CHILD walk against descending into a context and not its `Positioned`
+- **Ties fall back to TREE order.** `auto` and `0` share step 6, so the sort is on the level and then
+  on `LayoutBox.Order`. Leaving the second key out is correct on every arrangement where no two boxes
+  share a level, which is nearly all of them — hence the `#tie` row, which renders identically with
+  or without the property implemented and exists only to pin this.
+- **`Hoist` guarded its CHILD walk against descending into a context and not its `Positioned`
   one** — and an absolute box hangs off the box that declared it, so `Positioned` is the branch
   nearly every one of them arrives through. Everything positioned inside a context was collected
   twice: once inside it, and once flattened onto the page where its level was compared against the
@@ -455,7 +487,7 @@ below; both are exact against Chrome.
 - **It hangs off the LINE, not off `Children`** (`LineBox.Boxes`), which keeps the rule that a
   block container is all-block or all-inline — the same reason `LayoutBox.Floats` is a list of its
   own. Everything walking the tree has to reach it through there: `Descendants`, the painter,
-  `AbsoluteLayout` and `PdfPainter.Hoisted` all do, and each was a separate line of code. Miss one
+  `AbsoluteLayout` and `PdfPainter.Hoist` all do, and each was a separate line of code. Miss one
   and an absolute box inside an inline-block is never placed, or a fragment link into one resolves
   to nothing.
 
@@ -768,10 +800,14 @@ says the specification was read correctly, which on four counts it had not been.
   document rather than the picture. The sort has to be STABLE, ties falling back to document order —
   the same requirement `z-index` carries, and unstable is correct on every arrangement where no two
   items share a value.
-- **The item is translated to an ABSOLUTE position, not by the difference from where it sits.**
-  Every item is laid out with an assigned main size, so its border box starts at the origin — except
-  where the item is relatively positioned, in which case `BlockLayout` has already shifted it and
-  translating by the difference would cancel exactly the offset the property asked for.
+- **An absolute child with no offsets goes where the container would put a sole ITEM**, by its margin
+  box. So `justify-content` and `align-items` both reach it, `align-self` too, and `align-content`
+  does not. The child's size is not known until the second pass, so what flow records is a SHARE of
+  the room, and it records it once the container has its final height. `flex/absolute_static` measures
+  it.
+- **An item's position is also how far it moves**, every item being laid out with an assigned main
+  size and so starting at the origin. A relatively positioned one starts there too, its offset being
+  added after flow.
 - **A flex container's intrinsic width is the SUM of its children where a block's is the largest of
   them**, which is what an `inline-flex` on a line, a shrink-to-fit float and a table cell all need.
   Reading one as the other makes an inline-flex chip exactly one item wide, and nothing about the
@@ -841,6 +877,20 @@ Like list markers, almost none of this is specified in usable detail. CSS 2.1 §
   which is where a stylesheet usually writes it and not where CSS puts the property — so
   `caption { caption-side: bottom }` was silently a no-op, and with it `<caption align="bottom">`,
   which maps onto exactly that declaration.
+- **A caption is `-webkit-center`, not `center`**, so a block narrower than the caption is centred in
+  it as well as the text. An author's plain `text-align: center` puts that block back at the left
+  edge, which is the same rule `align` follows. `table/caption_block` measures it.
+- **A caption is outside the table's FRAME and inside its BOX.** The background, the border, its
+  radius and the shadow go round the grid alone. The outline, the rectangle a browser reports and the
+  containing block of an absolute child take in the caption. `LayoutBox.Frame` is the first of those
+  and `BorderBox` the second. The caption is as wide as the grid's border box. `table/caption_frame`
+  measures it.
+- **A declared height is the least height of the GRID**, the caption being extra, and content wins
+  over it. What the rows do not need goes to the `tbody`s in proportion to their heights, and to a
+  head or a foot only when there is no body. Inside a section it goes to percentage rows first, then
+  to rows with no height of their own, then to all of them. A percentage on a row is of its section's
+  FINAL height. A flex container stretches a table and a `top` with a `bottom` does not.
+  `table/height` measures thirty-six arrangements.
 - **An empty table occupies nothing**, not two pixels square. With no columns there is nothing for the edge spacing to be outside of.
 - **A table lays out its children by ROLE rather than in order**, so a child with no table role is not merely misplaced — it is never positioned or painted at all. Unreachable from HTML, whose parser moves stray content out of tables, and reachable from `display: table` in a stylesheet. `BoxBuilder.TableFixup` wraps such children in anonymous rows and cells; its geometry is not measured against a browser, and content being on the page at all is the point.
 
@@ -986,6 +1036,13 @@ All four are geometry-exact; the middle two are pixel-identical.
 - **The halving has to run BEFORE anything measures a cell.** The column algorithm sizes columns from cell border-box widths, so resolving afterwards sizes the table with one set of borders and paints it with another. Rewriting the boxes' styles is what lets the rest of table layout stay untouched.
 - **The lines are painted once, never as two halves.** Two cells each drawing their own half seam at any odd width — 3px gives two 1.5px halves meeting on a half pixel, which antialiases into a visible join down every line. `#odd` is in the scenario for exactly this.
 - **The WIDER line owns a crossing.** Lines run half a crossing line past each end so no corner is unpainted, which makes junctions overlap, and the list is sorted by width so the wider one goes down last. Painting the horizontals last regardless — the obvious way to fill corners — puts the wrong colour on all four corners of a framed table.
+- **A cell painted APART keeps its background off the rules.** Its border box reaches the middle of every rule around it, which nothing shows while the rules go down last. Position or fade the cell, its row or its group and it is painted after them, and covered half of each. Chrome fills each cell's PADDING box there, for a row's background as much as for a cell's, so `CollapsedBorders` marks those boxes and `PdfPainter.ClearOfRules` clips them. `table/collapse_layers` measures it, and its unmoved rows are the common case: a sticky header in a ruled table.
+- **The rules move with the table and with a row GROUP, and with nothing else.** They are the table's
+  and hang off no box under it, so `LayoutBox.Translate` carries them by name. A relatively positioned
+  group takes its own along, where a moved row or cell, a sticky group and a transformed one leave
+  theirs in the table. A rule between two groups belongs to the one ABOVE it, so it goes with a moved
+  head and stays when the foot leaves. `position/relative_collapsed` and `table/collapse_group_moved`
+  measure them.
 - **Rewriting a box's `ComputedStyle` breaks the reference identity line layout depends on.** A text node takes its parent's style INSTANCE, and that shared reference is what tells a block's own text from an inline box of its own — which is what keeps a cell's inherited `vertical-align: middle` from shifting the cell's text. Every collapsed cell came out 0.77px too tall, half an x-height, until `CollapsedBorders.Rewrite` repointed the inline items alongside the style. Anything else that replaces a style has to do the same.
 - **`border-style: hidden` cannot be honoured.** CSS gives it absolute priority at a shared edge, beating even a wider border. `StyleResolver` folds `hidden` into a zero width before anything downstream sees it, so it is indistinguishable from an absent border and loses on width. Reported, and only inside a collapsed table, since everywhere else the two really are the same.
 
@@ -1026,8 +1083,8 @@ All four are geometry-exact; the middle two are pixel-identical.
 - **The group has to be ISOLATED as well as faded.** Without the isolation krilla applies the alpha to each drawing operation as it goes down rather than to the finished group, which produces exactly the darkened overlap above.
 - **A box with opacity below 1 leaves its parent's phases and paints with the positioned content.** So a faded box written FIRST covers an opaque sibling written after it. Document order gives the opposite answer and looks entirely reasonable until it is rendered — `block/opacity`'s last row is the one that tells them apart.
 - **`PaintContext` recurses only for a box that establishes a context.** A positioned box's own positioned descendants are already flattened to the page by the walk that found it, so recursing there paints every one of them twice. That is how this first ran, and the four `position/` and `page/absolute_break` scenarios reported it at once.
-- **`Hoisted` must not descend INTO a stacking context.** Whatever is positioned inside a faded box belongs to that box's group; flattening it to the page paints it at full strength beside its faded siblings.
-- **A float or an inline-block carrying opacity is faded where it is painted**, not hoisted. CSS puts it in the same step as the boxes above, so the two differ only when something overlaps such a float — which no scenario measures.
+- **`Hoist` must not descend INTO a stacking context.** Whatever is positioned inside a faded box belongs to that box's group; flattening it to the page paints it at full strength beside its faded siblings.
+- **A float or an inline-block carrying opacity is hoisted like any other box**, and paints over whatever comes after it. It was faded in its own phase, which looks the same until something overlaps it.
 
 ## Traps in decorations, sizing keywords and borders
 
@@ -1125,6 +1182,9 @@ Five properties that were read and not honoured, each measured out of Chrome bef
 - **`visibility: hidden` is not `display: none`, and the box still occupies its line.** Reading it as removing the box closes the gap it left and moves everything below up by its height — which the geometry comparison catches at once, and which is why the scenario leads with the plainest possible arrangement.
 - **The visibility check has to be per RUN, not per box.** The property inherits and hiding is only not-painting, so a descendant setting `visible` inside a hidden parent is drawn — one line can hold hidden and visible text at once, and a box-level test paints all of it or none.
 - **An `overflow` clip is pushed inside each PHASE, not once around the box.** Painting the subtree as one unit under a single clip is what a stacking context does and `overflow` does not create one: it would put the box's text down during the background phase, where a later sibling's background could cover it — the defect `block/overflow_paint` exists to catch. Each phase visits a subtree as one contiguous stretch, so a clip held across that stretch preserves the global phase order.
+- **A clip pushed around a box's phases does not reach what is painted OUTSIDE them.** A float has a phase of its own and a positioned box is painted from the root, so both escaped an `overflow: hidden` ancestor entirely. Each now carries its `ClipChain` along.
+- **An absolute box takes only the clips at or above its nearest positioned ancestor.** A static `overflow` box between the two lets it out, which is CSS's own rule, and a fixed box takes none. Everything else takes every ancestor's. `block/overflow_positioned` measures all of it.
+- **`body`'s `overflow` belongs to the PAGE** when the root has none, and the root's always does. So `body { overflow: hidden }` clips nothing on paper. It has to be a flag on the box rather than a rewritten style, line layout depending on the style's identity.
 - **The clip is to the PADDING box**, so a box with padding shows content inside the padding and cuts at the inner edge of its border.
 - **An `overflow` box is placed BESIDE an outside float, not overlapping it.** This is the exception to the most surprising float rule — an ordinary block keeps its full width and lets the float overlap it. It is also the reason the property gets written at all: a float with a text block beside it is the pre-flexbox media object, and `overflow: hidden` on the text block is how that was done. Chrome narrows AND shifts the border box: 120px float, container at x=120 with width 696.
 - **The float band must be probed as an infinitesimally thin slice, not a zero-height one.** `FloatContext.Band` treats its range as half-open, so a zero-height query overlaps nothing and every box comes back full width. That is exactly how `float/overflow_bfc` failed on its first run.
@@ -1814,12 +1874,12 @@ element box — the same position `link/` is in, and the same answer.
   said itself, whatever order the two were added in. Both go into ONE list now and both are pushed
   in `Flatten`. It is a defect of the wrapper rather than of the converter, and invisible until a
   parent had content of its own to interleave.
-- **The order the spans were PAINTED in is reading order, but only for a parent's own text.** Within
-  Appendix E's inline content phase the painter visits lines top to bottom and runs left to right,
-  so a paragraph's own spans arrive in the order a reader meets them. The CHILDREN are a different
-  matter: a float paints in a phase of its own before the text it was declared after, and anything
-  positioned paints after everything. So the merge is one-sided — children keep DOM order, and each
-  takes every own span whose paint order precedes its subtree's first.
+- **Spans are ordered by where their text was WRITTEN, not by when it was painted.** The two agree
+  for a run of text and its inline children, and for nothing Appendix E gives a phase of its own: a
+  float goes down ahead of the text it follows, and a positioned or faded box after all of the text
+  around it. So a text node and a picture each take a number off `DocumentContext.NextOrder` as they
+  are collected, on the count the boxes are on, and their spans carry it. The sort has to be STABLE,
+  one text node leaving a span per line.
 - **An `<a href>` is a `Link` holding the annotation as well as the words**, which needed the
   anchor's own selector carried on the run: a run takes the INNERMOST inline element's path, so an
   anchor wrapping a `<b>` is named by nothing the run carries. `AnchorLink` carries both, and
@@ -1831,9 +1891,9 @@ element box — the same position `link/` is in, and the same answer.
   because they hang from different nodes of the item — and the marker is painted at the END of
   block layout, from outside the walk that puts the item's own text down, so the split costs
   nothing.
-- **An item's marker is painted AHEAD of its own lines**, so `First` has to consider it. Without
-  that, an item whose text is entirely inside child elements reports its first ink as the child's
-  and sorts among its parent's spans by the wrong number.
+- **An item's marker comes AHEAD of its own content**, so `First` has to consider it. Without that,
+  an item whose text is entirely inside child elements reports its beginning as the child's and
+  sorts among its parent's spans by the wrong number.
 - **A cell's SPAN is a layout result and its HEADERS are not**, which is why they are collected from
   different places. `rowspan="0"` means "to the end of the rows" and a span reaching past the last
   row is clamped to it, both resolved by `TableGrid` while the table is placed — so reading the

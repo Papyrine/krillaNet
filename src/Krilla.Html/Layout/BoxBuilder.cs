@@ -21,11 +21,34 @@ static class BoxBuilder
             Style = style,
             Element = root,
             Selector = SelectorPath.For(root),
-            IsRoot = true
+            IsRoot = true,
+            Order = context.NextOrder()
         };
 
         AddChildren(box, root, style, context, link: null);
+        GiveOverflowToPage(box);
         return box;
+    }
+
+    /// <summary>
+    /// Marks the one box whose <c>overflow</c> the page takes: the root, or <c>body</c> when the
+    /// root has none.
+    /// </summary>
+    static void GiveOverflowToPage(LayoutBox root)
+    {
+        if (root.Style.Overflow != OverflowKind.Visible)
+        {
+            root.GivesOverflowToPage = true;
+            return;
+        }
+
+        foreach (var child in root.Children)
+        {
+            if (child.Element?.LocalName.Equals("body", StringComparison.OrdinalIgnoreCase) == true)
+            {
+                child.GivesOverflowToPage = true;
+            }
+        }
     }
 
     static void AddChildren(
@@ -230,7 +253,7 @@ static class BoxBuilder
             return;
         }
 
-        PlaceImage(element, style, parentStyle, image, blocks, inlines, floats, positioned, link);
+        PlaceImage(element, style, parentStyle, context, image, blocks, inlines, floats, positioned, link);
     }
 
     /// <summary>
@@ -266,7 +289,7 @@ static class BoxBuilder
             return;
         }
 
-        PlaceImage(element, style, parentStyle, image, blocks, inlines, floats, positioned, link);
+        PlaceImage(element, style, parentStyle, context, image, blocks, inlines, floats, positioned, link);
     }
 
     /// <summary>
@@ -276,6 +299,7 @@ static class BoxBuilder
         IElement element,
         ComputedStyle style,
         ComputedStyle parentStyle,
+        DocumentContext context,
         ImageData image,
         List<LayoutBox> blocks,
         List<InlineItem> inlines,
@@ -293,7 +317,8 @@ static class BoxBuilder
                 Style = sized,
                 Element = element,
                 Selector = selector,
-                Image = image
+                Image = image,
+                Order = context.NextOrder()
             };
 
             // A floated image is the commonest float in real documents, and it arrives here rather
@@ -315,7 +340,7 @@ static class BoxBuilder
             return;
         }
 
-        inlines.Add(new("", sized, selector, Image: image, Link: link));
+        inlines.Add(new("", sized, selector, Image: image, Link: link, Order: context.NextOrder()));
     }
 
     /// <summary>
@@ -431,7 +456,7 @@ static class BoxBuilder
                         content);
                 }
 
-                inlines.Add(new(content, StyleResolver.ForText(parentStyle), null, Link: link));
+                inlines.Add(new(content, StyleResolver.ForText(parentStyle), null, Link: link, Order: context.NextOrder()));
             }
 
             return;
@@ -657,7 +682,8 @@ static class BoxBuilder
             Style = style,
             Element = element,
             Selector = SelectorPath.For(element),
-            Marker = Marker(element, style, numbering)
+            Marker = Marker(element, style, numbering),
+            Order = context.NextOrder()
         };
 
         AddChildren(box, element, style, context, link);
@@ -978,7 +1004,7 @@ static class BoxBuilder
                     // image that does not resolve contributes nothing, as one in the markup does.
                     if (context.Images.Resolve(item.Text, out var reason) is { } image)
                     {
-                        target.Add(new("", style, null, Image: image, Link: link));
+                        target.Add(new("", style, null, Image: image, Link: link, Order: context.NextOrder()));
                     }
                     else if (context.Reports)
                     {
@@ -1008,7 +1034,8 @@ static class BoxBuilder
             // dropped with it — which is the only thing that idiom asks for.
             var own = new LayoutBox
             {
-                Style = style
+                Style = style,
+                Order = context.NextOrder()
             };
 
             own.Inlines.AddRange(target);
@@ -1031,7 +1058,7 @@ static class BoxBuilder
                 // painter that a run has a background to fill even though it has no element to name
                 // one — and a block pseudo's box has already filled it, so the flag would fill it
                 // twice and draw the box's border a second time inside its own padding.
-                target.Add(new(processed, style, null, Link: link, Generated: !block));
+                target.Add(new(processed, style, null, Link: link, Generated: !block, Order: context.NextOrder()));
             }
         }
     }

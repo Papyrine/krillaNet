@@ -19,11 +19,10 @@
 /// wrap.
 /// </para>
 /// <para>
-/// Positioned boxes: a relative one is laid out in flow and shifted at the end of
-/// <see cref="Layout"/>, taking its subtree with it and leaving every measurement made against it
-/// untouched. An absolute one is skipped by flow entirely — this class only records where flow
-/// WOULD have put it, since that is where it goes when its offsets are auto — and
-/// <see cref="AbsoluteLayout"/> places it afterwards.
+/// Positioned boxes: a relative one is laid out in flow where it would have been without its
+/// offset, and an absolute one is skipped by flow entirely. This class records how far the first is
+/// to move and where flow WOULD have put the second, which is where it goes when its offsets are
+/// auto, and <see cref="AbsoluteLayout"/> moves both afterwards.
 /// </para>
 /// </remarks>
 static class BlockLayout
@@ -93,7 +92,13 @@ static class BlockLayout
         // here rather than being a block with unusual children.
         if (style.Display == DisplayKind.Table)
         {
-            return TableLayout.Layout(box, x, y, containingWidth, fonts, align);
+            var tableHeight = TableLayout.Layout(box, x, y, containingWidth, fonts, align, containingHeight, assignedHeight);
+
+            // The one step of what follows that a table shares: it is moved after it is laid out
+            // like any other box, and returning without this left it where flow had put it.
+            Relocate(box, containingWidth, containingHeight);
+
+            return tableHeight;
         }
 
         var paddingLeft = style.PaddingLeft.Resolve(containingWidth);
@@ -189,7 +194,7 @@ static class BlockLayout
         }
         else
         {
-            contentHeight = LayoutChildren(box, contentX, contentY, contentWidth, fonts, floats, inner);
+            contentHeight = LayoutChildren(box, contentX, contentY, contentWidth, fonts, floats, inner, ownsFloats);
         }
 
         // A box that established this formatting context grows to contain the floats in it; every
@@ -201,6 +206,8 @@ static class BlockLayout
         {
             contentHeight = Math.Max(contentHeight, floats.Bottom(contentY) - contentY);
         }
+
+        box.FlowHeight = contentHeight;
 
         // A declared height wins over the aspect ratio, which wins over what the content came to.
         // A replaced box's height already came from the ratio, so it wins over all three.
@@ -215,20 +222,17 @@ static class BlockLayout
         box.BorderBox = new(borderBoxX, y, borderBoxWidth, borderBoxHeight);
         box.ContentBox = new(contentX, contentY, contentWidth, height);
 
+        if (style.IsFlexContainer)
+        {
+            FlexLayout.NoteStatic(box);
+        }
+
         // After the box's own geometry, and after its subtree's: a marker hangs off the item's
         // border edge and sits on the item's FIRST LINE, and that line may be several blocks down
         // and below a margin that collapsed through. Neither is known any earlier than here.
         ListMarkers.Place(box, fonts);
 
-        // Relative positioning is applied last and to the whole subtree, because it is a paint-time
-        // shift rather than a layout one: the box keeps the space it was given, the height returned
-        // is the height before the offset, and nothing measured against it moves. That is what
-        // makes it cheap — it invalidates no measurement, so no ancestor has to be told.
-        //
-        // Floats inside the subtree move with it while the entries recorded for them in the float
-        // context do not, which is also right: content outside flows as though the offset had never
-        // happened.
-        Relocate(box, containingWidth);
+        Relocate(box, containingWidth, containingHeight);
 
         return borderBoxHeight;
     }
@@ -237,6 +241,12 @@ static class BlockLayout
     /// Lays out <paramref name="parent"/>'s block children, collapsing margins between them, and
     /// returns the content height.
     /// </summary>
+    /// <remarks>
+    /// <paramref name="contains"/> says that <paramref name="parent"/> established the formatting
+    /// context, which keeps its children's margins inside it at both ends. Passed rather than asked
+    /// of the box, because a float, an inline-block, an absolute box, a flex item and a table cell
+    /// are told apart from an ordinary block by how they are laid out and by nothing else.
+    /// </remarks>
     static float LayoutChildren(
         LayoutBox parent,
         float contentX,
@@ -244,7 +254,8 @@ static class BlockLayout
         float contentWidth,
         FontSet fonts,
         FloatContext floats,
-        float? contentHeight)
+        float? contentHeight,
+        bool contains)
     {
         var y = 0f;
         var pending = CollapsedMargin.Empty;
@@ -253,7 +264,7 @@ static class BlockLayout
         // It covers a RUN of self-collapsing children rather than only the first, because
         // `LeadingMargin` walks that whole run when the ancestor applies the margin — so every
         // margin in the run has already been applied by the time this gets here.
-        var escaping = IsTopOpen(parent, contentWidth);
+        var escaping = !contains && IsTopOpen(parent, contentWidth);
 
         var placed = 0;
         var noted = 0;
@@ -265,12 +276,18 @@ static class BlockLayout
             // Floats declared ahead of this child go down first, at the flow position reached so
             // far. A float written after two paragraphs starts below them, and one written before
             // any of them starts at the top.
-            placed = PlaceFloats(parent, placed, index, contentX, contentY + y, contentWidth, fonts, floats, contentHeight);
+            //
+            // Below the last one's MARGIN too, which has not been added yet because it may still
+            // collapse with this child's. That is between the two of them: a float is not part of
+            // the collapse, and starts below the margin as it stands.
+            var reached = contentY + y + pending.Value;
+
+            placed = PlaceFloats(parent, placed, index, contentX, reached, contentWidth, fonts, floats, contentHeight);
 
             // The same position, recorded rather than used. An absolutely positioned box takes no
             // space, so this is the only moment where "the place flow would have given it" exists —
             // and that is where it goes when its offsets are auto.
-            noted = NoteStatic(parent, noted, index, contentX, contentY + y);
+            noted = NoteStatic(parent, noted, index, contentX, reached);
 
             // The guard is only needed while the margin is still escaping through the parent's top
             // edge, because that is the only case where the same question was already asked, by
@@ -346,13 +363,15 @@ static class BlockLayout
 
         // Out-of-flow boxes declared after the last in-flow child, which is where a trailing float
         // lands and where a trailing absolute box would have gone.
-        PlaceFloats(parent, placed, parent.Floats.Count, contentX, contentY + y, contentWidth, fonts, floats, contentHeight);
-        NoteStatic(parent, noted, parent.Positioned.Count, contentX, contentY + y);
+        var end = contentY + y + pending.Value;
 
-        // A trailing margin escapes downward only when nothing stops it: no bottom border, no
-        // bottom padding, and an auto height. Otherwise it is trapped inside and counts toward
-        // the content height.
-        if (!IsBottomOpen(parent, contentWidth))
+        PlaceFloats(parent, placed, parent.Children.Count, contentX, end, contentWidth, fonts, floats, contentHeight);
+        NoteStatic(parent, noted, parent.Children.Count, contentX, end);
+
+        // A trailing margin escapes downward only when nothing stops it: no formatting context, no
+        // bottom border, no bottom padding, and an auto height. Otherwise it is trapped inside and
+        // counts toward the content height.
+        if (contains || !IsBottomOpen(parent, contentWidth))
         {
             y += pending.Value;
         }
@@ -396,7 +415,7 @@ static class BlockLayout
         float? contentHeight,
         TextAlignKind? align)
     {
-        if (!child.Style.EstablishesContext)
+        if (!child.EstablishesContext)
         {
             return Layout(
                 child,
@@ -446,24 +465,35 @@ static class BlockLayout
             contentWidth,
             fonts,
             assignedWidth: Math.Max(0, available - margins),
-            floats: null);
+            floats: null,
+            containingHeight: contentHeight);
     }
 
     /// <summary>
-    /// Applies a relatively positioned box's offsets to it and its subtree.
+    /// Works out how far a relatively positioned box moves, for <see cref="AbsoluteLayout"/> to
+    /// move it once flow has finished.
     /// </summary>
     /// <remarks>
+    /// <para>
+    /// Recorded rather than applied, because flow has not finished with the box. A float, a table
+    /// cell and an inline-block are laid out at the origin and then moved to where they belong, by
+    /// the difference between that and where they are, which cancelled an offset already applied.
+    /// And a line, a row or a flex item reads baselines and extents out of the subtree, which the
+    /// offset must not reach: the box keeps the space it was given and nothing outside it moves.
+    /// </para>
     /// <para>
     /// CSS 2.1 §9.4.3: <c>top</c> wins over <c>bottom</c> and <c>left</c> over <c>right</c> when
     /// both are given, and a lone <c>bottom</c> or <c>right</c> moves the box the other way — the
     /// offsets name the direction the box moves AWAY from that edge, so `bottom: 5px` lifts it.
     /// </para>
     /// <para>
-    /// Percentages resolve against the containing block's WIDTH on all four sides, vertical ones
-    /// included. That reads like a mistake and is what the specification says.
+    /// A percentage resolves against the containing block's side of the same axis, so <c>top</c>
+    /// and <c>bottom</c> take its HEIGHT, unlike a margin or a padding. A null
+    /// <paramref name="containingHeight"/> is one that depends on the content, and against that a
+    /// percentage is <c>auto</c>: the box stays where it is, or follows the offset opposite.
     /// </para>
     /// </remarks>
-    static void Relocate(LayoutBox box, float containingWidth)
+    public static void Relocate(LayoutBox box, float containingWidth, float? containingHeight)
     {
         if (box.Style.Position != PositionKind.Relative)
         {
@@ -476,13 +506,21 @@ static class BlockLayout
                  -style.Right.ResolveOrNull(containingWidth) ??
                  0;
 
-        var dy = style.Top.ResolveOrNull(containingWidth) ??
-                 -style.Bottom.ResolveOrNull(containingWidth) ??
+        var dy = Vertical(style.Top) ??
+                 -Vertical(style.Bottom) ??
                  0;
 
-        if (dx != 0 || dy != 0)
+        box.RelativeOffset = (dx, dy);
+
+        float? Vertical(CssLength offset)
         {
-            box.Translate(dx, dy);
+            if (offset.IsProportional &&
+                containingHeight is null)
+            {
+                return null;
+            }
+
+            return offset.ResolveOrNull(containingHeight ?? 0);
         }
     }
 
@@ -811,7 +849,7 @@ static class BlockLayout
     /// bottom edge, which is what <c>overflow: visible</c> asks for. A box that clips is the one
     /// declaring <c>overflow</c>, and it clips in the painter rather than here.
     /// </remarks>
-    static float ClampHeight(float height, ComputedStyle style, float surround, float? containing)
+    public static float ClampHeight(float height, ComputedStyle style, float surround, float? containing)
     {
         if (Definite(style.MaxHeight, containing, style, surround) is { } max)
         {
@@ -837,7 +875,7 @@ static class BlockLayout
     /// — <c>height: 50%</c> under <c>border-box</c> names half the containing block's height as a
     /// BORDER box, and the surround comes out of it the same way an absolute length's would.
     /// </remarks>
-    static float? Definite(CssLength length, float? containing, ComputedStyle style, float surround) =>
+    public static float? Definite(CssLength length, float? containing, ComputedStyle style, float surround) =>
         length.Kind switch
         {
             LengthKind.Absolute => style.ContentSize(length.Value, surround),
@@ -945,11 +983,21 @@ static class BlockLayout
     /// <summary>
     /// The margin that collapses out through <paramref name="box"/>'s bottom edge.
     /// </summary>
+    /// <remarks>
+    /// A child's margin leaves only from where the content ends. A box that <c>min-height</c> or
+    /// <c>max-height</c> has made a different height ends somewhere else, and one with an
+    /// <c>aspect-ratio</c> has its height from the ratio, so the margin is dropped: it is neither in
+    /// the box nor below it. Read off the finished box, because either limit may be there and change
+    /// nothing.
+    /// </remarks>
     public static CollapsedMargin TrailingMargin(LayoutBox box, float containingWidth)
     {
         var margin = CollapsedMargin.Of(box.Style.MarginBottom.Resolve(containingWidth));
 
-        if (!IsBottomOpen(box, containingWidth) || box.IsInlineContainer)
+        if (!IsBottomOpen(box, containingWidth) ||
+            box.IsInlineContainer ||
+            box.Style.AspectRatio > 0 ||
+            box.FlowHeight != box.ContentBox.Height)
         {
             return margin;
         }
@@ -977,9 +1025,13 @@ static class BlockLayout
     /// Never for the root. CSS 2.1 §8.3.1 exempts the root element's margins from collapsing, and
     /// the rule is not a technicality here: a margin that escapes the root has no ancestor left to
     /// apply it, so it would simply be lost and the document would start flush against the page.
+    ///
+    /// Nor for a box establishing a formatting context, by the same section. A margin belonging to a
+    /// flex item would otherwise be applied twice, once inside the container and once outside it.
     /// </remarks>
     static bool IsTopOpen(LayoutBox box, float containingWidth) =>
         !box.IsRoot &&
+        !box.EstablishesContext &&
         box.Style.Display != DisplayKind.Table &&
         box.Style.BorderTop == 0 &&
         box.Style.PaddingTop.Resolve(containingWidth) == 0;
@@ -993,6 +1045,7 @@ static class BlockLayout
     /// </remarks>
     static bool IsBottomOpen(LayoutBox box, float containingWidth) =>
         !box.IsRoot &&
+        !box.EstablishesContext &&
         box.Style.Display != DisplayKind.Table &&
         box.Style.BorderBottom == 0 &&
         box.Style.PaddingBottom.Resolve(containingWidth) == 0 &&
@@ -1028,14 +1081,11 @@ static class BlockLayout
         var style = box.Style;
         return style.AspectRatio <= 0 &&
                style.Display != DisplayKind.Table &&
-               // Nor a flex container, whose children hold its margins apart even where each of them is
-               // empty: margins do not collapse inside one, so a flex container holding two empty items
-               // is as tall as their margins where a block holding the same two is not.
-               style is
-               {
-                   IsFlexContainer: false,
-                   BorderWidthY: 0
-               } &&
+               // Nor a box establishing a formatting context, however empty: CSS 2.1 §8.3.1 lets
+               // only a box that does not have one collapse through itself. A flex container shows
+               // why, two empty items in one being as tall as their margins.
+               !box.EstablishesContext &&
+               style.BorderWidthY == 0 &&
                style.PaddingTop.Resolve(containingWidth) == 0 &&
                style.PaddingBottom.Resolve(containingWidth) == 0 &&
                style.Height.Resolve(0) == 0 &&

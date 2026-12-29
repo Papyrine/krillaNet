@@ -1,0 +1,6 @@
+.f { width: 380px; height: 44px; margin-bottom: 4px; background: #eeeeee; }
+.s { width: 40px; height: 10px; background: #3366cc; }
+.h { position: relative; top: 25%; }
+.b { position: relative; bottom: 25%; }
+td { padding: 0; }
+table { border-spacing: 0; }

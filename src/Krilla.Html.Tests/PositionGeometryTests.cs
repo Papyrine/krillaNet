@@ -65,7 +65,23 @@ public class PositionGeometryTests
             "<div id=\"rel\" style=\"position:relative;width:300px;height:80px;padding:10px\">" +
             "<div id=\"mid\" style=\"margin:20px\">" +
             "<div id=\"abs\" style=\"position:absolute;top:0;left:0;width:20px;height:20px\"></div></div></div>",
-            [("rel", [0, 0, 320, 100]), ("abs", [0, 0, 20, 20])])
+            [("rel", [0, 0, 320, 100]), ("abs", [0, 0, 20, 20])]),
+
+        // Here rather than in the corpus because Chrome's printer does not align a cell on its
+        // baseline, so no page could match the geometry.
+        ("p11 a relative cell leaves its row's baseline alone",
+            "<table id=\"t\" style=\"border-spacing:2px\"><tr>" +
+            "<td id=\"a\" style=\"vertical-align:baseline;position:relative;left:50px;top:10px\">" +
+            "<span style=\"display:inline-block;width:40px;height:20px\"></span></td>" +
+            "<td id=\"b\" style=\"vertical-align:baseline\">" +
+            "<span id=\"c\" style=\"display:inline-block;width:20px;height:10px\"></span></td></tr></table>",
+            [("t", [0, 0, 66, 28]), ("a", [52, 12, 40, 24]), ("b", [44, 2, 20, 24]), ("c", [44, 12, 20, 10])]),
+
+        ("p12 a sticky box clear of its limits is not moved",
+            "<div style=\"height:100px\"></div>" +
+            "<div id=\"a\" style=\"height:20px;position:sticky;top:30px\"></div>" +
+            "<div id=\"b\" style=\"height:20px;position:sticky;bottom:30px\"></div>",
+            [("a", [0, 100, 400, 20]), ("b", [0, 120, 400, 20])])
     ];
 
     [Test]

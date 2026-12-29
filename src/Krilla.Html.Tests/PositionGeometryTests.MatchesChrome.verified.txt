@@ -31,4 +31,12 @@
 --- p10 a static ancestor in between is skipped
     ok  #rel want [0, 0, 320, 100] got [0, 0, 320, 100]
     ok  #abs want [0, 0, 20, 20] got [0, 0, 20, 20]
+--- p11 a relative cell leaves its row's baseline alone
+    ok  #t want [0, 0, 66, 28] got [0, 0, 66, 28]
+    ok  #a want [52, 12, 40, 24] got [52, 12, 40, 24]
+    ok  #b want [44, 2, 20, 24] got [44, 2, 20, 24]
+    ok  #c want [44, 12, 20, 10] got [44, 12, 20, 10]
+--- p12 a sticky box clear of its limits is not moved
+    ok  #a want [0, 100, 400, 20] got [0, 100, 400, 20]
+    ok  #b want [0, 120, 400, 20] got [0, 120, 400, 20]
 FAILURES 0

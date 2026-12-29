@@ -57,28 +57,8 @@ readonly record struct RepeatedRows(LayoutBox Group, LayoutBox Table, bool AtFoo
                     Group.BorderBox.Height + Table.Style.BorderSpacingY);
             }
 
-            var top = AtFoot ? Group.BorderBox.Y : Table.BorderBox.Y;
-            var bottom = AtFoot ? Table.BorderBox.Bottom : Group.BorderBox.Bottom;
-
-            foreach (var child in Table.Children)
-            {
-                if (child.Style.Display != DisplayKind.TableCaption)
-                {
-                    continue;
-                }
-
-                if (AtFoot)
-                {
-                    if (child.BorderBox.Y >= Group.BorderBox.Bottom)
-                    {
-                        bottom = Math.Min(bottom, child.BorderBox.Y);
-                    }
-                }
-                else if (child.BorderBox.Bottom <= Group.BorderBox.Y)
-                {
-                    top = Math.Max(top, child.BorderBox.Bottom);
-                }
-            }
+            var top = AtFoot ? Group.BorderBox.Y : Table.Frame.Y;
+            var bottom = AtFoot ? Table.Frame.Bottom : Group.BorderBox.Bottom;
 
             return new(
                 Table.BorderBox.X,

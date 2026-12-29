@@ -1,0 +1,9 @@
+.f { width: 380px; height: 100px; margin: 0 0 6px; background: #eeeeee; }
+.f:nth-child(even) { margin: -106px 0 6px 388px; }
+.s { width: 40px; height: 12px; background: #3366cc; }
+.k { width: 30px; height: 10px; background: #cc9933; }
+.a { position: absolute; left: 0; bottom: 0; width: 8px; height: 8px; background: #cc3333; }
+table { background: #ccddee; border-spacing: 2px; }
+td { padding: 3px; }
+.cc { border-collapse: collapse; }
+.cc td { border: 3px solid #cc3333; }

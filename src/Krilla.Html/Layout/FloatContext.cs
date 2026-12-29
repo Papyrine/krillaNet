@@ -96,6 +96,11 @@ sealed class FloatContext
     /// rather than descending forever looking for room that does not exist. Chrome does the same:
     /// a 500px float in a 400px container sits at the top and hangs out of it.
     /// </para>
+    /// <para>
+    /// A float with no height is looked up as the thinnest slice there is rather than as nothing.
+    /// <see cref="Band"/> is half-open, so an empty range overlaps no float at all and such a box
+    /// went to the edge, over the float it belongs beside.
+    /// </para>
     /// </remarks>
     public Rect Place(
         FloatKind side,
@@ -107,7 +112,7 @@ sealed class FloatContext
     {
         foreach (var candidate in Candidates(top))
         {
-            var (bandLeft, bandRight) = Band(candidate, candidate + height, left, right);
+            var (bandLeft, bandRight) = Band(candidate, Below(candidate), left, right);
 
             if (bandRight - bandLeft < width)
             {
@@ -117,8 +122,11 @@ sealed class FloatContext
             return Record(side, candidate, width, height, bandLeft, bandRight);
         }
 
-        var (fallbackLeft, fallbackRight) = Band(top, top + height, left, right);
+        var (fallbackLeft, fallbackRight) = Band(top, Below(top), left, right);
         return Record(side, top, width, height, fallbackLeft, fallbackRight);
+
+        float Below(float y) =>
+            Math.Max(y + height, MathF.BitIncrement(y));
     }
 
     Rect Record(FloatKind side, float y, float width, float height, float left, float right)

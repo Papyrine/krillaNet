@@ -567,6 +567,17 @@ enum PositionKind
     Relative,
 
     /// <summary>
+    /// Laid out in flow, then kept inside a limit.
+    /// </summary>
+    /// <remarks>
+    /// Its offsets are limits on how near the edge of the scrolling area the box may come, not
+    /// distances to move it by. Measured in print, <c>top: 30px</c> moves a box only when it starts
+    /// within 30px of the top of the first page, and a header cell with <c>top: 56px</c> further
+    /// down does not move at all. <c>AbsoluteLayout</c> applies them, after flow.
+    /// </remarks>
+    Sticky,
+
+    /// <summary>
     /// Taken out of flow and positioned against the nearest positioned ancestor.
     /// </summary>
     Absolute,
@@ -1555,6 +1566,16 @@ sealed record ComputedStyle
         (IsPositioned &&
          ZIndex is not null);
 
+    /// <summary>
+    /// Whether this box is painted after the content around it rather than among it.
+    /// </summary>
+    /// <remarks>
+    /// Everything positioned, and everything establishing a stacking context, whatever else the box
+    /// is: a float and an inline-block have phases of their own in Appendix E and leave them for
+    /// this like any block.
+    /// </remarks>
+    public bool PaintsApart => IsPositioned || CreatesStackingContext;
+
     /// <summary>How this box's text is cased before shaping.</summary>
     public TextTransformKind TextTransform { get; init; } = TextTransformKind.None;
 
@@ -1572,7 +1593,7 @@ sealed record ComputedStyle
     /// <summary>Whether this box clips what overflows it.</summary>
     /// <remarks>
     /// Not inherited, unlike everything above it here. Anything other than <c>visible</c> also
-    /// makes the box establish a block formatting context, which <see cref="EstablishesContext"/>
+    /// makes the box establish a block formatting context, which <see cref="LayoutBox.EstablishesContext"/>
     /// answers.
     /// </remarks>
     public OverflowKind Overflow { get; init; } = OverflowKind.Visible;
@@ -1594,34 +1615,6 @@ sealed record ComputedStyle
 
     /// <summary>Offset from the containing block's left edge.</summary>
     public CssLength Left { get; init; } = CssLength.Auto;
-
-    /// <summary>
-    /// Whether this box establishes a block formatting context of its own.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// Only <c>overflow</c> and <c>display: flex</c> answer here. A float, an inline-block and a
-    /// table cell establish one too, and each reaches it structurally instead — by being laid out through a call that
-    /// passes no <see cref="FloatContext"/> — because each is already on a path of its own. This
-    /// property is for the one case that is an ordinary in-flow block and has to be recognised
-    /// from its style.
-    /// </para>
-    /// <para>
-    /// Two consequences, and both are measured by <c>float/overflow_bfc</c>: the box grows to
-    /// contain its own floats, and it is placed BESIDE a float outside it rather than overlapping
-    /// it. The second is the reason the property is written at all in practice — a float with a
-    /// text block beside it is the pre-flexbox way to lay out a media object, and the text block
-    /// is given <c>overflow: hidden</c> for exactly this effect.
-    /// </para>
-    /// <para>
-    /// A flex container establishes one as well, and for a reason of its own rather than by
-    /// analogy: a flex item is neither a block in normal flow nor an inline, so a float from
-    /// outside has nothing to shorten and a float declared inside has no line to sit beside.
-    /// </para>
-    /// </remarks>
-    public bool EstablishesContext =>
-        Overflow != OverflowKind.Visible ||
-        IsFlexContainer;
 
     /// <summary>Whether this box is taken out of flow by positioning.</summary>
     public bool IsAbsolute => Position is PositionKind.Absolute or PositionKind.Fixed;

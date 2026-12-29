@@ -24,10 +24,12 @@
 /// takes its whole box model — vertical margins and all — where a run of text takes only the
 /// horizontal half of it.
 /// </param>
+/// <param name="Order">Where the picture comes in the document, for the structure tree.</param>
 readonly record struct InlineImage(
     ImageData Image,
     Rect Bounds,
     Rect Content,
     string? Selector,
     ComputedStyle Style,
-    bool Decorated);
+    bool Decorated,
+    int Order);

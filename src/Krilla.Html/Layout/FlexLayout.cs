@@ -61,16 +61,6 @@ static class FlexLayout
         var mainGap = (row ? style.ColumnGap : style.RowGap).Resolve(mainSize ?? 0);
         var crossGap = (row ? style.RowGap : style.ColumnGap).Resolve(crossSize ?? 0);
 
-        // An absolutely positioned child of a flex container is not a flex item, and its static
-        // position is the container's content-box origin. CSS says to place it as though it were
-        // the sole flex item — which would run it through the alignment properties — and the two
-        // differ only when the container also declares a non-default alignment, which is why the
-        // simpler answer is taken and recorded in the todo rather than guessed at.
-        foreach (var positioned in container.Positioned)
-        {
-            positioned.Box.StaticPosition = (contentX, contentY);
-        }
-
         var items = Collect(container, contentWidth, contentHeight, row, fonts);
 
         if (items.Count == 0)
@@ -450,7 +440,7 @@ static class FlexLayout
             return item.Style.ContentSize(width, surround) + surround;
         }
 
-        if (Alignment(item, container.Style) == AlignKind.Stretch &&
+        if (Alignment(item.Style, container.Style) == AlignKind.Stretch &&
             item is
             {
                 AutoCrossStart: false,
@@ -1126,14 +1116,71 @@ static class FlexLayout
     /// How an item aligns on the cross axis, with <c>align-self: auto</c> resolved against its
     /// container.
     /// </summary>
-    static AlignKind Alignment(FlexItem item, ComputedStyle container)
+    static AlignKind Alignment(ComputedStyle item, ComputedStyle container)
     {
-        if (item.Style.AlignSelf == AlignKind.Auto)
+        if (item.AlignSelf == AlignKind.Auto)
         {
             return container.AlignItems;
         }
 
-        return item.Style.AlignSelf;
+        return item.AlignSelf;
+    }
+
+    /// <summary>
+    /// Records where the container's absolutely positioned children go when they have no offsets.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Such a child is not a flex item, and CSS Flexbox §4.1 places it as though it were the only
+    /// one: <c>justify-content</c> along the main axis and <c>align-items</c> across it, in the
+    /// container's own content box. With one box in the line each of those is a share of the free
+    /// space to leave before it, and the share holds for negative space too, so a centred child
+    /// wider than its container hangs out of both ends of it.
+    /// </para>
+    /// <para>
+    /// Asked for once the container has its height, which for an auto one is after its items have
+    /// been arranged.
+    /// </para>
+    /// </remarks>
+    public static void NoteStatic(LayoutBox container)
+    {
+        var style = container.Style;
+        var content = container.ContentBox;
+        var row = style.FlexDirection is FlexDirectionKind.Row or FlexDirectionKind.RowReverse;
+
+        var main = style.JustifyContent switch
+        {
+            ContentDistributionKind.Center or
+                ContentDistributionKind.SpaceAround or
+                ContentDistributionKind.SpaceEvenly => 0.5f,
+            ContentDistributionKind.End => 1,
+            _ => 0
+        };
+
+        if (style.FlexDirection is FlexDirectionKind.RowReverse or FlexDirectionKind.ColumnReverse)
+        {
+            main = 1 - main;
+        }
+
+        foreach (var (box, _) in container.Positioned)
+        {
+            var cross = Alignment(box.Style, style) switch
+            {
+                AlignKind.Center => 0.5f,
+                AlignKind.End => 1,
+                _ => 0
+            };
+
+            if (style.FlexWrap == FlexWrapKind.WrapReverse)
+            {
+                cross = 1 - cross;
+            }
+
+            var share = row ? (X: main, Y: cross) : (X: cross, Y: main);
+
+            box.StaticShare = share;
+            box.StaticPosition = (content.X + share.X * content.Width, content.Y + share.Y * content.Height);
+        }
     }
 
     /// <summary>
@@ -1146,7 +1193,7 @@ static class FlexLayout
     /// </remarks>
     static AlignKind Aligns(FlexItem item, ComputedStyle container, bool row)
     {
-        var align = Alignment(item, container);
+        var align = Alignment(item.Style, container);
 
         if (align == AlignKind.Baseline &&
             !row)
@@ -1179,11 +1226,9 @@ static class FlexLayout
     /// which is why the two compose without either knowing about the other.
     /// </para>
     /// <para>
-    /// The translate is ABSOLUTE rather than relative to where the box currently sits. Every item
-    /// was laid out with an assigned main size, so its border box starts at the origin — except
-    /// where the item is relatively positioned, in which case <see cref="BlockLayout"/> has already
-    /// shifted it and translating by the difference would cancel exactly the offset the property
-    /// asked for.
+    /// Every item was laid out with an assigned main size, so its border box starts at the origin
+    /// and the position it is given is also how far it has to move. That holds for a relatively
+    /// positioned item too, whose offset <see cref="AbsoluteLayout"/> adds later.
     /// </para>
     /// </remarks>
     static void Place(

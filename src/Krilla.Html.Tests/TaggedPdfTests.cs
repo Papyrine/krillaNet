@@ -376,6 +376,29 @@ public class TaggedPdfTests
     }
 
     /// <summary>
+    /// A box painted out of turn is read where it was written.
+    /// </summary>
+    /// <remarks>
+    /// A positioned or faded box is painted after everything in flow, and a float before any of the
+    /// text, so by the order of the painting each would come at one end of its parent.
+    /// </remarks>
+    [Test]
+    [Arguments("<p>One <b style=\"display: inline-block; position: relative\">two</b><br>three</p>", "P [text, Strong, text]")]
+    [Arguments("<p><b style=\"float: left; position: relative\">One</b>two<br>three</p>", "P [Strong, text, text]")]
+    [Arguments("<p>One<br><b style=\"float: left\">two</b>three</p>", "P [text, Strong, text]")]
+    [Arguments("<div>One<p style=\"position: relative\">two</p>three</div>", "Div [text, P, text]")]
+    [Arguments("<div>One<p style=\"position: absolute\">two</p>three</div>", "Div [text, P, text]")]
+    [Arguments("<div>One<p style=\"opacity: .5\">two</p>three</div>", "Div [text, P, text]")]
+    [Arguments("<div>One<img style=\"position: relative; display: block\" src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==\">three</div>", "Div [text, Figure, text]")]
+    public async Task ABoxPaintedOutOfTurnIsReadWhereItWasWritten(string html, string expected)
+    {
+        var pdf = await HtmlConverter.ConvertAsync(html, Options(tagged: true));
+
+        await Assert.That(Nesting(pdf)).Contains(expected);
+        await Assert.That(PdfContent.Untagged(pdf)).IsEmpty();
+    }
+
+    /// <summary>
     /// The document's language reaches the tree, which PDF/UA requires and which nothing on the
     /// page shows.
     /// </summary>

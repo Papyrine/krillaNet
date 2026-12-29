@@ -1,4 +1,4 @@
-# All scenarios (167)
+# All scenarios (185)
 
 The browser reference (left) beside the page Krilla.Html produced (right). `AE` is the fraction of pixels that differ and `SSIM` is structural similarity; neither is asserted. The worst offset is the largest positional disagreement in CSS pixels between the rendered element geometry and the browser's, and is the number to watch — it reaches zero exactly when the layout is right.
 
@@ -20,12 +20,14 @@ The browser reference (left) beside the page Krilla.Html produced (right). `AE` 
 - [block/box_model](#block-box_model)
 - [block/box_sizing](#block-box_sizing)
 - [block/calc](#block-calc)
+- [block/context_margins](#block-context_margins)
 - [block/counters](#block-counters)
 - [block/counter_styles](#block-counter_styles)
 - [block/generated](#block-generated)
 - [block/gradients](#block-gradients)
 - [block/individual_transforms](#block-individual_transforms)
 - [block/inset_shadow](#block-inset_shadow)
+- [block/limited_height_margins](#block-limited_height_margins)
 - [block/list_image](#block-list_image)
 - [block/list_position](#block-list_position)
 - [block/logical](#block-logical)
@@ -40,6 +42,7 @@ The browser reference (left) beside the page Krilla.Html produced (right). `AE` 
 - [block/outline](#block-outline)
 - [block/overflow_hidden](#block-overflow_hidden)
 - [block/overflow_paint](#block-overflow_paint)
+- [block/overflow_positioned](#block-overflow_positioned)
 - [block/percentage_width](#block-percentage_width)
 - [block/percent_height](#block-percent_height)
 - [block/pseudo_block](#block-pseudo_block)
@@ -48,6 +51,7 @@ The browser reference (left) beside the page Krilla.Html produced (right). `AE` 
 - [block/translucent](#block-translucent)
 - [block/viewport_units](#block-viewport_units)
 - [block/visibility](#block-visibility)
+- [flex/absolute_static](#flex-absolute_static)
 - [flex/align](#flex-align)
 - [flex/basic](#flex-basic)
 - [flex/column](#flex-column)
@@ -59,11 +63,13 @@ The browser reference (left) beside the page Krilla.Html produced (right). `AE` 
 - [float/basic](#float-basic)
 - [float/clear](#float-clear)
 - [float/clearance](#float-clearance)
+- [float/flow_position](#float-flow_position)
 - [float/margins](#float-margins)
 - [float/mid_line](#float-mid_line)
 - [float/overflow_bfc](#float-overflow_bfc)
 - [float/shrink_to_fit](#float-shrink_to_fit)
 - [float/stacking](#float-stacking)
+- [float/trailing](#float-trailing)
 - [image/block_centred](#image-block_centred)
 - [image/data_uri](#image-data_uri)
 - [image/inline_flow](#image-inline_flow)
@@ -127,19 +133,31 @@ The browser reference (left) beside the page Krilla.Html produced (right). `AE` 
 - [position/anchors](#position-anchors)
 - [position/auto_margins](#position-auto_margins)
 - [position/fixed](#position-fixed)
+- [position/paint_order](#position-paint_order)
 - [position/relative](#position-relative)
+- [position/relative_atomic](#position-relative_atomic)
+- [position/relative_collapsed](#position-relative_collapsed)
+- [position/relative_percent](#position-relative_percent)
+- [position/static_margins](#position-static_margins)
+- [position/static_moved](#position-static_moved)
+- [position/sticky_limits](#position-sticky_limits)
 - [position/z_index](#position-z_index)
 - [table/anonymous](#table-anonymous)
 - [table/auto_widths](#table-auto_widths)
 - [table/bevelled_borders](#table-bevelled_borders)
+- [table/caption_block](#table-caption_block)
+- [table/caption_frame](#table-caption_frame)
 - [table/caption_side](#table-caption_side)
 - [table/cell_baseline](#table-cell_baseline)
 - [table/collapse](#table-collapse)
+- [table/collapse_group_moved](#table-collapse_group_moved)
+- [table/collapse_layers](#table-collapse_layers)
 - [table/columns](#table-columns)
 - [table/declared_cell_widths](#table-declared_cell_widths)
 - [table/empty](#table-empty)
 - [table/empty_cells](#table-empty_cells)
 - [table/fixed_layout](#table-fixed_layout)
+- [table/height](#table-height)
 - [table/hyphen_columns](#table-hyphen_columns)
 - [table/sections](#table-sections)
 - [table/spacing_borders](#table-spacing_borders)
@@ -797,6 +815,32 @@ What to look at: `#mixed` at 480px. A frame-wide box there is the calc falling b
 | <img src="block/calc/reference_0001.png" width="480"> | <img src="block/calc/result%23page_0001.verified.png" width="480"> |
 
 
+## block/context_margins
+
+A box with a formatting context of its own keeps its children's margins inside it, at both ends (CSS
+2.1 §8.3.1). Everything here is a 17px block with `margin: 5px 0 9px` in a box that is therefore 31px
+tall, where an ordinary block would be 17.
+
+- **Rows 1 to 7** are the ways to get a context: a float, `overflow: hidden`, an inline-block, an
+  absolute box, a flex item, a caption and a cell. The red block in rows 2 and 5 is where flow
+  resumes: straight after the box, the margins having been spent inside it.
+- **Row 7** also centres one cell against a taller one, which centres the margins with the block.
+- **Row 8** is an ordinary block, whose margins still collapse out through it.
+- **Row 9** nests one ordinary block, whose margins collapse with its child's and then stop.
+- **Row 10** gives the box margins of its own, which do not collapse with its child's.
+- **Row 11** is an empty one between two margins. A box without a context would collapse through
+  itself and let its own two margins join.
+- **Rows 12 and 13** end on an empty block, whose margins collapse through it and stop at the edge.
+- **Row 14** clamps the height, which counts the margins before the limit is applied.
+
+**Boxes**: 61 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="block/context_margins/reference_0001.png" width="480"> | <img src="block/context_margins/result%23page_0001.verified.png" width="480"> |
+
+
 ## block/counters
 
 # block/counters
@@ -1108,6 +1152,34 @@ box being used where the padding box belongs.
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
 | <img src="block/inset_shadow/reference_0001.png" width="480"> | <img src="block/inset_shadow/result%23page_0001.verified.png" width="480"> |
+
+
+## block/limited_height_margins
+
+# A last child's margin, when a limit sets the height
+
+A box's bottom margin joins its last child's only when its height is its content's (CSS 2.1 §8.3.1).
+`min-height` and `max-height` were not looked at, so a margin stopped by either got out anyway.
+
+Each row is a 17px block with a 9px margin in a box, and the red bar is where flow resumes.
+
+- **Rows 1 to 5** raise `min-height`. The margin escapes until the limit is more than 17px, and after
+  that is gone: it is not added inside the box either, whose height is the limit.
+- **Rows 6 to 10** lower `max-height`, the same way.
+- **Row 11** has both, and **rows 12 to 15** give the box a margin of its own, which it keeps.
+- **Rows 16 and 17** add padding. Under the child it stops the margin by itself.
+- **Rows 18, 19 and 22** are limits that change nothing, or half a pixel.
+- **Rows 20 and 21** have an `aspect-ratio`, which stops the margin even where it asks for exactly
+  the content's height.
+- **Rows 23 to 25** nest a box inside the limited one and the other way round.
+- **Rows 26 and 27** hold an empty block, whose two margins collapse through it.
+
+**Boxes**: 113 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="block/limited_height_margins/reference_0001.png" width="480"> | <img src="block/limited_height_margins/result%23page_0001.verified.png" width="480"> |
 
 
 ## block/list_image
@@ -1557,6 +1629,33 @@ float phase losing its.
 | <img src="block/overflow_paint/reference_0001.png" width="480"> | <img src="block/overflow_paint/result%23page_0001.verified.png" width="480"> |
 
 
+## block/overflow_positioned
+
+# What `overflow` clips when the content paints apart
+
+A positioned box, and one with a transform, is painted after the rest of the page rather than inside
+the box holding it, and a float in a phase of its own. The clip around it has to go with it, and did
+not: every green box here hung out of its frame.
+
+- **Rows 1 to 6** are clipped to the 100x30 box: a relative child, a float, a float one level down, a
+  relative float, a relative inline-block, and a transformed child.
+- **Row 7** is an absolute box whose containing block is the clipping box, so it is clipped.
+- **Row 8** is the exception. The clipping box is static and the containing block is outside it, so
+  the clip is not on the way from one to the other and the box shows whole.
+- **Row 9** has one of each: clipped by the 80px box that contains it, and not by the static one
+  between them.
+- **Row 10** is clipped by two boxes, and **row 11** at the padding edge.
+- **`body`** has `overflow: hidden` and a height the rows overflow. Nothing is lost: with none on the
+  root element that value belongs to the page, and the body box clips nothing.
+
+**Boxes**: 39 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="block/overflow_positioned/reference_0001.png" width="480"> | <img src="block/overflow_positioned/result%23page_0001.verified.png" width="480"> |
+
+
 ## block/percentage_width
 
 Percentages resolve against the containing block CONTENT width, which is 600 here and not 640.
@@ -1930,6 +2029,36 @@ as `display: none`. If `#child` disappears, the check has been put on the box in
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0001 · SSIM 1.0000** |
 | <img src="block/visibility/reference_0001.png" width="480"> | <img src="block/visibility/result%23page_0001.verified.png" width="480"> |
+
+
+## flex/absolute_static
+
+# Where a flex container leaves an absolute child
+
+An absolute child is not a flex item, and with no offsets it still goes where one would: aligned by
+the container as though it were the only item in it (CSS Flexbox §4.1). It used to go to the corner
+of the content box whatever the container said.
+
+- **`#start` to `#evenly`** are the values of `justify-content` and `align-items`. With one item,
+  `space-between` is `flex-start`, and `space-around` and `space-evenly` are `center`.
+- **`#self` and `#selfend`** take `align-self` over the container's `align-items`.
+- **`#rrev` to `#colrev`** and the three `#wrap` rows turn the axes. `align-content` reaches nothing.
+- **`#margins` and `#mend`** align the MARGIN box, and **`#mauto`** shows an auto margin to be zero.
+- **`#big` to `#bigbetween`** are larger than the container. The negative space is still shared, so
+  a centred one hangs out at both ends.
+- **`#left` and `#top`** give one offset, and the other axis keeps its alignment.
+- **`#items`** has a real item in it, which changes nothing.
+- **`#pad`** aligns in the content box, and **`#rel`** in a container that is not the containing block.
+- **`#grow` and `#least`** align in the height the container ends up with, which is not known until
+  its items have been laid out.
+- **`#float`** moves the whole container afterwards.
+
+**Boxes**: 66 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="flex/absolute_static/reference_0001.png" width="480"> | <img src="flex/absolute_static/result%23page_0001.verified.png" width="480"> |
 
 
 ## flex/align
@@ -2395,6 +2524,31 @@ Exact on all 34 boxes and pixel-identical.
 | <img src="float/clearance/reference_0001.png" width="480"> | <img src="float/clearance/result%23page_0001.verified.png" width="480"> |
 
 
+## float/flow_position
+
+# Where a float starts, and one with no height
+
+- **`#after`** follows a box with a bottom margin and starts below that margin. It started at the
+  box's bottom edge, which for a float after a paragraph is a whole margin too high.
+- **`#between`** is the same with a box after it, and `#next` shows the two margins around the float
+  still collapsing into the larger.
+- **`#escaping`** is ahead of the first child of a box whose margin leaves through the top. That
+  margin has already moved the box and is not added again.
+- **`#empty`** has no height and is still placed beside the float before it. A range with no extent
+  overlaps nothing, so it went to the edge as though the line were clear. **`#second`** is beside
+  the same float rather than beside `#empty`, which takes up no room, and **`#unmoved`** agrees.
+- **`#right`** is that on the other side, and **`#dropped`** has no room beside the float and goes
+  below it, empty or not.
+- **`#cancelled`** has a height and a margin that cancels it. The MARGIN box is what is placed.
+
+**Boxes**: 27 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="float/flow_position/reference_0001.png" width="480"> | <img src="float/flow_position/result%23page_0001.verified.png" width="480"> |
+
+
 ## float/margins
 
 # float/margins
@@ -2558,6 +2712,32 @@ covering only `#fit` would never notice.
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
 | <img src="float/stacking/reference_0001.png" width="480"> | <img src="float/stacking/result%23page_0001.verified.png" width="480"> |
+
+
+## float/trailing
+
+# Out-of-flow boxes after the last child
+
+A float or an absolute box written after two or more siblings, with nothing in flow behind it, was
+never placed. It came out at the corner of the page with no size. The loop that places them was
+handed the number of floats where it wanted the number of children, and the two agree only when
+there is about one of each.
+
+- **Rows 1 to 3** put a float after one, two and three blocks. Only the first was right.
+- **Row 4** ends on one to each side.
+- **Rows 5 and 6** end on an absolute box, alone and behind a float.
+- **Row 7** has one part way down as well as one at the end.
+- **Row 8** nests the arrangement in a box with a margin.
+- **Row 9** has a block after the floats, which was always right.
+- **Row 10** clears.
+- **The last four boxes** are the same thing at the end of the document.
+
+**Boxes**: 59 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="float/trailing/reference_0001.png" width="480"> | <img src="float/trailing/result%23page_0001.verified.png" width="480"> |
 
 
 ## image/block_centred
@@ -4635,6 +4815,32 @@ back at (160, 500) is the initial containing block being lost again on the way d
 | <img src="position/fixed/reference_0001.png" width="480"> | <img src="position/fixed/result%23page_0001.verified.png" width="480"> |
 
 
+## position/paint_order
+
+# Paint order of positioned floats and inline-blocks
+
+CSS 2.1 Appendix E paints everything positioned after the content around it, a float and an
+inline-block included. They were painted in their own phase instead, so a later sibling covered one
+that had been moved over it.
+
+- **Rows 1 and 2** move a float and an inline-block over the sibling written after it. Both are on
+  top.
+- **Rows 3 and 4** give the same two `z-index: -1`, which puts them back underneath, and **row 5**
+  stacks two floats against document order. `z-index` on either had reached nothing.
+- **Rows 6 and 7** do it with `opacity`, which takes a box out of its phase the same way.
+- **Row 8** has a positioned box inside a faded float. It is part of what fades.
+- **Rows 9 to 14** are ties, settled by document order whatever kinds of box meet: an absolute box
+  under a later relative one, and a moved float under a later absolute one. Collecting children,
+  then floats, then lines, then absolute boxes gets four of the six the wrong way round.
+
+**Boxes**: 45 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="position/paint_order/reference_0001.png" width="480"> | <img src="position/paint_order/result%23page_0001.verified.png" width="480"> |
+
+
 ## position/relative
 
 Relative positioning, which moves a box without moving anything else.
@@ -4658,6 +4864,209 @@ a reflow, which keeps the failure legible.
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0001 · SSIM 1.0000** |
 | <img src="position/relative/reference_0001.png" width="480"> | <img src="position/relative/result%23page_0001.verified.png" width="480"> |
+
+
+## position/relative_atomic
+
+Relative offsets on the boxes that are laid out in one place and then moved to another. Geometry is
+exact and the page is pixel-identical to Chrome.
+
+`position/relative` covers a block, which is laid out where it belongs. Everything here is laid out
+at the origin first, because where it goes depends on a size that is not known yet.
+
+## What it found
+
+**The offset was cancelled.** It was applied as the last step of laying a box out, and the caller
+then moved the box to its place by the difference between that place and where the box was. The
+difference includes the offset. So a float, an inline-block, a cell and a floated table all came out
+as though `position: relative` had not been written.
+
+**A row and a row group never had one.** Neither is laid out as a box of its own, so nothing worked
+their offsets out.
+
+**The offset reached baselines and centring.** CSS moves the box and nothing outside it. A line
+read an inline-block's baseline from content that had already moved, which put its neighbour 10px
+low, and so did a baseline-aligned flex line. A cell centring its content measured the moved box.
+
+**A percentage took the wrong width.** On a cell or a row it is a share of the row, which leaves out
+the spacing at either end. On an inline-block it is a share of the whole container, margins
+included.
+
+## The rows
+
+| | |
+|---|---|
+| `#block`, `#flex` | Were already right |
+| `#floats`, `#inline` | The neighbour stays where it would have been |
+| `#far` | The other two edges, with margins |
+| `#cell`, `#table` | A cell, then a floated table |
+| `#parts` | A row, then a row group |
+| `#percent` | 25% on a cell, a float and an inline-block with a margin |
+| `#baselines`, `#items`, `#centred` | Content that moves inside a box something else measures |
+| `#nested` | A cell in a table in a float, each with an offset of its own |
+| `#sticky` | Offsets that are limits, on a cell and a float |
+
+`#sticky` is here because `sticky` used to be read as `relative`. That did no harm to a header cell
+while a cell ignored its offset, and would have moved every such cell down by its `top` once it did
+not.
+
+The neighbours are kept clear of the moved float and inline-block. Which of the two is on top when
+they overlap is a question about painting, and this scenario does not ask it.
+
+There is no text and every box is sized, so nothing here depends on a font beyond the width of a
+space.
+
+**Boxes**: 93 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="position/relative_atomic/reference_0001.png" width="480"> | <img src="position/relative_atomic/result%23page_0001.verified.png" width="480"> |
+
+
+## position/relative_collapsed
+
+# A ruled table that moves
+
+The rules of a collapsed table belong to the table rather than to any cell, so moving the boxes
+under it left the rules where the table was first laid out.
+
+- **`#moved` to `#percent`** offset the table. `#still` is the same one left alone.
+- **`#ends`** has a caption.
+- **`#within`** is moved by the box around it.
+- **`#both`** is offset inside a box that is, with a row group offset inside it.
+
+**Boxes**: 97 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="position/relative_collapsed/reference_0001.png" width="480"> | <img src="position/relative_collapsed/result%23page_0001.verified.png" width="480"> |
+
+
+## position/relative_percent
+
+# A percentage `top` or `bottom` on a relative box
+
+Resolves against the containing block's HEIGHT, where every other percentage in the box model takes
+its width. The frames are 380 wide and 44 tall, so the two readings are 95px and 11px and cannot be
+confused.
+
+- **`#block`, `#bottom`, `#float`, `#atomic`, `#item`, `#beside`, `#table`** each move 11px: one per
+  route a box is laid out by. `#beside` is a formatting context narrowed by a float, which has a
+  call of its own.
+- **`#chained`** is inside a box of `height: 50%`, a definite height reached through a percentage,
+  so its quarter is 5.5px.
+- **`#auto` and `#minimum`** do not move. A height that came from the content is not definite, and
+  neither is one that came from `min-height`, and the percentage is then `auto`.
+- **`#falls`** shows what `auto` means here rather than zero: `top: 50%` gives way to the
+  `bottom: 4px` beside it, and the box moves up.
+- **`#cell` and `#row`** do not move, a row's height being a result of the table's own layout. The
+  row declares one and still counts as auto.
+
+**Boxes**: 46 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="position/relative_percent/reference_0001.png" width="480"> | <img src="position/relative_percent/result%23page_0001.verified.png" width="480"> |
+
+
+## position/static_margins
+
+# The margins of an absolute box that goes to its static position
+
+The static position is where the box's MARGIN box would have been, so with `top` and `bottom` both
+auto its top margin still applies, and the same across. They were dropped, leaving the border box at
+the position itself.
+
+- **`#across` and `#down`** have an offset on one axis only, and the other still takes its margin.
+- **`#percent`** resolves against the containing block, which is the page here and not the frame:
+  81.6px rather than 38.
+- **`#after`** goes below the margin of the box before it, not at that box's bottom edge.
+- **`#between`** adds its own margin to that one. The two do not collapse, the box being out of
+  flow, and `#next` shows that the in-flow pair around it still do.
+- **`#escaping`** is before the first child of a box whose margin leaves through the top. The
+  position is the box's own top edge once it has moved, and the margin is not counted again.
+- **`#auto`** is unmoved: with nothing to share, an auto margin is zero.
+- **`#moved`** is declared in a float, so the position and the margin both travel with it.
+
+**Boxes**: 34 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="position/static_margins/reference_0001.png" width="480"> | <img src="position/static_margins/result%23page_0001.verified.png" width="480"> |
+
+
+## position/static_moved
+
+Absolute boxes with an auto offset, inside a container that is moved after it is laid out. Geometry
+is exact and the page is pixel-identical to Chrome.
+
+Such a box goes where flow would have put it. That position only exists while its container is being
+laid out, so it is written down then and read later. A container that is laid out at the origin and
+moved into place took its contents with it and left the written position behind, which for most of
+them is the top left corner of the page.
+
+`position/absolute` and `position/anchors` could not see it, their containers being blocks that are
+never moved.
+
+## The rows
+
+| | |
+|---|---|
+| `#block` | Never moved, and so always right |
+| `#float`, `#item`, `#inline`, `#cell` | Each is laid out at the origin and then placed |
+| `#cell`, last column | Centred in its row as well, which moves the content again |
+| `#relative` | Moved by its own offset |
+| `#absolute` | The container is itself absolute |
+| `#container` | A flex container, which writes the position down separately |
+| `#nested` | A relative box in a float, so it is moved twice |
+| `#chained` | An absolute box whose own position is the static one, holding another |
+| `#one` | One offset each, so only the other axis is static |
+| `#table` | A table with an offset, holding the box in a cell |
+
+There is no text and every box is sized, so nothing here depends on a font beyond the width of a
+space.
+
+**Boxes**: 72 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="position/static_moved/reference_0001.png" width="480"> | <img src="position/static_moved/result%23page_0001.verified.png" width="480"> |
+
+
+## position/sticky_limits
+
+# How near the edge a sticky box may come
+
+An offset on a sticky box is a limit rather than a distance. The box moves only as far as it takes to
+be that far inside the scrolling area, and never out of its containing block. On paper nothing
+scrolls, so the area is the FIRST page for the whole document.
+
+- **`#top`, `#left` and `#right`** start nearer than their limits allow and move up to them.
+- **`#held`** asks for 900px and stops at the bottom of its frame, its own margin still inside.
+- **`#inner`, `#padded` and `#lifted`** are in boxes with `overflow: hidden`, which are scrolling
+  areas of their own. The limit is measured from inside the padding, which is what `#padded` shows.
+- **`#cell` and `#group`** are held by the TABLE, not by the row or the group around them.
+- **`#nested`** is measured from where its own sticky parent went.
+- **`#percent`** is of the scrolling area's height.
+- **`#clear`** is inside both its limits and does not move, the ordinary case: a sticky table header
+  anywhere but the top of page one.
+- **`#pulled`** starts on page two and is drawn on page one, `bottom: 200px` being measured from the
+  foot of the first page. **`#stopped`** wants to go as far and stops at its container's top.
+  **`#overleaf`** has a `top` limit of the first page, which it is long past.
+
+**Boxes**: 60 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="position/sticky_limits/reference_0001.png" width="480"> | <img src="position/sticky_limits/result%23page_0001.verified.png" width="480"> |
+| **Page 2** | **Page 2. AE 0.0000 · SSIM 1.0000** |
+| <img src="position/sticky_limits/reference_0002.png" width="480"> | <img src="position/sticky_limits/result%23page_0002.verified.png" width="480"> |
 
 
 ## position/z_index
@@ -4794,6 +5203,55 @@ colours sampled. Chromium's own number is not recoverable from outside it.
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0005 · SSIM 0.9990** |
 | <img src="table/bevelled_borders/reference_0001.png" width="480"> | <img src="table/bevelled_borders/result%23page_0001.verified.png" width="480"> |
+
+
+## table/caption_block
+
+# A block narrower than the caption holding it
+
+The user-agent rule for a caption is `-webkit-center`, not the plain keyword, so it centres a narrower
+block as well as text. `ua/align_blocks` measures the keyword; this measures that a caption has it.
+
+- **`#default`** is centred and **`#margin`** has what is left after its own margin shared.
+- **`#left`** and **`#plain`** declare an alignment. Either plain keyword aligns text alone, so
+  `text-align: center` on a caption puts the block at the LEFT, which is the surprising one.
+- **`#nested`** is a table, which is centred like any block, and **`#within`** shows the keyword
+  stopping there: a table resets it.
+
+**Boxes**: 46 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="table/caption_block/reference_0001.png" width="480"> | <img src="table/caption_block/result%23page_0001.verified.png" width="480"> |
+
+
+## table/caption_frame
+
+# What a table's frame goes round
+
+A caption is outside the frame. The background, the border, its radius and the shadow go round the
+grid alone, and used to go round the caption as well. An outline goes round both.
+
+- **`#plain` and `#bottom`** are the background, with the caption at either end.
+- **`#framed` to `#marginsbottom`** add a border, padding and margins on the caption. The caption is
+  as wide as the grid's BORDER box, and its margins count towards the table's height.
+- **`#wide`, `#widecap` and `#percent`** size one from the other: a caption's longest word widens the
+  table, and a percentage on the caption is of the grid's width.
+- **`#collapsed`** is the other border model.
+- **`#round` and `#shadow`** are the rest of the frame, with an outline on the second.
+- **`#relative` and `#centre`** move the table, and **`#only`** has a caption and no rows.
+- **`#anchor`** is what an absolute box inside is placed against, which includes the caption.
+
+`#round` leaves a few pixels a shade out on its outer corners. A `div` with that border and radius
+leaves the same ones.
+
+**Boxes**: 156 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0002 · SSIM 1.0000** |
+| <img src="table/caption_frame/reference_0001.png" width="480"> | <img src="table/caption_frame/result%23page_0001.verified.png" width="480"> |
 
 
 ## table/caption_side
@@ -4950,6 +5408,57 @@ any line in `#odd`, which is where a seam would.
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
 | <img src="table/collapse/reference_0001.png" width="480"> | <img src="table/collapse/result%23page_0001.verified.png" width="480"> |
+
+
+## table/collapse_group_moved
+
+# A row group moved out of a ruled table
+
+A relatively positioned row group takes its rules with it. They belong to the table and used to stay
+behind, leaving bare cells in one place and an empty grid in the other.
+
+- **Row 1** is the table with nothing moved.
+- **Rows 2 to 4** move the body, the head and the foot. A rule between two groups belongs to the
+  group ABOVE it, so it goes with the head and stays when the foot leaves.
+- **Rows 5 and 6** move the body along one axis at a time.
+- **Rows 7 to 9** have rules of two widths. Where the groups part, an upright of the lower one starts
+  at the top of the joint if it is wider than the rule there, and under that rule if it is not.
+- **Row 10** moves the body with a `transform`, which leaves the rules where they were.
+- **Rows 11 and 12** are a cell spanning two rows of a moved body, and a body moved up and left.
+- **Row 13** moves a row inside a moved body. The rules go with the group and not with the row.
+
+**Boxes**: 279 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="table/collapse_group_moved/reference_0001.png" width="480"> | <img src="table/collapse_group_moved/result%23page_0001.verified.png" width="480"> |
+
+
+## table/collapse_layers
+
+# Backgrounds of collapsed cells painted apart from their table
+
+Under the collapsing model a cell's border box reaches the middle of every rule around it, and so does
+its background. That is invisible while the rules are painted over it. A cell, a row or a group that
+is positioned or transformed is painted after them, and would cover half of each.
+
+- **Rows 1 and 2** move one cell. Its background stops at its own padding edge, which is where the
+  rules would have cut it, so it is narrower than the gap it left by a rule's width.
+- **Rows 3 and 5** move a row, one by an offset and one by a transform. The row's background is cut
+  around EACH cell, so the frame shows between them where the rule was.
+- **Rows 4, 6 and 7** move nothing and are the common case: a positioned group, cell and sticky cell,
+  with the black grid unbroken in front of all three.
+
+A positioned GROUP that moves is not here. Chromium takes the rules inside it along, where a row or a
+cell leaves them behind, and this engine leaves them behind for all three.
+
+**Boxes**: 56 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="table/collapse_layers/reference_0001.png" width="480"> | <img src="table/collapse_layers/result%23page_0001.verified.png" width="480"> |
 
 
 ## table/columns
@@ -5146,6 +5655,39 @@ which is small enough to look like a rounding error and is not one.
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
 | <img src="table/fixed_layout/reference_0001.png" width="480"> | <img src="table/fixed_layout/result%23page_0001.verified.png" width="480"> |
+
+
+## table/height
+
+# A declared height on a table
+
+A height on a table was not honoured at all. It is the least height of the grid, and what the rows
+do not need is shared among them.
+
+- **`#one` to `#max`** are the height itself: with more and less content than it asks for, both
+  values of `box-sizing`, `min-height`, and a `max-height` that caps the declaration.
+- **`#fixedrow` to `#cellfixed`** show that a row with a height of its own takes none of the extra
+  while another row can, and that a height on a cell counts as its row's.
+- **`#groups` to `#headonly`** share among sections first. Bodies take all of it, in proportion to
+  their heights, and a head and foot only when there is no body.
+- **`#span` and `#spans`** have a cell across two rows.
+- **`#caption` and `#captioned`** have a caption, which is outside a declared height and inside the
+  one a flex container stretches a table to.
+- **`#collapsed`** is the other border model, and **`#base`** the cells' alignment in a taller row.
+- **`#pctrow` to `#sectfixed`** are percentages on rows. They are of the section's final height, and
+  are served before any other row. `#shares` asks for more than all of it.
+- **`#pct` and `#loose`** are a percentage on the table, with and without a height to be of.
+- **`#item`, `#itemh` and `#abs`** are a table in a flex container, which stretches it, and between
+  `top` and `bottom`, which does not.
+- **`#attr`** is the attribute. **`#empty` to `#allnothing`** are rows with no height to be in
+  proportion to: they take a share only when no other row can.
+
+**Boxes**: 363 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="table/height/reference_0001.png" width="480"> | <img src="table/height/result%23page_0001.verified.png" width="480"> |
 
 
 ## table/hyphen_columns

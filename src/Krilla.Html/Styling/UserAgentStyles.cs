@@ -127,7 +127,9 @@ static class UserAgentStyles
         table { box-sizing: border-box; }
         td, th { padding: 1px; }
         th { font-weight: bold; text-align: center; }
-        caption { text-align: center; }
+
+        /* The same keyword as <center>, and for the same reason: a narrower block is centred too. */
+        caption { text-align: -webkit-center; }
         """;
     /// <summary>
     /// Elements that are inline-level unless a stylesheet says otherwise.

@@ -1,0 +1,6 @@
+.f { width: 380px; height: 44px; margin-bottom: 4px; background: #eeeeee; }
+.s { width: 40px; height: 10px; background: #3366cc; }
+.k { position: sticky; }
+.scroller { overflow: hidden; height: 44px; width: 200px; }
+table { border-spacing: 0; width: 200px; }
+th, td { padding: 0; }

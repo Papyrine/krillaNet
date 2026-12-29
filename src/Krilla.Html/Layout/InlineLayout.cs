@@ -331,7 +331,8 @@ static class InlineLayout
             token.Link,
             glyphs,
             token.Selector,
-            token.Backdrops);
+            token.Backdrops,
+            Order: token.Order);
     }
 
     /// <summary>
@@ -725,7 +726,7 @@ static class InlineLayout
                 tokens.Add(new(
                     item.Style, face, advance, TokenKind.Replaced, image,
                     item.Marker == MarkerPlacement.None ? outerHeight : height,
-                    item.Selector, item.Link, BreaksBefore: true, Marker: item.Marker));
+                    item.Selector, item.Link, BreaksBefore: true, Marker: item.Marker, Order: item.Order));
                 breakable = true;
                 continue;
             }
@@ -787,7 +788,8 @@ static class InlineLayout
                         Backdrops: backdrops,
                         Shaped: stop.Shaped,
                         TextStart: start - stop.Start,
-                        TextEnd: index - stop.Start));
+                        TextEnd: index - stop.Start,
+                        Order: item.Order));
 
                     // A break opportunity, exactly as a space is, which is what lets `pre-wrap`
                     // wrap a tabulated line.
@@ -820,7 +822,8 @@ static class InlineLayout
                         Shaped: spaces.Shaped,
                         TextStart: start - spaces.Start,
                         TextEnd: end - spaces.Start,
-                        Generated: item.Generated));
+                        Generated: item.Generated,
+                        Order: item.Order));
                     breakable = true;
                     continue;
                 }
@@ -892,7 +895,8 @@ static class InlineLayout
                             Backdrops: backdrops,
                             HyphenAfter: hyphenates &&
                                          tail == to,
-                            Generated: item.Generated));
+                            Generated: item.Generated,
+                            Order: item.Order));
 
                         first = false;
                     }
@@ -1105,6 +1109,10 @@ static class InlineLayout
             fonts,
             assigned,
             containingHeight: containingHeight);
+
+        // Again, because a percentage offset is of the containing block's whole width and the
+        // layout above was given what the margins leave of it.
+        BlockLayout.Relocate(box, contentWidth, containingHeight);
 
         box.Translate(marginLeft - box.BorderBox.X, marginTop - box.BorderBox.Y);
 
@@ -1350,7 +1358,8 @@ static class InlineLayout
                         Math.Max(0, outer.Height - insetTop - insetBottom)),
                     replaced.Selector,
                     style,
-                    ordinary));
+                    ordinary,
+                    replaced.Order));
 
                 x += replaced.Width;
                 runStart++;
@@ -1462,7 +1471,8 @@ static class InlineLayout
                 glyphs,
                 tokens[runStart].Selector,
                 tokens[runStart].Backdrops,
-                tokens[runStart].Generated));
+                tokens[runStart].Generated,
+                tokens[runStart].Order));
 
             x += runWidth;
             runStart = runEnd + 1;
@@ -1757,7 +1767,8 @@ static class InlineLayout
         bool Generated = false,
         MarkerPlacement Marker = MarkerPlacement.None,
         IReadOnlyList<InlineBackdrop>? Backdrops = null,
-        InlineEdgeKind Edge = InlineEdgeKind.None);
+        InlineEdgeKind Edge = InlineEdgeKind.None,
+        int Order = 0);
 }
 
 /// <summary>

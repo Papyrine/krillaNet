@@ -48,6 +48,10 @@
 /// carrying padding or a border. Emitted only for an element that has one, so a document full of
 /// plain <c>&lt;span&gt;</c>s produces none.
 /// </param>
+/// <param name="Order">
+/// Where this item comes in the document, on the count <see cref="LayoutBox.Order"/> is on. Taken for
+/// text and pictures, which are what a structure tree holds, and zero for everything else.
+/// </param>
 sealed record InlineItem(
     string Text,
     ComputedStyle Style,
@@ -60,4 +64,5 @@ sealed record InlineItem(
     IReadOnlyList<ComputedStyle>? Backdrops = null,
     InlineEdgeKind Edge = InlineEdgeKind.None,
     MarkerPlacement Marker = MarkerPlacement.None,
-    bool Generated = false);
+    bool Generated = false,
+    int Order = 0);

@@ -50,7 +50,8 @@ sealed class CollapsedBorders
         Color? Color,
         BorderStyleKind Style,
         Origin Origin,
-        float Alpha = 1)
+        float Alpha = 1,
+        bool FromAbove = false)
     {
         public static readonly Edge None = new(0, null, BorderStyleKind.Solid, Origin.Table);
 
@@ -265,7 +266,7 @@ sealed class CollapsedBorders
         if (line > 0 &&
             occupancy[line - 1, column] is {} above)
         {
-            winner = winner.Against(Of(above.Box.Style, Side.Bottom, Origin.Cell));
+            winner = winner.Against(Of(above.Box.Style, Side.Bottom, Origin.Cell) with {FromAbove = true});
         }
 
         if (line < rows &&
@@ -278,7 +279,7 @@ sealed class CollapsedBorders
         // line is at the table's own boundary — a row border shows between rows too.
         if (line > 0)
         {
-            winner = winner.Against(Of(grid.Rows[line - 1].Box.Style, Side.Bottom, Origin.Row));
+            winner = winner.Against(Of(grid.Rows[line - 1].Box.Style, Side.Bottom, Origin.Row) with {FromAbove = true});
         }
 
         if (line < rows)
@@ -353,6 +354,13 @@ sealed class CollapsedBorders
             }
 
             Rewrite(cell.Box, top, right, bottom, left);
+
+            var within = grid.Rows[cell.Row];
+
+            cell.Box.ClearsRules =
+                Apart(cell.Box) ||
+                Apart(within.Box) ||
+                Apart(within.Group);
         }
 
         // A row and a group keep their space but paint nothing: their borders have already been
@@ -360,11 +368,15 @@ sealed class CollapsedBorders
         foreach (var row in grid.Rows)
         {
             Rewrite(row.Box, 0, 0, 0, 0);
+
+            row.Box.ClearsRules = Apart(row.Box) || Apart(row.Group);
         }
 
         foreach (var group in grid.Groups)
         {
             Rewrite(group, 0, 0, 0, 0);
+
+            group.ClearsRules = Apart(group);
         }
 
         Rewrite(
@@ -373,6 +385,9 @@ sealed class CollapsedBorders
             Widest(vertical, columns, rows),
             Widest(horizontal, rows, columns),
             Widest(vertical, 0, rows));
+
+        static bool Apart(LayoutBox? box) =>
+            box?.Style.PaintsApart == true;
     }
 
     /// <summary>
@@ -443,6 +458,12 @@ sealed class CollapsedBorders
     /// 4px table border crosses a 2px row line, Chrome shows the table's colour, and drawing the
     /// horizontals last regardless puts the wrong one on top at every corner of the frame.
     /// </para>
+    /// <para>
+    /// A row group with <c>position: relative</c> takes its lines along, which a moved row or cell
+    /// does not. The line between two groups goes with the one ABOVE it, so where they part the
+    /// lower group's uprights are left without it, and <see cref="Reaches"/> says how far up they
+    /// go.
+    /// </para>
     /// </remarks>
     public List<CollapsedLine> Lines(TableGrid grid)
     {
@@ -465,12 +486,25 @@ sealed class CollapsedBorders
                 var column = Math.Min(line, columns - 1);
 
                 // Half the crossing line at each end, which is what fills the junctions.
-                top -= horizontal[row, column].Width / 2;
+                var above = horizontal[row, column];
+
+                if (Moved(row) == Moved(row - 1) ||
+                    Reaches(edge, above))
+                {
+                    top -= above.Width / 2;
+                }
+                else
+                {
+                    top += above.Width / 2;
+                }
+
                 bottom += horizontal[row + 1, column].Width / 2;
+
+                var (dx, dy) = Moved(row);
 
                 lines.Add((
                     edge.Width,
-                    new(new(x - edge.Width / 2, top, edge.Width, bottom - top), color, edge.Alpha)));
+                    new(new(x - edge.Width / 2 + dx, top + dy, edge.Width, bottom - top), color, edge.Alpha)));
             }
         }
 
@@ -492,13 +526,38 @@ sealed class CollapsedBorders
                 from -= vertical[column, row].Width / 2;
                 to += vertical[column + 1, row].Width / 2;
 
+                var (dx, dy) = Moved(line - 1);
+
                 lines.Add((
                     edge.Width,
-                    new(new(from, y - edge.Width / 2, to - from, edge.Width), color, edge.Alpha)));
+                    new(new(from + dx, y - edge.Width / 2 + dy, to - from, edge.Width), color, edge.Alpha)));
             }
         }
 
         return [.. lines.OrderBy(_ => _.Width).Select(_ => _.Line)];
+
+        // How far a row's group has been moved. Above the first row is the first row's own group.
+        (float X, float Y) Moved(int row) =>
+            grid.Rows[Math.Max(0, row)].Group?.RelativeOffset ?? default;
+    }
+
+    /// <summary>
+    /// Whether an upright goes through the line above it to the far side, rather than starting
+    /// beneath it.
+    /// </summary>
+    /// <remarks>
+    /// The one that won the crossing has it. Between equals that is the border belonging to the
+    /// earlier box, which is the line only when it came from the row above: a line the row below
+    /// contributed is the same box's as the upright, and neither gives way.
+    /// </remarks>
+    static bool Reaches(Edge upright, Edge above)
+    {
+        if (upright.Width == above.Width)
+        {
+            return !above.FromAbove;
+        }
+
+        return upright.Width > above.Width;
     }
 
     /// <summary>The x a vertical line is centred on, taken from the cells either side of it.</summary>

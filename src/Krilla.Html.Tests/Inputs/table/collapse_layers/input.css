@@ -1,0 +1,8 @@
+.f { width: 380px; height: 44px; margin-bottom: 4px; background: #eeeeee; }
+.s { width: 40px; height: 20px; background: #3366cc; }
+table { border-collapse: collapse; }
+td { border: 6px solid #000000; padding: 3px; }
+.g { background: #33aa33; }
+.o { background: #cc9933; }
+.thin td { border-width: 3px; }
+.m { position: relative; left: 130px; }

@@ -1186,14 +1186,11 @@ static class StyleResolver
     /// <summary>
     /// How a box is positioned. Not inherited.
     /// </summary>
-    /// <remarks>
-    /// <c>sticky</c> resolves to <c>relative</c>: it behaves as one until a scroll position it can
-    /// never reach on paper, so that is not an approximation but what it computes to in print.
-    /// </remarks>
     static PositionKind ParsePosition(string value) =>
         value.Trim().ToLowerInvariant() switch
         {
-            "relative" or "sticky" => PositionKind.Relative,
+            "relative" => PositionKind.Relative,
+            "sticky" => PositionKind.Sticky,
             "absolute" => PositionKind.Absolute,
             "fixed" => PositionKind.Fixed,
             _ => PositionKind.Static

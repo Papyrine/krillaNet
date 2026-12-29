@@ -64,6 +64,13 @@ sealed class DocumentContext :
     /// </remarks>
     public CssCounters Counters { get; } = new();
 
+    int boxes;
+
+    /// <summary>The next box's place in document order. See <see cref="LayoutBox.Order"/>.</summary>
+    /// <remarks>Taken as each box is created, which is before anything inside it is.</remarks>
+    public int NextOrder() =>
+        ++boxes;
+
     /// <summary>
     /// The column widths collected while one table's children are being walked, and the definitions
     /// they came from.

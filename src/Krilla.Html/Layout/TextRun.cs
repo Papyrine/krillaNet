@@ -24,6 +24,7 @@
 /// Carried so <see cref="Krilla.Html.Diagnostics.BoxDump"/> can report a rectangle for an inline
 /// element, which produces no box and would otherwise be geometry the corpus cannot see at all.
 /// </param>
+/// <param name="Order">Where this run's text comes in the document, for the structure tree.</param>
 readonly record struct TextRun(
     string Text,
     ComputedStyle Style,
@@ -35,4 +36,5 @@ readonly record struct TextRun(
     IReadOnlyList<Glyph>? Glyphs = null,
     string? Selector = null,
     IReadOnlyList<InlineBackdrop>? Backdrops = null,
-    bool Generated = false);
+    bool Generated = false,
+    int Order = 0);

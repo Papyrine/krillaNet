@@ -1,5 +1,6 @@
 /// <summary>
-/// Positions absolutely positioned boxes, once normal flow has finished.
+/// Moves relatively positioned boxes and places absolutely positioned ones, once normal flow has
+/// finished.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -8,6 +9,12 @@
 /// cannot be placed until that ancestor has been sized — and the ancestor is sized by flowing
 /// children that may themselves declare absolute boxes. Running flow to completion first and
 /// descending afterwards breaks that circle without any deferral machinery.
+/// </para>
+/// <para>
+/// A relative box is moved here for a reason of its own: flow must not see the offset at all.
+/// <see cref="BlockLayout.Relocate"/> works it out and says why it cannot be applied there. The
+/// descent moves a box before it reads the padding box, so whatever is anchored to a relative box
+/// is anchored to where it ended up.
 /// </para>
 /// <para>
 /// The containing block is the ancestor's PADDING box, not its content box and not its border box.
@@ -38,7 +45,7 @@
 static class AbsoluteLayout
 {
     /// <summary>
-    /// Places every absolutely positioned box under <paramref name="root"/>.
+    /// Puts every positioned box under <paramref name="root"/> where it belongs.
     /// </summary>
     /// <param name="root">The root box, already laid out.</param>
     /// <param name="initial">
@@ -47,22 +54,53 @@ static class AbsoluteLayout
     /// </param>
     /// <param name="fonts">The faces available for measuring text.</param>
     public static void Place(LayoutBox root, Rect initial, FontSet fonts) =>
-        Descend(root, initial, initial, fonts);
+        Descend(root, new(initial, initial, initial, initial), fonts);
 
-    static void Descend(LayoutBox box, Rect containing, Rect initial, FontSet fonts)
+    /// <summary>The rectangles a box is measured against on the way down.</summary>
+    /// <param name="Initial">The first page's content area, which a fixed box is placed in.</param>
+    /// <param name="Containing">The nearest positioned ancestor's padding box.</param>
+    /// <param name="Block">
+    /// The content box of the block this one is laid out in, which a sticky box stays inside. For
+    /// every part of a table it is the table's: measured, a header cell can reach the last row.
+    /// </param>
+    /// <param name="Scroller">
+    /// What a sticky box's offsets are measured in: the content box of the nearest ancestor that
+    /// clips, and the first page when none does. Nothing scrolls on paper, so it is the first page
+    /// for a box on any other one too.
+    /// </param>
+    readonly record struct Frame(Rect Initial, Rect Containing, Rect Block, Rect Scroller);
+
+    static void Descend(LayoutBox box, Frame frame, FontSet fonts)
     {
+        // The whole subtree goes, floats included, while the float context keeps the entries it had:
+        // content outside flowed as though the offset never happened, and stays there.
+        if (box.RelativeOffset is not (0, 0))
+        {
+            box.Translate(box.RelativeOffset.X, box.RelativeOffset.Y);
+        }
+
+        if (box.Style.Position == PositionKind.Sticky)
+        {
+            Stick(box, frame);
+        }
+
         // A positioned box becomes the containing block for everything below it; a static one
         // passes its own containing block straight through.
-        var inner = box.Style.IsPositioned ? PaddingBox(box) : containing;
+        var inner = frame with
+        {
+            Containing = box.Style.IsPositioned ? PaddingBox(box) : frame.Containing,
+            Block = HoldsTableParts(box) ? frame.Block : box.ContentBox,
+            Scroller = box.ClipsOverflow ? box.ContentBox : frame.Scroller
+        };
 
         foreach (var child in box.Children)
         {
-            Descend(child, inner, initial, fonts);
+            Descend(child, inner, fonts);
         }
 
         foreach (var floated in box.Floats)
         {
-            Descend(floated.Box, inner, initial, fonts);
+            Descend(floated.Box, inner, fonts);
         }
 
         // An inline-block is reached through the line that holds it rather than through Children,
@@ -71,7 +109,7 @@ static class AbsoluteLayout
         {
             foreach (var atomic in line.Boxes)
             {
-                Descend(atomic, inner, initial, fonts);
+                Descend(atomic, inner, fonts);
             }
         }
 
@@ -79,13 +117,90 @@ static class AbsoluteLayout
         {
             // A fixed box is anchored to the page rather than to whatever it happens to sit
             // inside, so the ancestor chain this walk has been accumulating does not apply to it.
-            var against = positioned.Box.Style.Position == PositionKind.Fixed ? initial : inner;
+            var against = positioned.Box.Style.Position == PositionKind.Fixed
+                ? inner with
+                {
+                    Containing = frame.Initial,
+                    Scroller = frame.Initial
+                }
+                : inner;
 
             // Placed before descending into it, because its own descendants are positioned against
             // the box it has just been given.
-            Position(positioned.Box, against, fonts);
-            Descend(positioned.Box, against, initial, fonts);
+            Position(positioned.Box, against.Containing, fonts);
+            Descend(positioned.Box, against, fonts);
         }
+    }
+
+    static bool HoldsTableParts(LayoutBox box) =>
+        box.Style.Display is
+            DisplayKind.TableRow or
+            DisplayKind.TableRowGroup or
+            DisplayKind.TableHeaderGroup or
+            DisplayKind.TableFooterGroup;
+
+    /// <summary>
+    /// Moves a sticky box as far as its offsets need, and no further than its containing block.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// An offset is a limit here rather than a distance: <c>top: 56px</c> keeps the box 56px inside
+    /// the scrolling area's top edge, and does nothing to one already further down. So most sticky
+    /// boxes on paper do not move, a table header anywhere but the top of page one being the usual
+    /// one, and a <c>bottom</c> limit can bring a box forward from a later page to the first.
+    /// </para>
+    /// <para>
+    /// Run on the way down, so a sticky box inside another is measured from where that one went.
+    /// </para>
+    /// </remarks>
+    static void Stick(LayoutBox box, Frame frame)
+    {
+        var style = box.Style;
+        var (scroller, block) = (frame.Scroller, frame.Block);
+
+        var dx = Limit(
+            (box.BorderBox.X, box.BorderBox.Right),
+            scroller.X + style.Left.ResolveOrNull(scroller.Width),
+            scroller.Right - style.Right.ResolveOrNull(scroller.Width),
+            block.X + style.MarginLeft.Resolve(block.Width),
+            block.Right - style.MarginRight.Resolve(block.Width));
+
+        var dy = Limit(
+            (box.BorderBox.Y, box.BorderBox.Bottom),
+            scroller.Y + style.Top.ResolveOrNull(scroller.Height),
+            scroller.Bottom - style.Bottom.ResolveOrNull(scroller.Height),
+            block.Y + style.MarginTop.Resolve(block.Width),
+            block.Bottom - style.MarginBottom.Resolve(block.Width));
+
+        box.Translate(dx, dy);
+    }
+
+    /// <summary>
+    /// How far one axis of a sticky box moves.
+    /// </summary>
+    /// <param name="box">The two edges flow gave it.</param>
+    /// <param name="least">What the start edge may not come before, or null for no limit.</param>
+    /// <param name="most">What the end edge may not go past, or null for no limit.</param>
+    /// <param name="from">The start of the containing block, inside the box's own margin.</param>
+    /// <param name="until">Its end, likewise.</param>
+    /// <remarks>
+    /// The end limit first and the start limit after it, so the start wins where they disagree.
+    /// </remarks>
+    static float Limit((float Start, float End) box, float? least, float? most, float from, float until)
+    {
+        var moved = 0f;
+
+        if (most is {} far)
+        {
+            moved = Math.Min(0, Math.Max(far - box.End, from - box.Start));
+        }
+
+        if (least is {} near)
+        {
+            moved += Math.Max(0, Math.Min(near - box.Start - moved, until - box.End - moved));
+        }
+
+        return moved;
     }
 
     /// <summary>
@@ -172,17 +287,22 @@ static class AbsoluteLayout
                 style.MarginBottom.Resolve(width));
         }
 
+        // The static position is where the MARGIN box would have been, so the margin counts there
+        // as it does against an offset, and so it is the margin box that a flex container's
+        // alignment puts some of before it.
         var x = left is {} fromLeft
             ? containing.X + fromLeft + marginLeft
             : right is {} fromRight
                 ? containing.Right - fromRight - marginRight - box.BorderBox.Width
-                : box.StaticPosition?.X ?? containing.X;
+                : (box.StaticPosition?.X ?? containing.X) + marginLeft -
+                  box.StaticShare.X * (marginLeft + box.BorderBox.Width + marginRight);
 
         var y = top is {} fromTop
             ? containing.Y + fromTop + marginTop
             : bottom is {} fromBottom
                 ? containing.Bottom - fromBottom - style.MarginBottom.Resolve(width) - used
-                : box.StaticPosition?.Y ?? containing.Y;
+                : (box.StaticPosition?.Y ?? containing.Y) + marginTop -
+                  box.StaticShare.Y * (marginTop + used + style.MarginBottom.Resolve(width));
 
         box.Translate(x - box.BorderBox.X, y - box.BorderBox.Y);
     }
@@ -280,7 +400,12 @@ static class AbsoluteLayout
     {
         var style = box.Style;
 
-        if (top is null || bottom is null || Definite(box, style.Height))
+        // Nor is a table stretched. Measured: with both offsets it keeps the height its rows come to
+        // and stays against the top one.
+        if (top is null ||
+            bottom is null ||
+            Definite(box, style.Height) ||
+            style.Display == DisplayKind.Table)
         {
             return null;
         }

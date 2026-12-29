@@ -1,0 +1,13 @@
+.f { width: 190px; height: 104px; margin: 0 0 6px; background: #eeeeee; }
+.f:nth-child(4n+2) { margin: -110px 0 6px 196px; }
+.f:nth-child(4n+3) { margin: -110px 0 6px 392px; }
+.f:nth-child(4n) { margin: -110px 0 6px 588px; }
+.s { width: 20px; height: 10px; background: #3366cc; }
+.t { height: 20px; }
+.k { width: 30px; height: 10px; background: #cc9933; }
+.x { display: flex; }
+.p { position: relative; }
+table { background: #ccddee; border-spacing: 2px; }
+td { padding: 3px; background: #99cc99; }
+.cc { border-collapse: collapse; }
+.cc td { border: 3px solid #cc3333; }

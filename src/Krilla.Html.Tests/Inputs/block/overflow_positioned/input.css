@@ -1,0 +1,6 @@
+body { overflow: hidden; height: 100px; }
+.f { width: 380px; height: 44px; margin-bottom: 4px; background: #eeeeee; }
+.c { width: 100px; height: 30px; overflow: hidden; background: #ddccee; }
+.big { width: 140px; height: 38px; background: #33aa33; }
+.rel { position: relative; }
+.ab { position: absolute; left: 0; top: 0; }
