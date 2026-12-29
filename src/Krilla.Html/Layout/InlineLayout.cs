@@ -46,57 +46,189 @@ static class InlineLayout
         var tokens = Tokenize(box.Inlines, fonts, contentWidth, containingHeight: contentHeight);
 
         // A `<wbr>` with nothing beside it makes a line, though it puts nothing on one.
-        if (tokens.Count == 0 &&
+        var isBare = tokens.All(_ => _.Kind == TokenKind.Empty || Collapses(_));
+
+        if (isBare &&
             !box.Inlines.Any(_ => _.SoftBreak))
         {
             return 0;
         }
 
-        var y = 0f;
-        var current = new List<Token>();
-        var currentWidth = 0f;
-        Token? pendingSpace = null;
-
-        // The height the band is sampled over. The strut is the line-height of the block itself,
-        // which is every line height unless something taller sits on the line — and the band has
-        // to be known before the line is filled, so the final height is not available to use.
-        var strutFace = fonts.Resolve(box.Style.FontFamilies, box.Style.FontWeight, box.Style.Italic);
-        var (strutAbove, strutBelow) = Extents(box.Style, strutFace);
-        var strut = strutAbove + strutBelow;
-
-        var band = OpenLine(floats, contentX, contentY, contentWidth, strut, ref y);
-
-        // `text-indent` applies to the FIRST line of a block container and to no other, which is
-        // why it is applied here rather than inside OpenLine — every later line reopens through
-        // that method and must not pick it up. It narrows the band from the start edge rather than
-        // shifting it, so alignment still measures against the room the line actually has. A
-        // negative value widens it the other way, hanging the first line outside the content box.
+        // `text-indent` applies to the FIRST line of a block container and to no other. It narrows
+        // the band from the start edge rather than shifting it, so alignment still measures against
+        // the room the line actually has. A negative value widens it the other way, hanging the
+        // first line outside the content box.
+        //
         // An `inside` list marker narrows the first line exactly as `text-indent` does, and for
         // the same reason: it occupies the start of that line and nothing else. Adding the two
         // rather than choosing between them is what a browser does — an indented inside list item
         // starts its text past both.
-        var indent = box.Style.TextIndent.Resolve(contentWidth) + ListMarkers.Reserved(box, fonts);
-
-        if (indent != 0)
-        {
-            band = new(band.Left + indent, Math.Max(0, band.Width - indent));
-        }
+        var marker = ListMarkers.Reserved(box, fonts);
+        var indent = box.Style.TextIndent.Resolve(contentWidth) + marker;
 
         var unbreakable = UnbreakableWidths(tokens);
+        var y = 0f;
+        var start = new LineStart(0, null);
 
-        for (var index = 0; index < tokens.Count; index++)
+        do
+        {
+            start = LayoutLine(start);
+            (indent, marker) = (0, 0);
+        } while (start.Index < tokens.Count);
+
+        return y;
+
+        // Fills one line and adds it to the box, in the first opening beside the floats that it goes
+        // into, and returns where the next one starts. CSS 2.1 §9.5 moves a line down until it fits
+        // or no floats remain, and it is the whole line that has to: one that turns out too tall for
+        // the gap it was filled in is filled again in the next.
+        LineStart LayoutLine(LineStart from)
+        {
+            var top = contentY + y;
+
+            foreach (var opening in floats.Openings(top, contentX, contentX + contentWidth))
+            {
+                var band = new Band(
+                    opening.Left - contentX + indent,
+                    Math.Max(0, opening.Width - indent));
+
+                if (FillLine(tokens, unbreakable, from, band.Width, isBare) is not {} line)
+                {
+                    Trail(from.Index, band);
+                    return new(tokens.Count, null);
+                }
+
+                // Under a white-space value that does not wrap, a line stays where it is and
+                // overflows. Asked of the block, unlike everything about breaking: measured, a
+                // `nowrap` element in an ordinary paragraph does move.
+                var overflows = box.Style.Wraps &&
+                                line.Width > band.Width + Opening.Slop;
+
+                // An `inside` marker with no room for a word after it has the line to itself.
+                if (overflows &&
+                    marker > 0)
+                {
+                    line = new([], 0, from, false);
+                    overflows = false;
+                }
+
+                if (!opening.IsOpen &&
+                    (overflows || !opening.IsTallEnough(LineHeight(box, line.Tokens, fonts))))
+                {
+                    continue;
+                }
+
+                if (opening.Top > top)
+                {
+                    y = opening.Top - contentY;
+                }
+
+                Flush(box, line.Tokens, line.Width, band, fonts, ref y, line.Forced, line.EndedBy);
+                box.Lines[^1].Shift = opening.Left - contentX;
+                return line.Next;
+            }
+
+            throw new UnreachableException("Below the last float there is always room.");
+        }
+
+        // An empty element after the last line, which only a forced break can leave there, makes no
+        // line of its own and has no size.
+        void Trail(int from, Band band)
+        {
+            if (box.Lines.Count == 0)
+            {
+                return;
+            }
+
+            var x = band.Left + Slack(box.Style.TextAlign, band.Width);
+
+            foreach (var token in tokens.Skip(from).Where(_ => _.Kind == TokenKind.Empty))
+            {
+                box.Lines[^1].Marks.Add(new(token.Selector, new(x, y, 0, 0), y, null));
+            }
+        }
+    }
+
+    /// <summary>
+    /// How far along the room it has something goes, <paramref name="left"/> being what it leaves.
+    /// </summary>
+    /// <remarks>What does not fit starts at the edge, however it is aligned. Measured.</remarks>
+    public static float Slack(TextAlignKind align, float left) =>
+        align switch
+        {
+            TextAlignKind.Center => Math.Max(0, left / 2),
+            TextAlignKind.Right => Math.Max(0, left),
+            _ => 0
+        };
+
+    /// <summary>Whether a token is white space that collapses.</summary>
+    static bool Collapses(Token token) =>
+        token.Kind == TokenKind.Space &&
+        !token.Style.PreservesSpaces;
+
+    /// <summary>
+    /// Where a line starts: a token, and what is left of it when the line before was cut inside it.
+    /// </summary>
+    readonly record struct LineStart(int Index, Token? Rest);
+
+    /// <summary>One line's content, before anything on it has a position.</summary>
+    /// <param name="Tokens">What is on the line.</param>
+    /// <param name="Width">How wide that is.</param>
+    /// <param name="Next">Where the line after it starts.</param>
+    /// <param name="Forced">Whether the content ended there, rather than the room.</param>
+    /// <param name="EndedBy">The break that ended it, if one did.</param>
+    sealed record FilledLine(List<Token> Tokens, float Width, LineStart Next, bool Forced, Token? EndedBy = null);
+
+    /// <summary>
+    /// Takes tokens from <paramref name="start"/> until one does not fit in <paramref name="room"/>.
+    /// </summary>
+    /// <remarks>
+    /// Changes nothing, so a line can be tried in one opening beside the floats and then in another.
+    /// The first unbreakable run is taken whether it fits or not, a line having to hold something,
+    /// and it is for the caller to see that the line came out too wide. Null when there is nothing
+    /// left to put on a line but the white space after a forced break, unless
+    /// <paramref name="isBare"/> says there never was.
+    /// </remarks>
+    static FilledLine? FillLine(
+        List<Token> tokens,
+        float[] unbreakable,
+        LineStart start,
+        float room,
+        bool isBare)
+    {
+        var current = new List<Token>();
+        var currentWidth = 0f;
+        Token? pendingSpace = null;
+
+        // The empty elements after that space, which come before it if it is left at the end.
+        var held = new List<Token>();
+
+        // Whether there is anything on the line, and anything a space can come after. The edge of an
+        // element is the first and not the second.
+        var isFilled = false;
+        var isStarted = false;
+
+        for (var index = start.Index; index < tokens.Count; index++)
         {
             var token = tokens[index];
+
+            if (index == start.Index &&
+                start.Rest is {} rest)
+            {
+                token = rest;
+            }
 
             if (token.Kind == TokenKind.Break)
             {
                 // A forced break ends the line even when empty, which is what produces the blank
                 // line for a double newline in preformatted text.
-                Flush(box, current, currentWidth, band, fonts, ref y, forced: true, token.Selector);
-                band = OpenLine(floats, contentX, contentY, contentWidth, strut, ref y);
-                current = [];
-                currentWidth = 0;
-                pendingSpace = null;
+                LeaveSpace();
+                return new(current, currentWidth, new(index + 1, null), true, token);
+            }
+
+            if (token.Kind == TokenKind.Empty)
+            {
+                (pendingSpace is null ? current : held).Add(token);
                 continue;
             }
 
@@ -106,15 +238,16 @@ static class InlineLayout
                 // collapses. Under `pre` the indentation IS leading spaces, and dropping them
                 // left-aligns every line that was deliberately indented, which is the entire
                 // point of preformatted text.
-                if (current.Count == 0 &&
-                    !token.Style.PreservesSpaces)
+                if (!isStarted &&
+                    Collapses(token))
                 {
                     continue;
                 }
 
                 // Runs collapse into one pending space that only materialises if a word follows on
                 // the same line. Under a preserving value the run arrived as a single token
-                // already carrying its full width.
+                // already carrying its full width, and another after it is another run.
+                TakeSpace();
                 pendingSpace = token;
                 continue;
             }
@@ -127,15 +260,11 @@ static class InlineLayout
                 var stop = token.Width;
                 var advance = stop * MathF.Floor(currentWidth / stop + 1) - currentWidth;
 
-                if (pendingSpace is {} beforeTab)
-                {
-                    current.Add(beforeTab);
-                    currentWidth += beforeTab.Width;
-                    pendingSpace = null;
-                }
-
+                TakeSpace();
                 current.Add(token with {Width = advance});
                 currentWidth += advance;
+                isFilled = true;
+                isStarted = true;
                 continue;
             }
 
@@ -164,28 +293,63 @@ static class InlineLayout
             // and then appends the rest with nowhere left to break, so the line overruns its band
             // instead of moving the group down whole.
             if (breakable &&
-                current.Count > 0 &&
-                currentWidth + spaceWidth + unbreakable[index] > band.Width)
+                isFilled &&
+                currentWidth + spaceWidth + unbreakable[index] > room + Opening.Slop)
             {
                 // The pending space is deliberately dropped rather than carried down: it sits at
-                // the break, and a trailing space must not affect where the previous line's
-                // alignment puts its content.
-                Flush(box, current, currentWidth, band, fonts, ref y, forced: false);
-
-                // The next line sits further down the page, so the floats beside it need not be
-                // the same ones. Asked again rather than reused, which is what lets text close up
-                // underneath a float that has ended.
-                band = OpenLine(floats, contentX, contentY, contentWidth, strut, ref y);
-                current = [];
-                currentWidth = 0;
-                pendingSpace = null;
-
-                // Deliberately no `continue`: the token falls through to the splitting loop below,
-                // because a word moved to a fresh line may STILL not fit on it. Adding it here
-                // instead is what let a break-word paragraph overflow — the ordinary break had
-                // already placed the word before anything asked whether it could be cut.
+                // the break, and a trailing space must not affect where the line's alignment puts
+                // its content. A preserved one is still there, hanging off the end. The token starts
+                // the next line, where it may still have to be cut.
+                var width = currentWidth;
+                LeaveSpace();
+                return new(current, width, new(index, null), false);
             }
 
+            TakeSpace();
+
+            // `word-break` and `overflow-wrap` let a line break INSIDE a word, which every rule
+            // above forbids. What is left of it starts the next line, and is cut again there if one
+            // cut was not enough.
+            if (token.Style.Wraps &&
+                Splittable(token, room) &&
+                currentWidth + token.Width > room &&
+                Split(token, room - currentWidth, isFilled) is var (head, tail))
+            {
+                current.Add(head);
+                return new(current, currentWidth + head.Width, new(index, tail), false);
+            }
+
+            current.Add(token);
+            currentWidth += token.Width;
+            isFilled = true;
+            isStarted |= token.Kind != TokenKind.Edge;
+        }
+
+        // With nothing at all the line is a `<wbr>`'s, and is there.
+        if (!isFilled &&
+            !isBare &&
+            pendingSpace is not {Style.PreservesSpaces: true})
+        {
+            return null;
+        }
+
+        LeaveSpace();
+        return new(current, currentWidth, new(tokens.Count, null), true);
+
+        // The space a line ends with goes, unless it is preserved.
+        void LeaveSpace()
+        {
+            if (pendingSpace is {} space &&
+                Collapses(space))
+            {
+                pendingSpace = null;
+            }
+
+            TakeSpace();
+        }
+
+        void TakeSpace()
+        {
             if (pendingSpace is {} space)
             {
                 current.Add(space);
@@ -193,33 +357,9 @@ static class InlineLayout
                 pendingSpace = null;
             }
 
-            // `word-break` and `overflow-wrap` let a line break INSIDE a word, which every rule
-            // above forbids. The loop runs because one cut is rarely enough: a word wider than
-            // several lines is cut once per line it crosses.
-            while (token.Style.Wraps &&
-                   Splittable(token, band.Width) &&
-                   currentWidth + token.Width > band.Width &&
-                   Split(token, band.Width - currentWidth, current.Count > 0) is var (head, tail))
-            {
-                current.Add(head);
-                Flush(box, current, currentWidth + head.Width, band, fonts, ref y, forced: false);
-                band = OpenLine(floats, contentX, contentY, contentWidth, strut, ref y);
-                current = [];
-                currentWidth = 0;
-                token = tail;
-            }
-
-            current.Add(token);
-            currentWidth += token.Width;
+            current.AddRange(held);
+            held.Clear();
         }
-
-        if (current.Count > 0 ||
-            tokens.Count == 0)
-        {
-            Flush(box, current, currentWidth, band, fonts, ref y, forced: true);
-        }
-
-        return y;
     }
 
     /// <summary>
@@ -424,18 +564,33 @@ static class InlineLayout
     {
         var widths = new float[tokens.Count];
 
+        // Whether nothing follows in the run that a space would be left standing before.
+        var isLast = true;
+
         for (var index = tokens.Count - 1; index >= 0; index--)
         {
-            if (Ends(tokens[index]))
+            var token = tokens[index];
+
+            if (Ends(token))
             {
+                isLast = true;
                 continue;
             }
 
-            widths[index] = tokens[index].Width;
+            var joins = index + 1 < tokens.Count &&
+                        !Ends(tokens[index + 1]) &&
+                        !Offers(tokens[index + 1]);
 
-            if (index + 1 < tokens.Count &&
-                !Ends(tokens[index + 1]) &&
-                !Offers(tokens[index + 1]))
+            isLast |= !joins;
+            isLast &= token.Kind is TokenKind.Space or TokenKind.Edge or TokenKind.Empty;
+
+            if (!isLast ||
+                !Collapses(token))
+            {
+                widths[index] = token.Width;
+            }
+
+            if (joins)
             {
                 widths[index] += widths[index + 1];
             }
@@ -456,46 +611,6 @@ static class InlineLayout
         static bool Offers(Token token) =>
             token.BreaksBefore &&
             token.Style.Wraps;
-    }
-
-    /// <summary>
-    /// The horizontal room a line starting at <paramref name="y"/> has, moving it down past floats
-    /// that leave it none.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// Answered relative to the content box, because that is the space lines are built in. The
-    /// float context works in absolute coordinates, and the conversion happens here.
-    /// </para>
-    /// <para>
-    /// The descent is CSS 2.1 §9.5: a line box shortened to nothing is shifted downward until
-    /// either it fits or no floats remain. It applies only once the band has closed completely — a
-    /// band merely too narrow for the next word lets that word overflow, which is what a browser
-    /// does with a long word beside a float.
-    /// </para>
-    /// </remarks>
-    static Band OpenLine(
-        FloatContext floats,
-        float contentX,
-        float contentY,
-        float contentWidth,
-        float strut,
-        ref float y)
-    {
-        var edge = contentX + contentWidth;
-
-        while (true)
-        {
-            var top = contentY + y;
-            var (left, right) = floats.Band(top, top + strut, contentX, edge);
-
-            if (right > left || floats.NextBottomBelow(top) is not {} next)
-            {
-                return new(left - contentX, Math.Max(0, right - left));
-            }
-
-            y = next - contentY;
-        }
     }
 
     /// <summary>
@@ -532,10 +647,16 @@ static class InlineLayout
         var segment = beside;
         var unbreakable = 0f;
         var pendingSpace = 0f;
+        var pendingRun = 0f;
         var started = false;
 
         foreach (var token in Tokenize(items, fonts, 0, measuring: true, containingHeight))
         {
+            if (token.Kind == TokenKind.Empty)
+            {
+                continue;
+            }
+
             if (token.Kind == TokenKind.Break)
             {
                 max = Math.Max(max, segment);
@@ -543,6 +664,7 @@ static class InlineLayout
                 segment = 0;
                 unbreakable = 0;
                 pendingSpace = 0;
+                pendingRun = 0;
                 started = false;
                 continue;
             }
@@ -559,16 +681,25 @@ static class InlineLayout
 
                 if (token.Style.Wraps)
                 {
-                    // A break opportunity: it ends the current unbreakable run, and the space
-                    // itself only counts toward the maximum if a word follows it.
+                    // A break opportunity: it ends the current unbreakable run.
                     min = Math.Max(min, unbreakable);
                     unbreakable = 0;
-                    pendingSpace += token.Width;
+                    pendingRun = 0;
                 }
                 else
                 {
-                    segment += token.Width;
-                    unbreakable += token.Width;
+                    pendingRun += token.Width;
+                }
+
+                // Only counts if a word follows it, unless it is preserved.
+                pendingSpace += token.Width;
+
+                if (token.Style.PreservesSpaces)
+                {
+                    segment += pendingSpace;
+                    unbreakable += pendingRun;
+                    pendingSpace = 0;
+                    pendingRun = 0;
                 }
 
                 started = true;
@@ -584,6 +715,7 @@ static class InlineLayout
             {
                 min = Math.Max(min, unbreakable);
                 unbreakable = 0;
+                pendingRun = 0;
             }
 
             // An inline-block contributes its max-content width to the maximum and its
@@ -602,13 +734,14 @@ static class InlineLayout
                     : token.Width;
 
             segment += pendingSpace + token.Width;
-            unbreakable += floor;
+            unbreakable += pendingRun + floor;
             pendingSpace = 0;
-            started = true;
+            pendingRun = 0;
+            started |= token.Kind != TokenKind.Edge;
             min = Math.Max(min, unbreakable);
         }
 
-        return (min, Math.Max(max, segment));
+        return (Math.Max(min, unbreakable), Math.Max(max, segment));
     }
 
     /// <summary>
@@ -628,6 +761,10 @@ static class InlineLayout
         // and continuing in the next has to carry `false` over the join.
         var breakable = true;
 
+        // Whether the last thing was a space that collapses. Another goes into it, in the next
+        // element as much as in this one, and whatever padding stands between them.
+        var spaced = false;
+
         foreach (var item in items)
         {
             var face = fonts.Resolve(item.Style.FontFamilies, item.Style.FontWeight, item.Style.Italic);
@@ -641,6 +778,19 @@ static class InlineLayout
                         fonts.Resolve(_.FontFamilies, _.FontWeight, _.Italic)))
                     .ToArray()
                 : null;
+
+            if (item.IsEmpty)
+            {
+                tokens.Add(new(
+                    item.Style,
+                    face,
+                    0,
+                    TokenKind.Empty,
+                    Link: item.Link,
+                    Selector: item.Selector,
+                    Backdrops: backdrops));
+                continue;
+            }
 
             // An inline element's opening or closing edge. It carries no text and takes the
             // advance its padding and border ask for, which is what pushes the words after it
@@ -676,8 +826,16 @@ static class InlineLayout
 
             if (item.ForcedBreak)
             {
-                tokens.Add(new(item.Style, face, 0, TokenKind.Break, Link: item.Link, Selector: item.Selector));
+                tokens.Add(new(
+                    item.Style,
+                    face,
+                    0,
+                    TokenKind.Break,
+                    Link: item.Link,
+                    Selector: item.Selector,
+                    Backdrops: backdrops));
                 breakable = true;
+                spaced = false;
                 continue;
             }
 
@@ -696,23 +854,29 @@ static class InlineLayout
                 // measured, and the reason this is stated rather than inherited from `breakable`.
                 tokens.Add(InlineBlock(item, inline, face, fonts, contentWidth, measuring, containingHeight) with
                 {
-                    BreaksBefore = true
+                    BreaksBefore = true,
+                    Backdrops = backdrops
                 });
                 breakable = true;
+                spaced = false;
                 continue;
             }
 
             if (item.Image is {} image)
             {
                 // An atomic inline: a box on the line rather than a run of glyphs. It breaks like
-                // a word — a line can break before or after it, but never inside it.
-                var (width, height) = ReplacedSizing.Resolve(
-                    item.Style,
-                    image,
-                    measuring ? null : contentWidth,
-                    item.Style.SurroundX(contentWidth),
-                    item.Style.SurroundY(contentWidth),
-                    containingHeight);
+                // a word — a line can break before or after it, but never inside it. A marker's style
+                // is the list item's, whose width and height are not its own.
+                var (width, height) = item.Marker == MarkerPlacement.None
+                    ? ReplacedSizing.Resolve(
+                        item.Style,
+                        image,
+                        measuring ? null : contentWidth,
+                        item.Style.SurroundX(contentWidth),
+                        item.Style.SurroundY(contentWidth),
+                        containingHeight)
+                    : ListMarkers.Size(image, item.Style, fonts);
+
                 // A marker image is measured differently from an ordinary inline image, and the
                 // two placements differ again. OUTSIDE takes no advance at all — the line starts
                 // where it would have without one and the image is drawn back beyond that. INSIDE
@@ -734,7 +898,7 @@ static class InlineLayout
                 var advance = item.Marker switch
                 {
                     MarkerPlacement.Outside => 0,
-                    MarkerPlacement.Inside => image.Width + ListMarkers.MarkerGap,
+                    MarkerPlacement.Inside => width + ListMarkers.MarkerGap,
                     _ => outerWidth
                 };
 
@@ -749,8 +913,10 @@ static class InlineLayout
                 tokens.Add(new(
                     item.Style, face, advance, TokenKind.Replaced, image,
                     item.Marker == MarkerPlacement.None ? outerHeight : height,
-                    item.Selector, item.Link, MinWidth: least, BreaksBefore: true, Marker: item.Marker, Order: item.Order));
+                    item.Selector, item.Link, MinWidth: least, BreaksBefore: true, Marker: item.Marker,
+                    Backdrops: backdrops, Order: item.Order));
                 breakable = true;
+                spaced = false;
                 continue;
             }
 
@@ -781,6 +947,7 @@ static class InlineLayout
                     // no rectangle — unlike the <br> above, which is one.
                     tokens.Add(new(item.Style, face, 0, TokenKind.Break, Link: item.Link));
                     breakable = true;
+                    spaced = false;
                     index++;
                     continue;
                 }
@@ -817,6 +984,7 @@ static class InlineLayout
                     // A break opportunity, exactly as a space is, which is what lets `pre-wrap`
                     // wrap a tabulated line.
                     breakable = true;
+                    spaced = false;
                     continue;
                 }
 
@@ -833,6 +1001,15 @@ static class InlineLayout
                     // range is one character wide either way.
                     var end = item.Style.PreservesSpaces ? index : start + 1;
                     var spaces = At(runs, start);
+
+                    if (spaced &&
+                        !item.Style.PreservesSpaces)
+                    {
+                        breakable = true;
+                        continue;
+                    }
+
+                    spaced = !item.Style.PreservesSpaces;
 
                     tokens.Add(new(
                         item.Style,
@@ -862,6 +1039,7 @@ static class InlineLayout
                 // run, so the segments sum to exactly the width the whole word had and the kerning
                 // across the dash survives.
                 var segment = start;
+                spaced = false;
 
                 for (var scan = start; scan < index; scan++)
                 {
@@ -1162,7 +1340,7 @@ static class InlineLayout
             // Under `border-box` the declaration is already the border box, and a declaration
             // narrower than the surround leaves the box as narrow as its own padding allows.
             var surround = style.SurroundX(available);
-            return style.ContentSize(width, surround) + surround;
+            return BlockLayout.Clamp(style.ContentSize(width, surround), style, available, surround) + surround;
         }
 
         return null;
@@ -1219,22 +1397,29 @@ static class InlineLayout
         FontSet fonts,
         ref float y,
         bool forced,
-        string? endedBy = null)
+        Token? endedBy = null)
     {
         // Trailing spaces hang outside the line box: they must not push a right-aligned line left
         // or shift a centred one. Preserved white space is exempt, being content rather than
-        // separation.
+        // separation. One inside an element that ends with the line has that element's edge after it.
+        for (var index = tokens.Count - 1; index >= 0; index--)
+        {
+            if (tokens[index].Kind is TokenKind.Edge or TokenKind.Empty)
+            {
+                continue;
+            }
+
+            if (!Collapses(tokens[index]))
+            {
+                break;
+            }
+
+            width -= tokens[index].Width;
+            tokens.RemoveAt(index);
+        }
+
         var lastContent = tokens.FindLastIndex(
             _ => _.Kind is TokenKind.Word or TokenKind.Edge or TokenKind.Tab || IsAtomic(_.Kind));
-        if (lastContent >= 0 &&
-            !box.Style.PreservesSpaces)
-        {
-            for (var index = tokens.Count - 1; index > lastContent; index--)
-            {
-                width -= tokens[index].Width;
-                tokens.RemoveAt(index);
-            }
-        }
 
         // A soft hyphen renders only where the break actually falls on it, which is the whole of
         // what distinguishes it from a dash already in the text. The line it ends grows by the
@@ -1251,59 +1436,8 @@ static class InlineLayout
         }
 
         var line = new LineBox();
-
-        // Every line starts from the strut: the zero-width inline box the block's own font and
-        // line-height would produce. It is why an empty line still has height, and why a line
-        // holding only small text is not shorter than the block's line-height.
         var strutFace = fonts.Resolve(box.Style.FontFamilies, box.Style.FontWeight, box.Style.Italic);
-        var (above, below) = Extents(box.Style, strutFace);
-
-        // How far each token is moved off the baseline by `vertical-align`, down-positive. Held
-        // per token rather than folded into the extents, because it is needed twice: once to size
-        // the line and again to place the token in it.
-        var shifts = new float[tokens.Count];
-
-        // `top` and `bottom` measure against the LINE BOX, which is not known until every other
-        // token has been counted — so they are set aside and resolved below.
-        var deferred = new List<int>();
-
-        for (var index = 0; index < tokens.Count; index++)
-        {
-            var (tokenAbove, tokenBelow) = BaseExtents(tokens[index]);
-            var align = InlineAlign(tokens[index], box.Style);
-
-            if (align is VerticalAlignKind.Top or VerticalAlignKind.Bottom)
-            {
-                deferred.Add(index);
-                continue;
-            }
-
-            var shift = Shift(align, tokens[index], tokenAbove, tokenBelow, box.Style, strutFace);
-            shifts[index] = shift;
-
-            above = Math.Max(above, tokenAbove - shift);
-            below = Math.Max(below, tokenBelow + shift);
-        }
-
-        foreach (var index in deferred)
-        {
-            var (tokenAbove, tokenBelow) = BaseExtents(tokens[index]);
-
-            // Against the line as the rest of it settled. A box taller than that grows the line
-            // away from the edge it is pinned to — downward for `top`, upward for `bottom` — which
-            // leaves its own offset unchanged and so needs no second pass.
-            if (InlineAlign(tokens[index], box.Style) == VerticalAlignKind.Top)
-            {
-                shifts[index] = tokenAbove - above;
-                below = Math.Max(below, tokenBelow + shifts[index]);
-            }
-            else
-            {
-                shifts[index] = below - tokenBelow;
-                above = Math.Max(above, tokenAbove - shifts[index]);
-            }
-        }
-
+        var (above, below, shifts) = LineExtents(box, tokens, strutFace);
         var height = above + below;
 
         // The line box is the BAND, not the content box: beside a float a line starts where the
@@ -1324,12 +1458,8 @@ static class InlineLayout
               (box.Style.TextAlign == TextAlignKind.Justify ? TextAlignKind.Left : box.Style.TextAlign)
             : box.Style.TextAlign;
 
-        var x = alignment switch
-        {
-            TextAlignKind.Center => band.Left + (band.Width - width) / 2,
-            TextAlignKind.Right => band.Left + band.Width - width,
-            _ => band.Left
-        };
+        var x = band.Left + Slack(alignment, band.Width - width);
+        line.Start = x;
 
         var justify = alignment == TextAlignKind.Justify;
         var extra = justify ? ExtraSpacePerGap(tokens, band.Width - width) : 0;
@@ -1345,8 +1475,9 @@ static class InlineLayout
             {
                 // An outside marker sits its own width to the left of the line, with the same gap
                 // a symbol marker leaves — the same constant, because it is the same gap.
+                var marker = ListMarkers.Size(image, replaced.Style, fonts).Width;
                 var left = replaced.Marker == MarkerPlacement.Outside
-                    ? x - image.Width - ListMarkers.MarkerGap
+                    ? x - marker - ListMarkers.MarkerGap
                     : x;
 
                 // The token's extent is the MARGIN box; the rectangle recorded is the BORDER box,
@@ -1363,7 +1494,7 @@ static class InlineLayout
                 var outer = new Rect(
                     left + marginLeft,
                     y + above + shifts[runStart] - replaced.Height + marginTop,
-                    ordinary ? replaced.Width - marginLeft - marginRight : image.Width,
+                    ordinary ? replaced.Width - marginLeft - marginRight : marker,
                     replaced.Height - marginTop - marginBottom);
 
                 var insetLeft = ordinary ? style.BorderLeft + style.PaddingLeft.Resolve(band.Width) : 0;
@@ -1384,6 +1515,7 @@ static class InlineLayout
                     ordinary,
                     replaced.Order));
 
+                Mark(replaced);
                 x += replaced.Width;
                 runStart++;
                 continue;
@@ -1396,6 +1528,13 @@ static class InlineLayout
             if (tokens[runStart].Kind == TokenKind.Tab)
             {
                 x += tokens[runStart].Width;
+                runStart++;
+                continue;
+            }
+
+            if (tokens[runStart].Kind == TokenKind.Empty)
+            {
+                Mark(tokens[runStart]);
                 runStart++;
                 continue;
             }
@@ -1436,6 +1575,7 @@ static class InlineLayout
                 inline.Translate(x, y + above + shifts[runStart] - atomic.Baseline);
                 line.Boxes.Add(inline);
 
+                Mark(atomic);
                 x += atomic.Width;
                 runStart++;
                 continue;
@@ -1510,17 +1650,112 @@ static class InlineLayout
         // text. Measured: Chrome puts it at the end of the content rather than at the band's edge,
         // so an empty line reports it at the start and a centred one at the end of the centred
         // text.
-        if (endedBy != null)
+        if (endedBy is {Selector: {} selector} ended)
         {
             var size = box.Style.FontSize;
 
             line.Breaks.Add(new(
-                endedBy,
+                selector,
                 new(x, y + above - strutFace.Ascent(size), 0, strutFace.Ascent(size) + strutFace.Descent(size))));
+
+            Mark(ended);
         }
 
         box.Lines.Add(line);
         y += height;
+        return;
+
+        // On the line's own baseline, wherever `vertical-align` has put the image itself, that being
+        // where the element round it is. An empty element has only itself to say where it is.
+        void Mark(Token token)
+        {
+            var isEmpty = token.Kind == TokenKind.Empty;
+
+            if (token.Backdrops is null &&
+                !isEmpty)
+            {
+                return;
+            }
+
+            var baseline = line.Bounds.Y + above + (isEmpty ? shifts[runStart] : 0);
+
+            line.Marks.Add(new(
+                token.Selector,
+                InlineMetrics.Reframe(new(x, 0, token.Width, 0), token.Style, token.Face, baseline),
+                baseline,
+                token.Backdrops));
+        }
+    }
+
+    /// <summary>How tall the line box holding <paramref name="tokens"/> comes out.</summary>
+    static float LineHeight(LayoutBox box, List<Token> tokens, FontSet fonts)
+    {
+        var strutFace = fonts.Resolve(box.Style.FontFamilies, box.Style.FontWeight, box.Style.Italic);
+        var (above, below, _) = LineExtents(box, tokens, strutFace);
+
+        return above + below;
+    }
+
+    /// <summary>
+    /// How far a line reaches above and below its baseline, and how far each token on it is moved
+    /// off that baseline by <c>vertical-align</c>, down-positive.
+    /// </summary>
+    static (float Above, float Below, float[] Shifts) LineExtents(
+        LayoutBox box,
+        List<Token> tokens,
+        FontFace strutFace)
+    {
+        // Every line starts from the strut: the zero-width inline box the block's own font and
+        // line-height would produce. It is why an empty line still has height, and why a line
+        // holding only small text is not shorter than the block's line-height.
+        var (above, below) = Extents(box.Style, strutFace);
+
+        // Held per token rather than folded into the extents, because it is needed twice: once to
+        // size the line and again to place the token in it.
+        var shifts = new float[tokens.Count];
+
+        // `top` and `bottom` measure against the LINE BOX, which is not known until every other
+        // token has been counted — so they are set aside and resolved below.
+        var deferred = new List<int>();
+
+        for (var index = 0; index < tokens.Count; index++)
+        {
+            var (tokenAbove, tokenBelow) = BaseExtents(tokens[index]);
+            var align = InlineAlign(tokens[index], box.Style);
+
+            if (align is VerticalAlignKind.Top or VerticalAlignKind.Bottom)
+            {
+                deferred.Add(index);
+                continue;
+            }
+
+            var shift = Shift(align, tokens[index], tokenAbove, tokenBelow, box.Style, strutFace);
+            shifts[index] = shift;
+
+            above = Math.Max(above, tokenAbove - shift);
+            below = Math.Max(below, tokenBelow + shift);
+        }
+
+        foreach (var index in deferred)
+        {
+            var (tokenAbove, tokenBelow) = BaseExtents(tokens[index]);
+
+            // Against the line as the rest of it settled. A box taller than that grows the line
+            // away from the edge it is pinned to — downward for `top`, upward for `bottom` — which
+            // leaves its own offset unchanged and so needs no second pass.
+            if (InlineAlign(tokens[index], box.Style) == VerticalAlignKind.Top)
+            {
+                shifts[index] = tokenAbove - above;
+                below = Math.Max(below, tokenBelow + shifts[index]);
+            }
+            else
+            {
+                shifts[index] = below - tokenBelow;
+                above = Math.Max(above, tokenAbove - shifts[index]);
+            }
+        }
+
+        return (above, below, shifts);
     }
 
     /// <summary>
@@ -1715,6 +1950,9 @@ static class InlineLayout
         /// that surround asks for.
         /// </summary>
         Edge,
+
+        /// <summary>An inline element with nothing in it, which takes no room.</summary>
+        Empty,
 
         /// <summary>
         /// A preserved tab, whose width is the distance to the next tab stop and so is not known

@@ -1,0 +1,20 @@
+/// <summary>
+/// What an inline element leaves on a line other than text: an element with nothing in it, or the
+/// room an image, an inline-block or a <c>&lt;br&gt;</c> takes in the elements round it.
+/// </summary>
+/// <remarks>
+/// A browser reports a rectangle for such an element as for any other, the height of its own font
+/// box, and paints its background behind the image. A line's runs reach neither, being text.
+/// </remarks>
+/// <param name="Selector">The element's path, or the image's or the box's.</param>
+/// <param name="Bounds">
+/// Its font box, as wide as the margin box of what stands there, or empty for an element that is on
+/// no line.
+/// </param>
+/// <param name="Baseline">The baseline of the line.</param>
+/// <param name="Ancestors">The inline elements enclosing it, outermost first, or null.</param>
+readonly record struct InlineMark(
+    string? Selector,
+    Rect Bounds,
+    float Baseline,
+    IReadOnlyList<InlineBackdrop>? Ancestors);

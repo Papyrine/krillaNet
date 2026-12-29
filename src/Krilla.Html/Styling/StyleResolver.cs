@@ -1407,7 +1407,8 @@ static class StyleResolver
     {
         var value = declaration.GetPropertyValue(property).Trim().ToLowerInvariant();
 
-        if (value.Length == 0)
+        // `initial` is what the `background` shorthand leaves here when it names no position.
+        if (value is "" or "initial" or "unset")
         {
             // The two properties have different initial values — a background starts at the near
             // edge and a replaced element's content is centred — so the fallback follows the one

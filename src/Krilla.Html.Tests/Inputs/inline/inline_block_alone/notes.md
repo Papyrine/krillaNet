@@ -15,5 +15,5 @@ forced breaks were counted.
 - **`#centre`, `#margins` and `#relative`** align one, give it margins and move it.
 - **`#cell`, `#item`, `#float` and `#pre`** are other containers it can be alone in.
 
-A `<b></b>` with no horizontal padding makes no line, in a browser and here. It is not in the
-scenario because a browser reports a rectangle for it and the box dump does not.
+A `<b></b>` with no horizontal padding makes no line, in a browser and here.
+`inline/empty_elements` measures that.

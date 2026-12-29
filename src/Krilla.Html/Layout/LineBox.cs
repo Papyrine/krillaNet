@@ -7,6 +7,17 @@ sealed class LineBox
     /// <summary>Distance from <see cref="Bounds"/>'s top down to the text baseline.</summary>
     public float Baseline { get; set; }
 
+    /// <summary>
+    /// How far into the box holding it the content of the line starts, which is what an
+    /// <c>inside</c> marker goes in front of.
+    /// </summary>
+    public float Start { get; set; }
+
+    /// <summary>
+    /// How far floats push the line in, which an <c>outside</c> marker is pushed by with it.
+    /// </summary>
+    public float Shift { get; set; }
+
     /// <summary>The runs on this line, left to right.</summary>
     public List<TextRun> Runs { get; } = [];
 
@@ -34,6 +45,9 @@ sealed class LineBox
     /// about a run with no glyphs in it.
     /// </remarks>
     public List<InlineBreak> Breaks { get; } = [];
+
+    /// <summary>What the inline elements here leave on the line other than text.</summary>
+    public List<InlineMark> Marks { get; } = [];
 
     /// <summary>
     /// The <c>inline-block</c> boxes on this line, each already laid out.
@@ -84,6 +98,15 @@ sealed class LineBox
             Breaks[index] = Breaks[index] with
             {
                 Bounds = Breaks[index].Bounds.Offset(dx, dy)
+            };
+        }
+
+        for (var index = 0; index < Marks.Count; index++)
+        {
+            Marks[index] = Marks[index] with
+            {
+                Bounds = Marks[index].Bounds.Offset(dx, dy),
+                Baseline = Marks[index].Baseline + dy
             };
         }
 

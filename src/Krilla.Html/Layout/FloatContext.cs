@@ -97,6 +97,10 @@ sealed class FloatContext
     /// a 500px float in a 400px container sits at the top and hangs out of it.
     /// </para>
     /// <para>
+    /// Nor does it start any higher than a float before it, whichever side that is on, which is
+    /// rule 5. One that dropped below another takes with it those declared after it.
+    /// </para>
+    /// <para>
     /// A float with no height is looked up as the thinnest slice there is rather than as nothing.
     /// <see cref="Band"/> is half-open, so an empty range overlaps no float at all and such a box
     /// went to the edge, over the float it belongs beside.
@@ -110,6 +114,11 @@ sealed class FloatContext
         float left,
         float right)
     {
+        foreach (var (margin, _) in placed)
+        {
+            top = Math.Max(top, margin.Y);
+        }
+
         foreach (var candidate in Candidates(top))
         {
             var (bandLeft, bandRight) = Band(candidate, Below(candidate), left, right);
@@ -128,6 +137,55 @@ sealed class FloatContext
         float Below(float y) =>
             Math.Max(y + height, MathF.BitIncrement(y));
     }
+
+    /// <summary>
+    /// The places a box or a line could go at or below <paramref name="top"/>, in the order to try
+    /// them.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Each is as much room as there is at one height. The room at one height narrows where a float
+    /// further down reaches in, so there are several there: the widest first, which ends at that
+    /// float, and then the ones beside it. After those come the ones that start where a float ends.
+    /// Whatever is being placed goes into the first that is wide enough and tall enough for it, and
+    /// that is the whole of how Chromium moves anything clear of a float.
+    /// </para>
+    /// <para>
+    /// The last is below every float, so it has no end and nothing beside it. Without floats it is
+    /// the only one.
+    /// </para>
+    /// </remarks>
+    public IEnumerable<Opening> Openings(float top, float left, float right)
+    {
+        foreach (var candidate in Candidates(top))
+        {
+            Opening? widest = null;
+
+            foreach (var end in Tops(candidate).Append(float.PositiveInfinity))
+            {
+                var (bandLeft, bandRight) = Band(candidate, end, left, right);
+
+                // The same room further down, the float between the two being out of its way.
+                if (widest is {} above &&
+                    (above.Left != bandLeft || above.Right != bandRight))
+                {
+                    yield return above;
+                }
+
+                widest = new(candidate, end, bandLeft, bandRight, bandLeft <= left && bandRight >= right);
+            }
+
+            yield return widest!.Value;
+        }
+    }
+
+    /// <summary>The top edges of the floats that start below <paramref name="top"/>, in order.</summary>
+    IEnumerable<float> Tops(float top) =>
+        placed
+            .Select(_ => _.Margin.Y)
+            .Where(_ => _ > top)
+            .Distinct()
+            .OrderBy(_ => _);
 
     Rect Record(FloatKind side, float y, float width, float height, float left, float right)
     {
@@ -191,27 +249,74 @@ sealed class FloatContext
         return y;
     }
 
+    /// <summary>How many floats there are, for <see cref="Rewind"/>.</summary>
+    public int Count => placed.Count;
+
     /// <summary>
-    /// The first float bottom strictly below <paramref name="y"/>, or null when none remains.
+    /// Forgets the floats placed since there were <paramref name="count"/>, for laying out again
+    /// what declared them.
+    /// </summary>
+    public void Rewind(int count) =>
+        placed.RemoveRange(count, placed.Count - count);
+
+    /// <summary>
+    /// The boxes that were moved below a float, so that their top margin adjoins nothing.
+    /// </summary>
+    readonly HashSet<LayoutBox> pushed = [];
+
+    /// <summary>
+    /// Whether a box has been added to <see cref="pushed"/> whose margin an ancestor had already
+    /// applied, so that the ancestor has to be laid out again without it.
+    /// </summary>
+    public bool Unsettled { get; set; }
+
+    /// <summary>
+    /// Records that <paramref name="box"/> did not fit beside the floats where its top margin,
+    /// collapsing out through its ancestors, had put them all.
     /// </summary>
     /// <remarks>
-    /// What a line box descends by when the band beside it has closed up entirely. CSS 2.1 §9.5
-    /// shifts such a line down "until either it fits or there are no more floats present", and this
-    /// enumerates the places worth trying.
+    /// Kept here rather than on the box, which can be laid out more than once and in different
+    /// widths. This lasts exactly as long as the formatting context the answer is true in.
     /// </remarks>
-    public float? NextBottomBelow(float y)
+    public void Push(LayoutBox box)
     {
-        float? next = null;
-
-        foreach (var (margin, _) in placed)
-        {
-            if (margin.Bottom > y &&
-                (next is null || margin.Bottom < next))
-            {
-                next = margin.Bottom;
-            }
-        }
-
-        return next;
+        pushed.Add(box);
+        Unsettled = true;
     }
+
+    /// <summary>Whether <paramref name="box"/> was moved below a float.</summary>
+    public bool WasPushed(LayoutBox box) =>
+        pushed.Contains(box);
+}
+
+/// <summary>Room beside the floats, between two heights.</summary>
+/// <param name="Top">Where it starts.</param>
+/// <param name="Bottom">Where a float reaches into it, or infinity.</param>
+/// <param name="Left">Its left edge.</param>
+/// <param name="Right">Its right edge, which can be to the left of that where floats overlap.</param>
+/// <param name="IsFree">Whether there is no float on either side of it.</param>
+readonly record struct Opening(float Top, float Bottom, float Left, float Right, bool IsFree)
+{
+    /// <summary>How wide it is.</summary>
+    public float Width => Math.Max(0, Right - Left);
+
+    /// <summary>How tall it is.</summary>
+    public float Height => Bottom - Top;
+
+    /// <summary>
+    /// How far past its edges something may reach and still be taken to fit, which is only what
+    /// adding widths up in a different order can come to.
+    /// </summary>
+    public const float Slop = 0.01f;
+
+    /// <summary>Whether something this wide goes between the floats, or there are none to go between.</summary>
+    public bool IsWideEnough(float width) =>
+        IsFree || width <= Width + Slop;
+
+    /// <summary>Whether something this tall ends before the next float reaches in.</summary>
+    public bool IsTallEnough(float height) =>
+        height <= Height + Slop;
+
+    /// <summary>Whether it is below every float, so that whatever is put there stays there.</summary>
+    public bool IsOpen => IsFree && float.IsPositiveInfinity(Bottom);
 }

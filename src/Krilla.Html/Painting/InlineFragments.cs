@@ -69,6 +69,33 @@ sealed class InlineFragments
                 }
             }
 
+            foreach (var mark in line.Marks)
+            {
+                if (mark.Bounds.Width <= 0)
+                {
+                    continue;
+                }
+
+                foreach (var (identity, style, face, depth) in Enclosing(mark.Selector, mark.Ancestors))
+                {
+                    if (!Grouped(style))
+                    {
+                        continue;
+                    }
+
+                    Extend(
+                        onLine,
+                        identity,
+                        style,
+                        face,
+                        depth,
+                        mark.Bounds.X,
+                        mark.Bounds.Right,
+                        mark.Baseline,
+                        run: null);
+                }
+            }
+
             foreach (var edge in line.Edges)
             {
                 foreach (var (identity, style, face, depth) in Owners(edge))
@@ -198,15 +225,12 @@ sealed class InlineFragments
     static IEnumerable<(object Identity, ComputedStyle Style, FontFace Face, int Depth)> Owners(
         TextRun run)
     {
-        var depth = 0;
-
-        if (run.Backdrops is {} backdrops)
+        foreach (var enclosing in Enclosing(run.Selector, run.Backdrops))
         {
-            foreach (var backdrop in backdrops)
-            {
-                yield return (backdrop.Style, backdrop.Style, backdrop.Face, depth++);
-            }
+            yield return enclosing;
         }
+
+        var depth = run.Backdrops?.Count ?? 0;
 
         if (run.Selector is {} selector)
         {
@@ -222,17 +246,41 @@ sealed class InlineFragments
     static IEnumerable<(object Identity, ComputedStyle Style, FontFace Face, int Depth)> Owners(
         InlineEdgeBox edge)
     {
-        var depth = 0;
-
-        if (edge.Ancestors is {} ancestors)
+        foreach (var enclosing in Enclosing(edge.Selector, edge.Ancestors))
         {
-            foreach (var ancestor in ancestors)
-            {
-                yield return (ancestor.Style, ancestor.Style, ancestor.Face, depth++);
-            }
+            yield return enclosing;
         }
 
-        yield return ((object?) edge.Selector ?? edge.Style, edge.Style, edge.Face, depth);
+        yield return ((object?) edge.Selector ?? edge.Style, edge.Style, edge.Face, edge.Ancestors?.Count ?? 0);
+    }
+
+    /// <summary>
+    /// The elements round something on a line, outermost first, each under the path its own text is
+    /// known by, which is the thing's path with that many elements left off the end.
+    /// </summary>
+    public static IEnumerable<(object Identity, ComputedStyle Style, FontFace Face, int Depth)> Enclosing(
+        string? selector,
+        IReadOnlyList<InlineBackdrop>? ancestors)
+    {
+        if (ancestors is null)
+        {
+            yield break;
+        }
+
+        var paths = new object?[ancestors.Count];
+
+        for (var index = ancestors.Count - 1; index >= 0; index--)
+        {
+            var cut = selector?.LastIndexOf(" > ", StringComparison.Ordinal) ?? -1;
+            selector = cut < 0 ? null : selector![..cut];
+            paths[index] = selector;
+        }
+
+        for (var depth = 0; depth < ancestors.Count; depth++)
+        {
+            var (style, face) = ancestors[depth];
+            yield return (paths[depth] ?? style, style, face, depth);
+        }
     }
 
     /// <summary>One fragment while it is still being accumulated.</summary>

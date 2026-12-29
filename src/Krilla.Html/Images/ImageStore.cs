@@ -116,7 +116,7 @@ sealed class ImageStore(
                 markup = markup.Insert(4, " xmlns=\"http://www.w3.org/2000/svg\"");
             }
 
-            image = ImageData.Read(Encoding.UTF8.GetBytes(markup));
+            image = ImageData.Read(Encoding.UTF8.GetBytes(markup), inline: true);
 
             if (image is {IsVector: true})
             {

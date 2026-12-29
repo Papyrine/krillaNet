@@ -103,7 +103,7 @@ static class FlexLayout
         {
             foreach (var item in line.Items)
             {
-                Measure(item, contentWidth, contentHeight, row, fonts);
+                Measure(item, container, contentWidth, contentHeight, row, fonts);
             }
         }
 
@@ -335,7 +335,7 @@ static class FlexLayout
         }
         else if (row)
         {
-            item.Base = IntrinsicWidths.Measure(
+            item.Base = Unsized(item, container, contentWidth, contentHeight) ?? IntrinsicWidths.Measure(
                 item.Box,
                 fonts,
                 contentHeight,
@@ -412,14 +412,17 @@ static class FlexLayout
             return 0;
         }
 
-        // Nothing holds up an item that clips, its content being free to go past its edge.
-        if (style.Overflow != OverflowKind.Visible)
+        // Nothing holds up an item that clips, its content being free to go past its edge. Nor an
+        // `<svg>` written into the document with no width: that is a width of 100%, which gives way,
+        // where the same drawing in an `<img>` does not.
+        if (style.Overflow != OverflowKind.Visible ||
+            (row && item.Box is {Element.LocalName: "svg", Image.HasIntrinsicSize: false} && style.Width.IsAuto))
         {
             return 0;
         }
 
         var content = row
-            ? IntrinsicWidths.ContentMinimum(
+            ? Unsized(item, container, contentWidth, contentHeight) ?? IntrinsicWidths.ContentMinimum(
                 item.Box,
                 fonts,
                 contentHeight,
@@ -455,8 +458,11 @@ static class FlexLayout
     /// Where the base size is not declared, <see cref="Size"/> has already laid the item out to find
     /// it and this is that same height, re-deriving it not being free. Where it is, the content may
     /// come to less, and the item can be squeezed as far as that: it is laid out once more with the
-    /// declaration left out. Only in a container that can squeeze it, because at every level of
-    /// nesting that is one more layout of everything below. A picture keeps what it declared.
+    /// declaration left out. A declared <c>height</c> is no less than that, so it needs asking only
+    /// in a container that can squeeze the item, because at every level of nesting this is one more
+    /// layout of everything below. A <c>flex-basis</c> can be less, and the content then counts. A
+    /// picture keeps the height it declared, and without one has the height its ratio makes of the
+    /// cross size.
     /// </remarks>
     static float NaturalHeight(
         FlexItem item,
@@ -466,8 +472,7 @@ static class FlexLayout
         FontSet fonts)
     {
         if (!item.IsDeclared ||
-            !squeezed ||
-            item.Box.Image is not null)
+            (!squeezed && item.Style.FlexBasis.IsAuto))
         {
             return item.Base;
         }
@@ -480,7 +485,7 @@ static class FlexLayout
             fonts,
             item.Cross,
             containingHeight: contentHeight,
-            natural: true);
+            natural: item.Box.Image is null);
     }
 
     /// <summary>
@@ -512,6 +517,11 @@ static class FlexLayout
     /// The cross (horizontal) size a COLUMN container's item takes: the container's own content
     /// width when it stretches, and its shrink-to-fit width otherwise.
     /// </summary>
+    /// <remarks>
+    /// In a container that may wrap, a stretched item is only as wide as its line, which is not known
+    /// yet, so it is sized by its content here and stretched afterwards. What shows the difference is
+    /// a picture: 190px across and still 32px tall, where a container of one line keeps its shape.
+    /// </remarks>
     static float CrossOf(
         FlexItem item,
         LayoutBox container,
@@ -525,22 +535,93 @@ static class FlexLayout
         {
             var surround = item.Style.SurroundX(contentWidth);
 
-            return item.Style.ContentSize(width, surround) + surround;
+            return ClampCross(item, item.Style.ContentSize(width, surround) + surround, contentWidth, contentHeight, false);
         }
 
-        if (Alignment(item.Style, container.Style) == AlignKind.Stretch &&
-            item is
-            {
-                AutoCrossStart: false,
-                AutoCrossEnd: false
-            })
+        if (FillsCross(item, container) ||
+            Unsized(item, container, contentWidth, contentHeight) is not null)
         {
-            return available;
+            return ClampCross(item, available, contentWidth, contentHeight, false);
         }
 
         var (min, max) = IntrinsicWidths.Measure(item.Box, fonts, contentHeight, containingWidth: contentWidth);
 
         return Math.Min(Math.Max(min, available), max);
+    }
+
+    /// <summary>
+    /// Whether an item with no cross size of its own takes the container's, which is known before
+    /// anything is laid out only where there is one line.
+    /// </summary>
+    static bool FillsCross(FlexItem item, LayoutBox container) =>
+        container.Style.FlexWrap == FlexWrapKind.NoWrap &&
+        Alignment(item.Style, container.Style) == AlignKind.Stretch &&
+        item is
+        {
+            AutoCrossStart: false,
+            AutoCrossEnd: false
+        };
+
+    /// <summary>
+    /// The border-box width of a picture that has a shape and no size, which is all the room the
+    /// container has for it, and null for every other item.
+    /// </summary>
+    static float? Unsized(FlexItem item, LayoutBox container, float contentWidth, float? contentHeight)
+    {
+        if (item is not {Box.Image: {HasIntrinsicSize: false}, Style.Width.IsAuto: true} ||
+            Definite(item.Style.Height, contentHeight, item.Style, 0) is not null ||
+            Stretched(item.Box, container, contentWidth, contentHeight) is not null)
+        {
+            return null;
+        }
+
+        var style = item.Style;
+
+        return Math.Max(0, contentWidth - style.MarginLeft.Resolve(contentWidth) - style.MarginRight.Resolve(contentWidth));
+    }
+
+    /// <summary>
+    /// The width a column container's item takes from the height it was flexed to, where it has a
+    /// ratio and nothing else gives it a width, and null otherwise.
+    /// </summary>
+    static float? Proportioned(
+        FlexItem item,
+        LayoutBox container,
+        float contentWidth,
+        float? contentHeight,
+        FontSet fonts)
+    {
+        var style = item.Style;
+
+        if (!style.Width.IsAuto ||
+            FillsCross(item, container))
+        {
+            return null;
+        }
+
+        var height = Math.Max(0, item.Main - item.MainSurround);
+
+        if (item.Box.Image is {} image)
+        {
+            return item.CrossSurround + ReplacedSizing.Resolve(
+                style,
+                image,
+                contentWidth,
+                item.CrossSurround,
+                item.MainSurround,
+                contentHeight,
+                givenHeight: height).Width;
+        }
+
+        if (style.AspectRatio <= 0 ||
+            style.Display == DisplayKind.Table)
+        {
+            return null;
+        }
+
+        var (width, _) = RatioSizing.Widths(item.Box, fonts, height, contentHeight, item.CrossSurround, item.MainSurround);
+
+        return ClampCross(item, width + item.CrossSurround, contentWidth, contentHeight, false);
     }
 
     /// <summary>
@@ -770,6 +851,7 @@ static class FlexLayout
     /// </summary>
     static void Measure(
         FlexItem item,
+        LayoutBox container,
         float contentWidth,
         float? contentHeight,
         bool row,
@@ -791,7 +873,9 @@ static class FlexLayout
 
         // A column container settled the cross size before the main one, the height having
         // depended on it — so this is a re-layout at the height the flexing chose rather than a
-        // first measurement.
+        // first measurement. A ratio works the other way, the height deciding the width.
+        item.Cross = Proportioned(item, container, contentWidth, contentHeight, fonts) ?? item.Cross;
+
         BlockLayout.Layout(
             item.Box,
             0,

@@ -197,9 +197,11 @@ static class PdfPainter
 
             foreach (var box in header.Table.Descendants())
             {
+                var reach = Reach(box);
+
                 if (!ReferenceEquals(box, header.Table) &&
-                    box.BorderBox.Y < start.Top &&
-                    box.BorderBox.Bottom > start.Top)
+                    reach.Y < start.Top &&
+                    reach.Bottom > start.Top)
                 {
                     floors[box] = floor;
                 }
@@ -786,20 +788,36 @@ static class PdfPainter
     /// </remarks>
     static void Decorate(Surface surface, LayoutBox box, PageSlice page)
     {
+        var visible = box.Style.Visibility == VisibilityKind.Visible;
+        var reach = Reach(box);
+
+        // A hidden row still has a background behind any cell that is not.
         if (page.Skip(box) ||
-            page.Ended(box.BorderBox) ||
-            box.BorderBox.Y >= page.End ||
-            box.Style.Visibility != VisibilityKind.Visible ||
+            page.Ended(reach) ||
+            reach.Y >= page.End ||
+            (!visible && !IsRow(box)) ||
             Suppressed(box))
         {
             return;
         }
 
-        using var resumed = Resume(surface, box, box.BorderBox, page);
+        using var resumed = Resume(surface, box, reach, page);
         using var _ = Artifact(surface, page);
 
-        PaintBackground(surface, box);
-        PaintBorders(surface, box);
+        PaintBackground(surface, box, page);
+
+        if (!visible)
+        {
+            return;
+        }
+
+        // A row and a row group have no borders of their own. In a collapsed table theirs are
+        // among the rules, and in any other CSS 2.1 §17.6 says they are ignored.
+        if (!IsRow(box))
+        {
+            PaintBorders(surface, box);
+        }
+
         PaintOutline(surface, box);
     }
 
@@ -1000,12 +1018,9 @@ static class PdfPainter
         TextRun run,
         IReadOnlyList<InlineFragment>? fragments)
     {
-        if (run.Backdrops is {} backdrops)
+        foreach (var (identity, style, face, _) in InlineFragments.Enclosing(run.Selector, run.Backdrops))
         {
-            foreach (var backdrop in backdrops)
-            {
-                Owner(surface, backdrop.Style, backdrop.Face, run, backdrop.Style, fragments);
-            }
+            Owner(surface, style, face, run, identity, fragments);
         }
 
         // A run with neither a selector nor a generated flag is the block's OWN text, whose
@@ -1046,30 +1061,66 @@ static class PdfPainter
                 return;
             }
 
-
-            Fill(surface, style, face, run);
+            FillInline(surface, style, face, run.X, run.X + run.Width, run.Y);
         }
+    }
 
-        static void Fill(Surface surface, ComputedStyle style, FontFace face, TextRun run)
+    /// <summary>
+    /// Paints the backgrounds of the inline elements round an image or an inline-block, which are
+    /// behind it as they are behind text, and any grouped element with no text in it on this line.
+    /// </summary>
+    /// <remarks>
+    /// The same height as behind the text, so an image taller than that stands out of the top.
+    /// </remarks>
+    static void PaintMarks(Surface surface, LineBox line, IReadOnlyList<InlineFragment>? fragments)
+    {
+        foreach (var mark in line.Marks)
         {
-            if (run.Width <= 0)
+            foreach (var (identity, style, face, _) in InlineFragments.Enclosing(mark.Selector, mark.Ancestors))
             {
-                return;
+                if (style.Visibility == VisibilityKind.Visible &&
+                    Grouped(fragments, identity) is null)
+                {
+                    FillInline(surface, style, face, mark.Bounds.X, mark.Bounds.Right, mark.Baseline);
+                }
             }
-
-            // Snapped to whole pixels, because that is what the browser fills. A run starting at
-            // 49.81 and ending at 127.21 is painted over columns 50 to 126 with hard edges rather
-            // than with a fifth of a pixel of coverage at each end — and the rasteriser reading our
-            // PDF snaps too, upward at both edges, so leaving the fractional rectangle in place
-            // puts one whole extra column of colour at the right of every fragment. Rounding here
-            // makes the two agree by construction instead of by luck.
-            var left = Snap(run.X);
-            var (top, bottom) = InlineMetrics.Extent(style, face, run.Y);
-
-            var bounds = new Rect(left, top, Snap(run.X + run.Width) - left, bottom - top);
-
-            PaintInlineSurface(surface, style, bounds, InlineEdgeKind.None);
         }
+
+        foreach (var fragment in fragments ?? [])
+        {
+            if (fragment.First is null &&
+                fragment.Style.Visibility == VisibilityKind.Visible)
+            {
+                PaintInlineFragment(surface, fragment);
+            }
+        }
+    }
+
+    static void FillInline(
+        Surface surface,
+        ComputedStyle style,
+        FontFace face,
+        float from,
+        float to,
+        float baseline)
+    {
+        if (to <= from)
+        {
+            return;
+        }
+
+        // Snapped to whole pixels, because that is what the browser fills. A run starting at
+        // 49.81 and ending at 127.21 is painted over columns 50 to 126 with hard edges rather
+        // than with a fifth of a pixel of coverage at each end — and the rasteriser reading our
+        // PDF snaps too, upward at both edges, so leaving the fractional rectangle in place
+        // puts one whole extra column of colour at the right of every fragment. Rounding here
+        // makes the two agree by construction instead of by luck.
+        var left = Snap(from);
+        var (top, bottom) = InlineMetrics.Extent(style, face, baseline);
+
+        var bounds = new Rect(left, top, Snap(to) - left, bottom - top);
+
+        PaintInlineSurface(surface, style, bounds, InlineEdgeKind.None);
     }
 
     /// <summary>The rounded fragment for <paramref name="identity"/> on this line, if any.</summary>
@@ -1695,7 +1746,9 @@ static class PdfPainter
     {
         var style = box.Style;
 
-        if (!box.ClipsOverflow)
+        // An `<hr>` is one of these with nothing in it to clip.
+        if (!box.ClipsOverflow ||
+            (box is {Lines: [], Image: null, Marker: null} && !box.Descendants().Skip(1).Any()))
         {
             return default;
         }
@@ -1803,6 +1856,11 @@ static class PdfPainter
 
             var fragments = grouped?.On(line);
 
+            using (Artifact(surface, page))
+            {
+                PaintMarks(surface, line, fragments);
+            }
+
             foreach (var run in line.Runs)
             {
                 // Per RUN rather than per box, because `visibility` inherits and a descendant can
@@ -1861,17 +1919,10 @@ static class PdfPainter
                         continue;
                     }
 
-                    if (Grouped(fragments, (object?) edge.Selector ?? edge.Style) is {} fragment)
+                    // Drawn with the runs it encloses, so it lands where the per-run fill it
+                    // replaces would have, or ahead of them all where it encloses none.
+                    if (Grouped(fragments, (object?) edge.Selector ?? edge.Style) is not null)
                     {
-                        // Drawn with the runs it encloses, so it lands where the per-run fill it
-                        // replaces would have. A fragment with no run inside it — an empty element
-                        // carrying nothing but padding — has no earlier place to go and is drawn
-                        // here.
-                        if (fragment.First is null)
-                        {
-                            PaintInlineFragment(surface, fragment);
-                        }
-
                         continue;
                     }
 
@@ -2132,30 +2183,61 @@ static class PdfPainter
         List<RepeatedRows> Footers,
         Dictionary<LayoutBox, float> Floors);
 
-    static void PaintBackground(Surface surface, LayoutBox box)
+    static void PaintBackground(Surface surface, LayoutBox box, PageSlice page)
     {
         var style = box.Style;
 
-        // Whatever `background-clip` says, which is about the background alone.
+        // Whatever `background-clip` says, which is about the background alone. A hidden row keeps
+        // its shadow, being asked for only where a cell of it shows.
         PaintShadows(surface, style, box.Frame);
+
+        PaintFill(surface, box, page);
+
+        // INSET shadows last: they shade the inside of the box, so they go OVER the background and
+        // under the border — which is where CSS Backgrounds 3 puts them, and it is what makes an
+        // inset shadow read as light falling into the box rather than as part of its fill. Across
+        // the whole of a row, its cells having no say in it.
+        foreach (var shadow in style.BoxShadows)
+        {
+            if (shadow.Inset)
+            {
+                PaintInsetShadow(surface, style, box, shadow);
+            }
+        }
+    }
+
+    /// <summary>The colour and the image of a box's background.</summary>
+    static void PaintFill(Surface surface, LayoutBox box, PageSlice page)
+    {
+        var style = box.Style;
+
+        if (style is {BackgroundColor: null, BackgroundImage: null, BackgroundPicture: null})
+        {
+            return;
+        }
 
         // `background-clip` decides where the whole background may be painted, and defaults to the
         // border box — which is why the strip under a border is painted at all.
         var rect = Area(box, style.BackgroundClip);
+        var isRow = IsRow(box);
+        var through = Through(box, page);
+
+        if (through is {Count: 0})
+        {
+            return;
+        }
+
+        if (isRow)
+        {
+            rect = Around(through!);
+        }
 
         if (rect.Width <= 0 || rect.Height <= 0)
         {
             return;
         }
 
-        // A row's background and a row group's are behind their cells, so with none there is nothing
-        // to paint, however tall the table has made them. Their outlines and shadows are their own.
-        if (HasNoCells(box))
-        {
-            return;
-        }
-
-        using var clear = ClearOfRules(surface, box);
+        using var behind = Behind(surface, through, rect);
 
         // The colour first and the image over it: they are two layers of one background rather
         // than alternatives, so a translucent gradient shows the colour through it.
@@ -2169,26 +2251,33 @@ static class PdfPainter
             // Sized to the PADDING box, which is `background-origin: padding-box`, and painted out
             // to the border box below — so the two differ exactly when the box has a border, which
             // is also the only time the browser's tiling of the image becomes visible.
-            Fill(GradientPaint.Create(
-                gradient,
-                Area(box, style.BackgroundOrigin),
-                tiles: style.HasBorder));
+            var origin = isRow ? box.Frame : Area(box, style.BackgroundOrigin);
+
+            if (isRow &&
+                origin.Height > 0 &&
+                rect.Bottom > origin.Bottom + 1)
+            {
+                // Or when a cell spans out of the bottom of the row the gradient is sized to. The
+                // copies are painted one at a time, since only a level or an upright ramp repeats
+                // by itself.
+                for (var tile = origin; tile.Y < rect.Bottom; tile = tile.Offset(0, origin.Height))
+                {
+                    using var path = PdfPath.Rectangle(
+                        Rectangle.FromSize(rect.X, tile.Y, rect.Width, tile.Height));
+                    using var _ = surface.PushClip(path);
+
+                    Fill(GradientPaint.Create(gradient, tile, tiles: false));
+                }
+            }
+            else
+            {
+                Fill(GradientPaint.Create(gradient, origin, tiles: style.HasBorder));
+            }
         }
 
         if (style.BackgroundPicture is {} picture)
         {
-            PaintBackgroundImage(surface, style, rect, Area(box, style.BackgroundOrigin), picture);
-        }
-
-        // INSET shadows last: they shade the inside of the box, so they go OVER the background and
-        // under the border — which is where CSS Backgrounds 3 puts them, and it is what makes an
-        // inset shadow read as light falling into the box rather than as part of its fill.
-        foreach (var shadow in style.BoxShadows)
-        {
-            if (shadow.Inset)
-            {
-                PaintInsetShadow(surface, style, box, shadow);
-            }
+            PaintBackgroundImage(surface, style, rect, isRow ? box.Frame : Area(box, style.BackgroundOrigin), picture);
         }
 
         void Fill(Paint paint, float opacity = 1f)
@@ -2196,7 +2285,8 @@ static class PdfPainter
             using var owned = paint;
             var fill = new Fill(owned, opacity);
 
-            if (!style.HasRadius)
+            // A row has no corners of its own to round, its background being its cells'.
+            if (!style.HasRadius || isRow)
             {
                 // Snapped to whole pixels, because that is what the browser fills — a box from
                 // 786.5 to 816.5 is painted over rows 787 to 816, not spread over 31 rows with half
@@ -2228,46 +2318,38 @@ static class PdfPainter
         }
     }
 
-    /// <summary>Whether <paramref name="box"/> is a table row or a row group with no cell in it.</summary>
-    static bool HasNoCells(LayoutBox box)
-    {
-        if (box.Style.Display == DisplayKind.TableRow)
-        {
-            return box.Children.Count == 0;
-        }
-
-        return box.Style.Display is DisplayKind.TableRowGroup or DisplayKind.TableHeaderGroup or DisplayKind.TableFooterGroup &&
-               box.Children.All(HasNoCells);
-    }
-
     /// <summary>
-    /// The clip that keeps the background of a collapsed table's cell, row or group off the rules
-    /// already painted around it, or nothing.
+    /// The rectangles a background shows through, or null for a box that is its own.
     /// </summary>
     /// <remarks>
-    /// Each cell's padding box, for a row and a group as much as for a cell: the frame shows
-    /// between the cells of a row that was moved, where the rule would have been. Measured, and
-    /// <c>table/collapse_layers</c> keeps it.
+    /// <para>
+    /// A row's background and a row group's are drawn behind each of their cells rather than across
+    /// the row, which CSS 2.1 §17.5.1 leaves to be read either way. Measured in
+    /// <c>table/row_backgrounds</c>: a cell spanning rows has its own row's background the whole way
+    /// down, the spacing between two cells has none, and what is asked is whether the CELL is
+    /// hidden. None at all is what leaves a row with no cell unpainted however tall it is.
+    /// </para>
+    /// <para>
+    /// The padding box in a collapsed table that has had the box painted after its rules, for a cell
+    /// as much as for a row or a group, or the background would cover half of each rule around it.
+    /// <c>table/collapse_layers</c> measures that.
+    /// </para>
     /// </remarks>
-    static LayerScope ClearOfRules(Surface surface, LayoutBox box)
+    /// <param name="box">The box whose background it is.</param>
+    /// <param name="page">The page to leave out what is not on, or null for all of them.</param>
+    static List<Rect>? Through(LayoutBox box, PageSlice? page = null)
     {
-        if (!box.ClearsRules)
+        if (!IsRow(box) &&
+            !box.ClearsRules)
         {
-            return default;
+            return null;
         }
 
-        using var builder = new PathBuilder();
-        var any = false;
+        var area = box.ClearsRules ? BoxArea.Padding : BoxArea.Border;
+        var cells = new List<Rect>();
         Add(box);
 
-        // A row with no cell in it has nothing to paint through, and an empty path is refused.
-        if (!any)
-        {
-            return default;
-        }
-
-        using var path = builder.Build();
-        return new(surface.PushClip(path));
+        return cells;
 
         void Add(LayoutBox part)
         {
@@ -2281,13 +2363,75 @@ static class PdfPainter
                 return;
             }
 
-            var area = Area(part, BoxArea.Padding);
-            var (left, top) = (Snap(area.X), Snap(area.Y));
+            if (part.Style.Visibility != VisibilityKind.Visible)
+            {
+                return;
+            }
 
-            builder.AddRectangle(
-                Rectangle.FromSize(left, top, Snap(area.Right) - left, Snap(area.Bottom) - top));
-            any = true;
+            var cell = Area(part, area);
+
+            // A long table's group has a rectangle for every cell in it, and is on every page.
+            if (page is {} slice &&
+                (cell.Bottom < slice.Top - slice.Reserved ||
+                 cell.Y > slice.Bottom))
+            {
+                return;
+            }
+
+            var (left, top) = (Snap(cell.X), Snap(cell.Y));
+
+            cells.Add(new(left, top, Snap(cell.Right) - left, Snap(cell.Bottom) - top));
         }
+    }
+
+    static bool IsRow(LayoutBox box) =>
+        box.Style.Display == DisplayKind.TableRow ||
+        box.Style.IsRowGroup;
+
+    /// <summary>
+    /// Where a box's own decoration can reach, which for a row takes in a cell spanning out of the
+    /// bottom of it.
+    /// </summary>
+    static Rect Reach(LayoutBox box)
+    {
+        if (IsRow(box) &&
+            Through(box) is {Count: > 0} cells)
+        {
+            return Around(cells.Append(box.BorderBox));
+        }
+
+        return box.BorderBox;
+    }
+
+    static Rect Around(IEnumerable<Rect> areas) =>
+        areas.Aggregate((left, right) =>
+        {
+            var (x, y) = (Math.Min(left.X, right.X), Math.Min(left.Y, right.Y));
+
+            return new(x, y, Math.Max(left.Right, right.Right) - x, Math.Max(left.Bottom, right.Bottom) - y);
+        });
+
+    /// <summary>
+    /// The clip that lets a background show only through <paramref name="areas"/>, or nothing where
+    /// they leave no gap in <paramref name="rect"/>, as the cells of an ordinary row do not.
+    /// </summary>
+    static LayerScope Behind(Surface surface, List<Rect>? areas, Rect rect)
+    {
+        if (areas is null ||
+            Math.Abs(areas.Sum(_ => _.Width * _.Height) - rect.Width * rect.Height) < 0.01f)
+        {
+            return default;
+        }
+
+        using var builder = new PathBuilder();
+
+        foreach (var area in areas)
+        {
+            builder.AddRectangle(Rectangle.FromSize(area.X, area.Y, area.Width, area.Height));
+        }
+
+        using var path = builder.Build();
+        return new(surface.PushClip(path));
     }
 
     /// <summary>
@@ -2561,13 +2705,17 @@ static class PdfPainter
     /// </remarks>
     static (float Width, float Height) TileSize(ComputedStyle style, Rect origin, ImageData image)
     {
-        var ratio = (float) image.Width / image.Height;
-
         switch (style.BackgroundSize)
         {
             case BackgroundSizing.Cover:
             case BackgroundSizing.Contain:
             {
+                // Something with no shape of its own takes the area's.
+                if (image.Ratio is null)
+                {
+                    return (origin.Width, origin.Height);
+                }
+
                 var horizontal = origin.Width / image.Width;
                 var vertical = origin.Height / image.Height;
 
@@ -2583,13 +2731,15 @@ static class PdfPainter
                 var width = style.BackgroundSizeX.ResolveOrNull(origin.Width);
                 var height = style.BackgroundSizeY.ResolveOrNull(origin.Height);
 
+                var (ownWidth, ownHeight) = image.Within(origin.Width, origin.Height);
+
                 return (
-                    width ?? (height is {} h ? h * ratio : image.Width),
-                    height ?? (width is {} w ? w / ratio : image.Height));
+                    width ?? (height is {} h ? h * image.Ratio : null) ?? ownWidth,
+                    height ?? (width is {} w ? w / image.Ratio : null) ?? ownHeight);
             }
 
             default:
-                return (image.Width, image.Height);
+                return image.Within(origin.Width, origin.Height);
         }
     }
 
@@ -3514,14 +3664,16 @@ static class PdfPainter
     {
         var fit = style.ObjectFit;
 
-        if (fit == ObjectFitKind.Fill || image.Width <= 0 || image.Height <= 0)
+        // An `<svg>` in the document fits itself into its box, and `object-fit` has no say in it.
+        if (fit == ObjectFitKind.Fill || image.IsInline || image.Width <= 0 || image.Height <= 0)
         {
             PaintImage(surface, image, content);
             return;
         }
 
-        var horizontal = content.Width / image.Width;
-        var vertical = content.Height / image.Height;
+        var (ownWidth, ownHeight) = image.Within(content.Width, content.Height);
+        var horizontal = content.Width / ownWidth;
+        var vertical = content.Height / ownHeight;
 
         var scale = fit switch
         {
@@ -3531,8 +3683,8 @@ static class PdfPainter
             _ => 1f
         };
 
-        var width = image.Width * scale;
-        var height = image.Height * scale;
+        var width = ownWidth * scale;
+        var height = ownHeight * scale;
 
         var bounds = new Rect(
             content.X + Place(style.ObjectPositionX, content.Width, width),
@@ -3591,7 +3743,7 @@ static class PdfPainter
 
         if (image.IsVector)
         {
-            surface.DrawSvg(image.Svg, rectangle);
+            surface.DrawSvg(image.SvgFor(bounds.Width, bounds.Height), rectangle);
             return;
         }
 

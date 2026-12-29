@@ -101,11 +101,13 @@ static class BoxBuilder
         // from continuing the first one's numbering.
         context.Counters.Leave(pushed);
 
-        if (context.PendingColumns.Count > 0 &&
-            style.Display == DisplayKind.Table)
+        var columns = context.PendingColumns;
+        var columnBoxes = context.PendingColumnBoxes;
+
+        if (style.Display == DisplayKind.Table)
         {
-            box.Columns.AddRange(context.PendingColumns);
-            box.ColumnBoxes.AddRange(context.PendingColumnBoxes);
+            box.Columns.AddRange(columns);
+            box.ColumnBoxes.AddRange(columnBoxes);
         }
 
         context.PendingColumns = outerColumns;
@@ -142,7 +144,24 @@ static class BoxBuilder
         // a run of text in a flex container becomes an anonymous item rather than a line the
         // container lays out itself. Without this a flex container holding nothing but words is an
         // inline container, `FlexLayout` sees no children at all, and the text vanishes.
-        if (blocks.Count > 0 || style.IsFlexContainer)
+        //
+        // So are a table, a row group and a row, whose words go in a cell.
+        //
+        // And a box with nothing to put on a line, which is empty and not a line of no height. A
+        // list item is not, its marker needing one.
+        var isInline = blocks.Count == 0 &&
+                       !style.IsFlexContainer &&
+                       Holds(style.Display) == DisplayKind.None;
+
+        if (isInline &&
+            box.Marker is not null &&
+            !inlines.Any(_ => HasContent(_, style)))
+        {
+            inlines.Add(new("", style, null, SoftBreak: true));
+        }
+
+        if (!isInline ||
+            !inlines.Any(_ => HasContent(_, style)))
         {
             CloseRun(blocks, inlines, style);
         }
@@ -159,7 +178,25 @@ static class BoxBuilder
             return;
         }
 
-        box.Children.AddRange(TableFixup(blocks, style));
+        var starts = new List<int>();
+        box.Children.AddRange(TableFixup(blocks, style, starts));
+
+        // Several children in one wrapper are one child, and what was declared after them is after
+        // that.
+        if (box.Children.Count < blocks.Count)
+        {
+            Renumber(box.Floats, starts);
+            Renumber(box.Positioned, starts);
+        }
+
+        // Column definitions with no table round them are for the one that has just been made.
+        if (columns.Count > 0 &&
+            style.Display != DisplayKind.Table &&
+            box.Children.Find(_ => _ is {IsAnonymous: true, Style.Display: DisplayKind.Table}) is {} table)
+        {
+            table.Columns.AddRange(columns);
+            table.ColumnBoxes.AddRange(columnBoxes);
+        }
 
         // Here rather than in table layout, which can run more than once on one table and follows
         // the intrinsic pass that sizes whatever the table sits in. Both need the shared borders,
@@ -208,6 +245,17 @@ static class BoxBuilder
                 IsAnonymous = true
             };
             anonymous.Inlines.AddRange(inlines);
+            blocks.Add(anonymous);
+        }
+        else if (inlines.Any(_ => _.IsEmpty))
+        {
+            // Nothing here makes a line, and a browser still says where each empty element is.
+            var anonymous = new LayoutBox
+            {
+                Style = Anonymous(parent),
+                IsAnonymous = true
+            };
+            anonymous.Empties.AddRange(inlines.Where(_ => _.IsEmpty));
             blocks.Add(anonymous);
         }
 
@@ -429,14 +477,15 @@ static class BoxBuilder
     /// </para>
     /// </remarks>
     static bool HasContent(InlineItem item, ComputedStyle style) =>
-        item.ForcedBreak ||
-        item.SoftBreak ||
-        item.Image is not null ||
-        item.Box is not null ||
-        (item.Edge != InlineEdgeKind.None &&
-         item.Style.HasHorizontalSurround) ||
-        style.PreservesSpaces ||
-        item.Text.AsSpan().TrimStart(" \n").Length > 0;
+        !item.IsEmpty &&
+        (item.ForcedBreak ||
+         item.SoftBreak ||
+         item.Image is not null ||
+         item.Box is not null ||
+         (item.Edge != InlineEdgeKind.None &&
+          item.Style.HasHorizontalSurround) ||
+         style.PreservesSpaces ||
+         item.Text.AsSpan().TrimStart(" \n").Length > 0);
 
     static void Collect(
         INode node,
@@ -536,6 +585,14 @@ static class BoxBuilder
         if (context.Reports)
         {
             UnsupportedAttributes.Report(element, context);
+        }
+
+        // Out of flow, a part of a table with no table round it is a block, which is CSS 2.1 §9.7.
+        if (style is {IsTablePart: true, Display: not DisplayKind.Table} and
+                ({IsFloating: true} or {IsAbsolute: true}) &&
+            Holds(parentStyle.Display) == DisplayKind.None)
+        {
+            style = style with {Display = DisplayKind.Block};
         }
 
         // `float` does not apply to the boxes inside a table. Honouring it would take a row or a
@@ -640,6 +697,8 @@ static class BoxBuilder
             }
 
             var before = inlines.Count;
+            var closed = blocks.Count;
+            var first = inlines.FirstOrDefault();
 
             // An inline element gets its generated content here rather than through `AddChildren`,
             // which it never reaches — it contributes runs to the line being built instead of a box
@@ -660,38 +719,76 @@ static class BoxBuilder
             Generated(element, "after", style, context, inlines, link);
             context.Counters.Leave(counters);
 
-            // Only the runs this recursion added, and only those no nested inline has already
-            // claimed. Rescanning the whole list would relabel a preceding sibling's runs.
-            for (var index = before; index < inlines.Count; index++)
+            // A block inside the element has closed the run it was in, and begun another after it.
+            for (var index = closed; index < blocks.Count; index++)
             {
-                if (inlines[index].Selector is null)
+                if (blocks[index].IsAnonymous)
                 {
-                    // This element's own text, which carries this element's style already — so its
-                    // background is painted from that rather than recorded as a backdrop.
-                    inlines[index] = inlines[index] with {Selector = selector};
-                    continue;
+                    Claim(blocks[index].Inlines);
                 }
-
-                // A run belonging to a NESTED inline element. Its own style is the nested one's,
-                // so without recording this one there is nothing to paint its background from —
-                // which is what makes `<mark>a <b>b</b></mark>` lose its highlight behind the bold
-                // word — and nothing to report its geometry from either.
-                //
-                // Recorded whether or not it paints anything, because the box dump needs the chain
-                // regardless: a browser reports an enclosing inline at its OWN height, so a tall
-                // element wrapping a short one cannot be measured from the short one's runs.
-                inlines[index] = inlines[index] with
-                {
-                    Backdrops = [style, .. inlines[index].Backdrops ?? []]
-                };
             }
+
+            Claim(inlines);
 
             if (style.HasSurround)
             {
                 inlines.Add(new("", style, selector, Edge: InlineEdgeKind.Trailing));
             }
+            else if (blocks.Count == closed &&
+                     inlines.Skip(before).All(_ => !_.IsEmpty && !HasContent(_, style)))
+            {
+                inlines.Add(new("", style, selector, IsEmpty: true, Link: link));
+            }
 
             return;
+
+            // Only the runs this recursion added, and only those no nested inline has already
+            // claimed. Rescanning the whole list would relabel a preceding sibling's runs.
+            void Claim(List<InlineItem> items)
+            {
+                var start = first is not null &&
+                            items.Count > 0 &&
+                            ReferenceEquals(items[0], first)
+                    ? before
+                    : 0;
+
+                for (var index = start; index < items.Count; index++)
+                {
+                    if (items[index].Selector is null)
+                    {
+                        // The table that stray cells were given is inside the element without being
+                        // an element, so its path is one step further on that names nothing.
+                        if (items[index].Box is {IsAnonymous: true, Children: [var table]})
+                        {
+                            table.CollapsedBorders = CollapsedBorders.Resolve(table);
+                            items[index] = items[index] with
+                            {
+                                Selector = $"{selector} > ",
+                                Backdrops = [style]
+                            };
+                            continue;
+                        }
+
+                        // This element's own text, which carries this element's style already — so its
+                        // background is painted from that rather than recorded as a backdrop.
+                        items[index] = items[index] with {Selector = selector};
+                        continue;
+                    }
+
+                    // A run belonging to a NESTED inline element. Its own style is the nested one's,
+                    // so without recording this one there is nothing to paint its background from —
+                    // which is what makes `<mark>a <b>b</b></mark>` lose its highlight behind the bold
+                    // word — and nothing to report its geometry from either.
+                    //
+                    // Recorded whether or not it paints anything, because the box dump needs the chain
+                    // regardless: a browser reports an enclosing inline at its OWN height, so a tall
+                    // element wrapping a short one cannot be measured from the short one's runs.
+                    items[index] = items[index] with
+                    {
+                        Backdrops = [style, .. items[index].Backdrops ?? []]
+                    };
+                }
+            }
         }
 
         var box = new LayoutBox
@@ -732,6 +829,28 @@ static class BoxBuilder
             return;
         }
 
+        // In an inline element the table that a stray cell gets is on the line, CSS 2.1 §17.2.1
+        // making it an `inline-table`, and cells with only white space between them share one.
+        if (parentStyle.Display == DisplayKind.Inline &&
+            style is {IsTablePart: true, Display: not DisplayKind.Table})
+        {
+            if (inlines.FindLast(_ => HasContent(_, parentStyle)) is not
+                {
+                    Selector: null,
+                    Box: {IsAnonymous: true, Children: [var table]}
+                })
+            {
+                table = Wrapper(parentStyle, DisplayKind.Table);
+
+                var atomic = Wrapper(parentStyle, DisplayKind.InlineBlock);
+                atomic.Children.Add(table);
+                inlines.Add(new("", atomic.Style, null, Box: atomic, Link: link));
+            }
+
+            AddPart(table, box, parentStyle);
+            return;
+        }
+
         // The one thing that ends a run of inline content, which is why this is the only place
         // besides the end of the container that closes one.
         CloseRun(blocks, inlines, parentStyle);
@@ -739,93 +858,112 @@ static class BoxBuilder
     }
 
     /// <summary>
-    /// Wraps children a table or row cannot hold in the anonymous boxes CSS requires.
+    /// Wraps children in the anonymous boxes CSS 2.1 §17.2.1 requires: the parts of a table that
+    /// have no table round them, and what a table, a row group or a row cannot hold.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Unreachable from HTML, and reachable from CSS. The HTML parser guarantees a table's children
-    /// are sections and rows and that a row's children are cells — it moves anything else out of
-    /// the table entirely. But <c>display: table</c> in a stylesheet can put arbitrary blocks
+    /// A cell with only a block round it gets a row and a table, and cells next to each other share
+    /// them. So such a cell is as wide as its content, where a block fills its container.
+    /// <c>table/stray_cells</c> measures it.
+    /// </para>
+    /// <para>
+    /// The other way round is unreachable from HTML, whose parser moves out of a table whatever is
+    /// not one of its parts. But <c>display: table</c> in a stylesheet can put arbitrary blocks
     /// inside one, and a table lays out its children by role rather than in order, so a child with
     /// no role would simply never be positioned or painted.
     /// </para>
-    /// <para>
-    /// Silently losing content is the one outcome worth going out of the way to avoid, which is why
-    /// this exists despite nothing in the corpus reaching it. The wrapper's geometry is not measured
-    /// against a browser and may not match one; the content being on the page at all is the point.
-    /// </para>
     /// </remarks>
-    static List<LayoutBox> TableFixup(List<LayoutBox> blocks, ComputedStyle parent)
+    /// <param name="blocks">The children, in document order.</param>
+    /// <param name="parent">The style of the box they are children of.</param>
+    /// <param name="starts">
+    /// Filled with the index in <paramref name="blocks"/> of the first child in each result.
+    /// </param>
+    static List<LayoutBox> TableFixup(List<LayoutBox> blocks, ComputedStyle parent, List<int> starts)
     {
-        var wrapper = parent.Display switch
-        {
-            DisplayKind.Table => DisplayKind.TableRow,
-            DisplayKind.TableHeaderGroup or DisplayKind.TableRowGroup or DisplayKind.TableFooterGroup =>
-                DisplayKind.TableRow,
-            DisplayKind.TableRow => DisplayKind.TableCell,
-            _ => DisplayKind.None
-        };
-
-        if (wrapper == DisplayKind.None ||
-            blocks.All(_ => Belongs(_.Style.Display, parent.Display)))
-        {
-            return blocks;
-        }
-
+        var holds = Holds(parent.Display);
         var result = new List<LayoutBox>();
-        var stray = new List<LayoutBox>();
+        LayoutBox? wrapper = null;
 
-        foreach (var child in blocks)
+        for (var index = 0; index < blocks.Count; index++)
         {
+            var child = blocks[index];
+
             if (Belongs(child.Style.Display, parent.Display))
             {
-                Flush();
+                wrapper = null;
+                starts.Add(index);
                 result.Add(child);
                 continue;
             }
 
-            stray.Add(child);
+            if (wrapper is null)
+            {
+                wrapper = Wrapper(parent, holds == DisplayKind.None ? DisplayKind.Table : holds);
+                starts.Add(index);
+                result.Add(wrapper);
+            }
+
+            AddPart(wrapper, child, parent);
         }
 
-        Flush();
-        return result;
-
-        void Flush()
+        foreach (var made in result)
         {
-            if (stray.Count == 0)
+            if (made is {IsAnonymous: true, Style.Display: DisplayKind.Table})
             {
-                return;
+                made.CollapsedBorders = CollapsedBorders.Resolve(made);
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Adds <paramref name="child"/> to an anonymous part of a table, in as many more as it takes to
+    /// hold it. One made for the child before it is used again.
+    /// </summary>
+    static void AddPart(LayoutBox part, LayoutBox child, ComputedStyle parent)
+    {
+        while (!Belongs(child.Style.Display, part.Style.Display))
+        {
+            var holds = Holds(part.Style.Display);
+
+            if (part.Children is not [.., {IsAnonymous: true} last] ||
+                last.Style.Display != holds)
+            {
+                last = Wrapper(parent, holds);
+                part.Children.Add(last);
             }
 
-            // A table needs two levels of wrapper — a row holding a cell — where a row needs only
-            // the cell.
-            var inner = new LayoutBox
+            part = last;
+        }
+
+        part.Children.Add(child);
+    }
+
+    /// <summary>An anonymous box, with what it inherits from <paramref name="parent"/>.</summary>
+    static LayoutBox Wrapper(ComputedStyle parent, DisplayKind display) =>
+        new()
+        {
+            Style = Anonymous(parent) with
             {
-                Style = Anonymous(parent) with
-                {
-                    Display = DisplayKind.TableCell
-                }
+                Display = display
+            },
+            IsAnonymous = true
+        };
+
+    /// <summary>
+    /// Moves what was declared among children that now share a wrapper to the same place among the
+    /// wrappers.
+    /// </summary>
+    static void Renumber(List<FloatChild> declared, List<int> starts)
+    {
+        for (var index = 0; index < declared.Count; index++)
+        {
+            declared[index] = declared[index] with
+            {
+                Index = starts.Count(_ => _ < declared[index].Index)
             };
-            inner.Children.AddRange(stray);
-
-            if (wrapper == DisplayKind.TableCell)
-            {
-                result.Add(inner);
-            }
-            else
-            {
-                var row = new LayoutBox
-                {
-                    Style = Anonymous(parent) with
-                    {
-                        Display = DisplayKind.TableRow
-                    }
-                };
-                row.Children.Add(inner);
-                result.Add(row);
-            }
-
-            stray.Clear();
         }
     }
 
@@ -835,18 +973,36 @@ static class BoxBuilder
     /// <remarks>
     /// CSS Display §2.7. Only the OUTER half of the display changes: an <c>inline-flex</c> becomes
     /// a <c>flex</c> rather than a block, so a flex container nested in another still arranges its
-    /// own children. Everything already block-level, <c>list-item</c> and the table displays
-    /// included, is left exactly as it is.
+    /// own children. A cell, a row or any other part of a table is a block, with no table made for
+    /// it. Everything already block-level, <c>list-item</c> and <c>table</c> included, is left
+    /// exactly as it is.
     /// </remarks>
     static DisplayKind Blockify(DisplayKind display) =>
         display switch
         {
             DisplayKind.Inline or DisplayKind.InlineBlock => DisplayKind.Block,
             DisplayKind.InlineFlex => DisplayKind.Flex,
+            DisplayKind.Table => display,
+            _ when ComputedStyle.IsTable(display) => DisplayKind.Block,
             _ => display
         };
 
-    /// <summary>Whether a child's display is one its parent's table role can hold.</summary>
+    /// <summary>
+    /// The display of the anonymous box that <paramref name="part"/> puts round what it cannot hold,
+    /// or none when it is not a part of a table that holds others.
+    /// </summary>
+    static DisplayKind Holds(DisplayKind part) =>
+        part switch
+        {
+            DisplayKind.Table or
+                DisplayKind.TableHeaderGroup or
+                DisplayKind.TableRowGroup or
+                DisplayKind.TableFooterGroup => DisplayKind.TableRow,
+            DisplayKind.TableRow => DisplayKind.TableCell,
+            _ => DisplayKind.None
+        };
+
+    /// <summary>Whether a box with one display can be the child of a box with another.</summary>
     static bool Belongs(DisplayKind child, DisplayKind parent) =>
         parent switch
         {
@@ -861,7 +1017,7 @@ static class BoxBuilder
                 DisplayKind.TableFooterGroup =>
                 child == DisplayKind.TableRow,
             DisplayKind.TableRow => child == DisplayKind.TableCell,
-            _ => true
+            _ => child == DisplayKind.Table || !ComputedStyle.IsTable(child)
         };
 
     /// <summary>
@@ -1312,6 +1468,7 @@ static class BoxBuilder
             VerticalAlign = parent.VerticalAlign,
             TextAlign = parent.TextAlign,
             BlockAlign = parent.BlockAlign,
+            BorderCollapse = parent.BorderCollapse,
             WhiteSpace = parent.WhiteSpace
         };
 }

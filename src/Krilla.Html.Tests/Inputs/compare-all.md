@@ -1,4 +1,4 @@
-# All scenarios (209)
+# All scenarios (227)
 
 The browser reference (left) beside the page Krilla.Html produced (right). `AE` is the fraction of pixels that differ and `SSIM` is structural similarity; neither is asserted. The worst offset is the largest positional disagreement in CSS pixels between the rendered element geometry and the browser's, and is the number to watch — it reaches zero exactly when the layout is right.
 
@@ -26,11 +26,14 @@ The browser reference (left) beside the page Krilla.Html produced (right). `AE` 
 - [block/context_margins](#block-context_margins)
 - [block/counters](#block-counters)
 - [block/counter_styles](#block-counter_styles)
+- [block/empty_items](#block-empty_items)
 - [block/generated](#block-generated)
 - [block/gradients](#block-gradients)
 - [block/individual_transforms](#block-individual_transforms)
 - [block/inset_shadow](#block-inset_shadow)
+- [block/inside_markers](#block-inside_markers)
 - [block/limited_height_margins](#block-limited_height_margins)
+- [block/limited_widths](#block-limited_widths)
 - [block/list_image](#block-list_image)
 - [block/list_position](#block-list_position)
 - [block/logical](#block-logical)
@@ -64,16 +67,23 @@ The browser reference (left) beside the page Krilla.Html produced (right). `AE` 
 - [flex/basic](#flex-basic)
 - [flex/column](#flex-column)
 - [flex/direction](#flex-direction)
+- [flex/image_sizes](#flex-image_sizes)
+- [flex/image_stretch](#flex-image_stretch)
 - [flex/justify](#flex-justify)
 - [flex/min_height](#flex-min_height)
 - [flex/min_size](#flex-min_size)
 - [flex/nested](#flex-nested)
+- [flex/ratio_basis](#flex-ratio_basis)
 - [flex/wrap](#flex-wrap)
 - [float/basic](#float-basic)
+- [float/beside](#float-beside)
+- [float/beside_margins](#float-beside_margins)
 - [float/clear](#float-clear)
 - [float/clearance](#float-clearance)
 - [float/context_margins](#float-context_margins)
 - [float/flow_position](#float-flow_position)
+- [float/full_width](#float-full_width)
+- [float/line_descends](#float-line_descends)
 - [float/margins](#float-margins)
 - [float/mid_line](#float-mid_line)
 - [float/overflow_bfc](#float-overflow_bfc)
@@ -95,8 +105,13 @@ The browser reference (left) beside the page Krilla.Html produced (right). `AE` 
 - [image/shrink_to_fit](#image-shrink_to_fit)
 - [image/sized](#image-sized)
 - [image/svg](#image-svg)
+- [image/svg_fit](#image-svg_fit)
+- [image/svg_sizes](#image-svg_sizes)
 - [inline/backgrounds](#inline-backgrounds)
 - [inline/border_radius](#inline-border_radius)
+- [inline/edge_spaces](#inline-edge_spaces)
+- [inline/empty_elements](#inline-empty_elements)
+- [inline/enclosing](#inline-enclosing)
 - [inline/font_size_em](#inline-font_size_em)
 - [inline/font_style](#inline-font_style)
 - [inline/font_weight](#inline-font_weight)
@@ -181,11 +196,14 @@ The browser reference (left) beside the page Krilla.Html produced (right). `AE` 
 - [table/group_shares](#table-group_shares)
 - [table/height](#table-height)
 - [table/hyphen_columns](#table-hyphen_columns)
+- [table/limits](#table-limits)
 - [table/percent_content](#table-percent_content)
 - [table/percent_padding](#table-percent_padding)
+- [table/row_backgrounds](#table-row_backgrounds)
 - [table/sections](#table-sections)
 - [table/spacing_borders](#table-spacing_borders)
 - [table/spans](#table-spans)
+- [table/stray_cells](#table-stray_cells)
 - [text/align_last](#text-align_last)
 - [text/decorations](#text-decorations)
 - [text/decoration_style](#text-decoration_style)
@@ -1063,6 +1081,27 @@ the marker left the text.
 | <img src="block/counter_styles/reference_0001.png" width="480"> | <img src="block/counter_styles/result%23page_0001.verified.png" width="480"> |
 
 
+## block/empty_items
+
+# List items and blocks with nothing in them
+
+- **`#liempty` to `#liinside`, and `#li`,** are items with nothing, white space, or an empty `<b>`.
+  The marker makes them a line tall, 18px. They had no height, and the next item was drawn on top.
+- **`#lifirst`** has a block after the empty element, and the marker goes on that block's line.
+- **`#divspace` to `#divmark`** are blocks. White space alone is nothing at all, so the margins of all
+  three collapse through.
+- **`#cellspace`** is a cell with a space in it under `empty-cells: hide`.
+
+The pixels that differ are the edges of bullets, by up to 4 levels.
+
+**Boxes**: 49 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0002 · SSIM 1.0000** |
+| <img src="block/empty_items/reference_0001.png" width="480"> | <img src="block/empty_items/result%23page_0001.verified.png" width="480"> |
+
+
 ## block/generated
 
 # block/generated
@@ -1272,6 +1311,34 @@ box being used where the padding box belongs.
 | <img src="block/inset_shadow/reference_0001.png" width="480"> | <img src="block/inset_shadow/result%23page_0001.verified.png" width="480"> |
 
 
+## block/inside_markers
+
+# Where an inside marker goes
+
+At the start of the line's content, wherever that is. It was always drawn at the edge of the item.
+
+- **`#narrow`, `#two`, `#decimal`, `#indent` and `#image`** have no room for the word after the
+  marker, which keeps the first line for itself. In **`#two`** there is a shorter word that fits.
+- **`#nowrap`** does not wrap, so the word stays.
+- **`#beside`, `#besidewide`, `#floated` and `#floateddecimal`** are beside a float.
+- **`#intrinsic` and `#least`** size the list by its content.
+- **`#indented` to `#right`** have an indent, or are aligned, and the marker goes along.
+- **`#alone` and `#aloneright`** have a word wider than the list on the second line. Text that does
+  not fit starts at the edge however it is aligned.
+- **`#emptycentre` and `#emptyfloat`** have no content.
+- **`#outcentre` and `#outfloat`** are `outside` markers. A float moves one and an alignment does not.
+
+The pixels that differ are the edges of bullets, by up to 4 levels, or more in `#centre` and
+`#right`, where the bullet starts at a fraction of a pixel.
+
+**Boxes**: 103 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0003 · SSIM 1.0000** |
+| <img src="block/inside_markers/reference_0001.png" width="480"> | <img src="block/inside_markers/result%23page_0001.verified.png" width="480"> |
+
+
 ## block/limited_height_margins
 
 # A last child's margin, when a limit sets the height
@@ -1298,6 +1365,31 @@ Each row is a 17px block with a 9px margin in a box, and the red bar is where fl
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
 | <img src="block/limited_height_margins/reference_0001.png" width="480"> | <img src="block/limited_height_margins/result%23page_0001.verified.png" width="480"> |
+
+
+## block/limited_widths
+
+# A minimum or maximum beside a declared width
+
+`min-width` and `max-width` were ignored beside a `width` when a parent was sized by its content, so
+the parent was as wide as the declaration.
+
+- **`#plain` to `#padded`** are blocks in a float. A percentage limit counts for nothing while the
+  parent is being sized, and applies afterwards.
+- **`#image` to `#flexitem`** are the other boxes that can have one.
+- **`#cellmax` to `#cellnarrow`, `#cellmaxword` and `#cellminwide`** are table cells. A cell is no
+  narrower than its longest word.
+- **`#incell` and `#incellmin`** are inside a cell, **`#absolute`** and **`#table`** in and on others.
+- **`#percentwidth` and `#percentmin`** have a percentage for the width itself.
+- **`#fixedcell` and `#fixedmax`** are the fixed layout, where a cell's `max-width` counts and its
+  `min-width` does not.
+
+**Boxes**: 120 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="block/limited_widths/reference_0001.png" width="480"> | <img src="block/limited_widths/result%23page_0001.verified.png" width="480"> |
 
 
 ## block/list_image
@@ -2466,6 +2558,62 @@ content, which is the branch that worked.
 | <img src="flex/direction/reference_0001.png" width="480"> | <img src="flex/direction/result%23page_0001.verified.png" width="480"> |
 
 
+## flex/image_sizes
+
+# Images and boxes that shrink, or are limited, in a flex container
+
+- **`#dmax` to `#dwrapauto`** are blocks in a column. A limit counts on the width a stretch gives, and
+  a wrapping column sizes them by their content first.
+- **`#ishrinkrow` to `#ishrinkcolh`** are images squeezed. The other side follows the ratio when it is
+  not declared.
+- **`#ibasisrow` to `#ibasisheight`** have a `flex-basis`.
+- **`#ipercenth` to `#imaxpercent`** have percentages, and `#irowratio` to `#icolfit` an `aspect-ratio`
+  or an `object-fit`.
+- **`#isvgcolstart` to `#isvgsized`, and `#vrow` to `#vfloat`,** are drawings. One with only a
+  `viewBox` takes all the room there is and does not shrink below it.
+- **`#vsvg`** is written into the document, and does shrink.
+
+The pixels that differ are one edge in `#vrowmin`, which falls on half a pixel and is rounded the
+other way.
+
+**Boxes**: 198 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="flex/image_sizes/reference_0001.png" width="480"> | <img src="flex/image_sizes/result%23page_0001.verified.png" width="480"> |
+| **Page 2** | **Page 2. AE 0.0001 · SSIM 0.9993** |
+| <img src="flex/image_sizes/reference_0002.png" width="480"> | <img src="flex/image_sizes/result%23page_0002.verified.png" width="480"> |
+
+
+## flex/image_stretch
+
+# An image stretched in a flex container
+
+An image stretched to the width of a column keeps its proportions. It kept its own height instead,
+190x32 where a browser has 190x95.
+
+- **`#col` to `#colratio`** are the stretch with a height on the container, on the image, and limits,
+  padding, margins and an `aspect-ratio`.
+- **`#colstart` to `#colauto`** are not stretched, and `#colself` is by its own `align-self`.
+- **`#colgrow` to `#colnoshrink`** grow and shrink as well.
+- **`#coltext` to `#colfloat`** have a second item, and are sized by their content.
+- **`#colwrap`** wraps. The line is as wide as the image and is stretched afterwards, and the height
+  does not follow.
+- **`#row` to `#rowbasis`** are the other direction. The width follows when the container's height is
+  definite, and not from a taller neighbour or a `min-height`.
+- **`#svgcol` and `#svgrow`** are drawings with a ratio and no size.
+
+**Boxes**: 140 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="flex/image_stretch/reference_0001.png" width="480"> | <img src="flex/image_stretch/result%23page_0001.verified.png" width="480"> |
+| **Page 2** | **Page 2. AE 0.0000 · SSIM 1.0000** |
+| <img src="flex/image_stretch/reference_0002.png" width="480"> | <img src="flex/image_stretch/result%23page_0002.verified.png" width="480"> |
+
+
 ## flex/justify
 
 # flex/justify
@@ -2622,6 +2770,29 @@ scenario cannot tell them apart. Recorded in the todo.
 | <img src="flex/nested/reference_0001.png" width="480"> | <img src="flex/nested/result%23page_0001.verified.png" width="480"> |
 
 
+## flex/ratio_basis
+
+# Growing, shrinking and a flex-basis with an aspect ratio
+
+- **`#dbasis` to `#dgrowstretch`** are blocks with a ratio in a column. An item that is not stretched
+  takes its width from the height it was flexed to.
+- **`#igrow` to `#iwrapgrowstart`** are images.
+- **`#zero` to `#two`** have a `flex-basis` below the height of their content, in a column with no
+  height. They are raised to their content.
+- **`#ratioshort` to `#ratiowordhidden`** put limits, padding and a long word against the ratio.
+
+Two rows were measured and left out, because the browser's printed page disagrees with its own layout
+there: a `flex-basis: 10px` with `overflow: hidden` or `min-height: 0` is 10px tall in its layout and
+36px on paper. This engine agrees with the layout.
+
+**Boxes**: 87 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="flex/ratio_basis/reference_0001.png" width="480"> | <img src="flex/ratio_basis/result%23page_0001.verified.png" width="480"> |
+
+
 ## flex/wrap
 
 # flex/wrap
@@ -2691,6 +2862,67 @@ pixels rather than only in the geometry.
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0001 · SSIM 1.0000** |
 | <img src="float/basic/reference_0001.png" width="480"> | <img src="float/basic/result%23page_0001.verified.png" width="480"> |
+
+
+## float/beside
+
+# A table or a formatting context beside a float
+
+A table was drawn over the float. It goes beside it, as a box with an `overflow` does, and below it
+when it does not fit.
+
+- **`#table` to `#rightwide`** are tables with and without a width. A percentage is of the container.
+- **`#margin` to `#autoleft`** have margins, which are measured from the container, with the float
+  inside them.
+- **`#caption`** has one, **`#below`** starts part of the way down the float, and **`#cleared`** is
+  below it whatever its size.
+- **`#hidden` to `#almost`** are the same with an `overflow` box, and its padding and limits.
+- **`#flex` to `#hr`** are the other boxes that go beside: a flex container, an image, and a rule,
+  which has `overflow: hidden` in a browser's own sheet.
+- **`#stairs` and `#stairsfixed`** are beside two floats of different widths.
+- **`#margins` to `#wrappedfits`** have a top margin. When the box moves down, its margin stops
+  collapsing with its parent's.
+- **`#centred` and `#rightalign`** are aligned in what the float leaves.
+- **`#ratio` and `#ratiotall`** have an `aspect-ratio`, and **`#two`** is three tables in a row.
+
+The pixels that differ are the edges of one bullet, by up to 4 levels.
+
+**Boxes**: 243 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="float/beside/reference_0001.png" width="480"> | <img src="float/beside/result%23page_0001.verified.png" width="480"> |
+| **Page 2** | **Page 2. AE 0.0000 · SSIM 1.0000** |
+| <img src="float/beside/reference_0002.png" width="480"> | <img src="float/beside/result%23page_0002.verified.png" width="480"> |
+
+
+## float/beside_margins
+
+# Margins beside a float
+
+What `float/beside` leaves out, all identical to the browser's pixels.
+
+- **`#mrfit` to `#mlover`** have a margin on one side that fits, or does not.
+- **`#autoright` to `#autopast`** have an `auto` margin on the other, which takes what is left.
+- **`#negative` to `#negativefit`** have a negative margin, which counts as nothing here.
+- **`#hr` to `#hrauto`** are rules. One with `overflow: visible` lies under the float.
+- **`#inside` to `#insidehidden`** have the float in the same block as the box, and **`#wrappedpad`
+  to `#wrappedsecond`** have it outside. The box's top margin leaves through its parent's only while
+  the box fits where that margin puts it.
+- **`#previous` and `#previousfits`** follow a paragraph's bottom margin.
+- **`#emptyafter` to `#empty`** have no height, which does not excuse them.
+- **`#imagemargin` to `#tablefull`** are images and tables with percentages and limits.
+- **`#three` to `#heighttaller`** are beside several floats, where the height decides as well.
+
+**Boxes**: 182 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="float/beside_margins/reference_0001.png" width="480"> | <img src="float/beside_margins/result%23page_0001.verified.png" width="480"> |
+| **Page 2** | **Page 2. AE 0.0000 · SSIM 1.0000** |
+| <img src="float/beside_margins/reference_0002.png" width="480"> | <img src="float/beside_margins/result%23page_0002.verified.png" width="480"> |
 
 
 ## float/clear
@@ -2854,6 +3086,55 @@ does nothing until it reaches past the float.
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
 | <img src="float/flow_position/reference_0001.png" width="480"> | <img src="float/flow_position/result%23page_0001.verified.png" width="480"> |
+
+
+## float/full_width
+
+# A float as wide as its container, or wider
+
+- **`#closed` and `#closedbr`** leave no room, and everything is below, a line with nothing but a
+  `<wbr>` included.
+- **`#overwide` to `#overempty`** have a float wider than the container, which is the same.
+- **`#order`** has three floats. The second does not fit beside the first and drops, and the third,
+  which would fit higher up, starts no higher than the second.
+
+**Boxes**: 27 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="float/full_width/reference_0001.png" width="480"> | <img src="float/full_width/result%23page_0001.verified.png" width="480"> |
+
+
+## float/line_descends
+
+# A line that does not fit beside a float
+
+A line goes into the first gap beside the floats that it fits by width and by height. A first word
+too wide for the gap was left there, sticking out of it.
+
+- **`#tall` to `#tallfont`** fit by width and not by height, in one of the steps two floats make.
+- **`#first` to `#stairs`** are too wide, on either side and between two floats.
+- **`#nowrap` and `#pre`** do not wrap, and stay. That is asked of the block: **`#nowrapspan`** has it
+  on an element inside, and moves.
+- **`#breakword` to `#breakwide`** may be cut, and are cut beside the float rather than moved.
+- **`#indent`, `#padded` and `#inside`** count the indent and the padding, and a float in the middle
+  of the paragraph.
+- **`#brfirst` to `#para`** have a line before the one that moves, and that one stays where it is.
+- **`#li`** has an `inside` marker, which keeps a line of its own beside the float when the word
+  after it has to move.
+- **`#zeroheight`** has a float with no height, which nothing has to avoid.
+
+The pixels that differ are the edges of one bullet, by up to 4 levels.
+
+**Boxes**: 229 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="float/line_descends/reference_0001.png" width="480"> | <img src="float/line_descends/result%23page_0001.verified.png" width="480"> |
+| **Page 2** | **Page 2. AE 0.0000 · SSIM 1.0000** |
+| <img src="float/line_descends/reference_0002.png" width="480"> | <img src="float/line_descends/result%23page_0002.verified.png" width="480"> |
 
 
 ## float/margins
@@ -3469,6 +3750,66 @@ block-level, so it takes the fixed path.
 | <img src="image/svg/reference_0002.png" width="480"> | <img src="image/svg/result%23page_0002.verified.png" width="480"> |
 
 
+## image/svg_fit
+
+# Fitting an SVG into its box
+
+An SVG with a `viewBox` is fitted into its box the way its `preserveAspectRatio` says. It was
+stretched.
+
+- **`#boxtall` to `#originwide`** are a tall and a wide box, for a drawing with a `viewBox` alone, with
+  a size as well, with no `viewBox`, with `none`, with two kinds of `slice`, with a size of another
+  shape than its `viewBox`, and with a `viewBox` that does not start at zero.
+- **`#percenttall` and `#percentwide`** have `width="100%"`.
+- **`#xminymin` to `#xminymidwide`** are the alignments.
+- **`#fitcontain` to `#sizednone`** have an `object-fit`, which decides the size of the box the drawing
+  is then fitted into.
+- **`#inline` to `#inlineplain`** are written into the document. With no `viewBox` one is not scaled.
+- **`#back` to `#backauto`** are backgrounds.
+- **`#ipercent` to `#icss`** are written into the document with percentages.
+- **`#ifit` to `#ifitpos`** give one an `object-fit` or `object-position`, which do nothing there.
+
+The drawings have straight edges only. A curve in an SVG is up to 15 levels different along its edge.
+
+**Boxes**: 121 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="image/svg_fit/reference_0001.png" width="480"> | <img src="image/svg_fit/result%23page_0001.verified.png" width="480"> |
+
+
+## image/svg_sizes
+
+# The size of an SVG that does not say
+
+- **`#boxauto` to `#zeroauto`** are drawings at their own size. With a `viewBox` alone one is as wide as
+  there is room for. With one side given as well, the other follows. With no `viewBox` a missing side
+  is 300 or 150. A percentage counts as missing.
+- **`#nonew` to `#widthnoneh`** have one side set by the stylesheet. There is no ratio to give the other
+  without a `viewBox`, or with `preserveAspectRatio="none"` and no size.
+- **`#barewide` to `#outsidetall`** have both set. What lies outside the `viewBox` shows where the
+  drawing does not fill the box.
+- **`#nonefitnone` to `#coverpos`** have an `object-fit`.
+- **`#bautowide` to `#bsizednone`** are backgrounds.
+- **`#iplain` to `#iplainpercent`** are written into the document, where the ratio of the `viewBox`
+  counts even with `none`.
+- **`#markboxout` to `#marksizedin`** are list markers. One with no size is fitted into half the font's
+  ascent, 7px here and 14.5px at twice the size.
+
+A `viewBox` with no extent is left out: a browser draws nothing for one, and this engine draws it
+unscaled.
+
+**Boxes**: 200 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="image/svg_sizes/reference_0001.png" width="480"> | <img src="image/svg_sizes/result%23page_0001.verified.png" width="480"> |
+| **Page 2** | **Page 2. AE 0.0000 · SSIM 1.0000** |
+| <img src="image/svg_sizes/reference_0002.png" width="480"> | <img src="image/svg_sizes/result%23page_0002.verified.png" width="480"> |
+
+
 ## inline/backgrounds
 
 # inline/backgrounds
@@ -3587,6 +3928,86 @@ keeps the painting path it had, which is what the rest of the corpus staying ide
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0018 · SSIM 1.0000** |
 | <img src="inline/border_radius/reference_0001.png" width="480"> | <img src="inline/border_radius/result%23page_0001.verified.png" width="480"> |
+
+
+## inline/edge_spaces
+
+# White space at the edge of an inline element
+
+A space collapses with one in another element, and the first of them stays.
+
+- **`#spaceend` to `#spacemid`** have a space alone in an element. At either end of the line it goes.
+- **`#spacetwice` and `#spacewide`** have one on each side of an opening tag. The second goes.
+- **`#padspace` to `#padend`** have padding between them, which does not keep them apart. A space
+  before the closing padding of the last element on a line goes too.
+- **`#pretwo` to `#preends`, and `#prewraptwo` to `#prewrapends`,** are `pre` and `pre-wrap`. A space
+  that is preserved stays at the end of the line, counts towards its width, and is aligned with it.
+  One where the line wraps hangs off the end instead.
+- **`#nowrapfloat` to `#mixed`** have a space at the end of text that does not wrap, which goes, and
+  was counted in the width of a box sized by its content.
+- **`#prewrapsoft` and `#prewrapsoftcentre`** are aligned lines that wrap at a preserved space.
+
+The pixels that differ are the first line of the last two of those. The browser starts it a 64th of a
+pixel further left, at 15.98 and 7.98.
+
+**Boxes**: 123 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0004 · SSIM 0.9999** |
+| <img src="inline/edge_spaces/reference_0001.png" width="480"> | <img src="inline/edge_spaces/result%23page_0001.verified.png" width="480"> |
+
+
+## inline/empty_elements
+
+# An empty inline element
+
+A browser reports a rectangle with no width for one, as tall as its font, where it would have been.
+The box dump reported nothing.
+
+- **`#empty` to `#emptyinline`** are beside text, before it, after it, and with no line at all, where
+  the rectangle has no height either.
+- **`#emptybr` and `#emptybrafter`** follow a `<br>`. Nothing after one makes no line.
+- **`#emptyline`, `#emptysup`, `#taller` and `#tallend`** make a line taller that is there without
+  them, and in **`#tallalone`** make none.
+- **`#emptypad` to `#emptymargin`** have a surround. Only a horizontal one makes a line.
+- **`#wrapafter` to `#dash`** are where a line breaks.
+- **`#right` to `#centrebr`** are aligned.
+- **`#margins` to `#marginlast`** are between blocks, whose margins collapse as though it were not
+  there.
+- **`#padempty` to `#divtable`** are in other containers.
+
+**Boxes**: 180 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="inline/empty_elements/reference_0001.png" width="480"> | <img src="inline/empty_elements/result%23page_0001.verified.png" width="480"> |
+
+
+## inline/enclosing
+
+# An inline element with no text of its own
+
+An inline element round an image or an inline-block had no rectangle in the box dump, and its
+background was not painted behind what it held.
+
+- **`#em` to `#emwrap`** are round an inline-block, an image or a `<br>`. The element is as tall as its
+  own font and as wide as the margin box of what it holds.
+- **`#blockin` and `#blockonly`** have a block inside, and reach round it.
+- **`#image` to `#hiddenimage`** have a background, a rounded one, a gradient or an underline. It is
+  painted behind the image, hidden or not.
+- **`#brback`** has a background round a `<br>` alone, which has no width.
+- **`#stray`** has a stray table cell, and **`#longspan`** wraps.
+
+The pixels that differ are the rounded corners, by up to 9 levels, and the gradient, by one.
+
+**Boxes**: 110 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0004 · SSIM 1.0000** |
+| <img src="inline/enclosing/reference_0001.png" width="480"> | <img src="inline/enclosing/result%23page_0001.verified.png" width="480"> |
 
 
 ## inline/font_size_em
@@ -3787,8 +4208,8 @@ forced breaks were counted.
 - **`#centre`, `#margins` and `#relative`** align one, give it margins and move it.
 - **`#cell`, `#item`, `#float` and `#pre`** are other containers it can be alone in.
 
-A `<b></b>` with no horizontal padding makes no line, in a browser and here. It is not in the
-scenario because a browser reports a rectangle for it and the box dump does not.
+A `<b></b>` with no horizontal padding makes no line, in a browser and here.
+`inline/empty_elements` measures that.
 
 **Boxes**: 101 matched, worst offset 0.00px, worst size 0.00px.
 
@@ -6357,6 +6778,28 @@ do not need is shared among them.
 | <img src="table/hyphen_columns/reference_0001.png" width="480"> | <img src="table/hyphen_columns/result%23page_0001.verified.png" width="480"> |
 
 
+## table/limits
+
+# A minimum and maximum width on a table
+
+- **`#min` to `#maxpercent`** are tables with no width. `max-width` cannot make one narrower than its
+  columns' longest words.
+- **`#width` to `#both`** have a width as well. The minimum wins over the maximum.
+- **`#border` and `#content`** are the two values of `box-sizing`, a browser's own sheet choosing
+  `border-box` for a table.
+- **`#margins` and `#minmargins`** are centred at the limited width.
+- **`#float` to `#innerwidth`** are floated, or in a float sized by them.
+- **`#fixed`** is the fixed layout, **`#caption`** has a word wider than the limit, and **`#wide`** and
+  **`#over`** are limited from a percentage and to more than there is room for.
+
+**Boxes**: 106 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="table/limits/reference_0001.png" width="480"> | <img src="table/limits/result%23page_0001.verified.png" width="480"> |
+
+
 ## table/percent_content
 
 # A percentage height inside a cell
@@ -6414,6 +6857,39 @@ taller than its content and the padding drawn.
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
 | <img src="table/percent_padding/reference_0001.png" width="480"> | <img src="table/percent_padding/result%23page_0001.verified.png" width="480"> |
+
+
+## table/row_backgrounds
+
+# A background on a row or a row group
+
+It is painted behind each of the row's cells and nowhere else. It was painted as one rectangle, so
+the row below covered the bottom of a cell spanning both, its border included.
+
+- **`#span` to `#over`, `#missing` and `#fraction`** have cells spanning rows and columns, and rows
+  with fewer cells than the table has columns.
+- **`#alpha` and `#groupalpha`** are translucent, which shows anything painted twice.
+- **`#spacing`, `#group` and `#stripes`** have gaps between the cells, which are left unpainted.
+- **`#grad` to `#imagespan`, and `#wide` to `#norepeat`** have an image. It is positioned in the row,
+  and repeats below it behind a cell that spans further.
+- **`#collapse` and `#collapsegrad`** are the other border model.
+- **`#radius` and `#radiusgroup`** ignore the radius, and **`#border`** the border.
+- **`#hidden` to `#empty` and `#hiddengroup`** are about visibility, which is the cell's. A hidden row
+  is painted behind a visible cell.
+- **`#shadow`, `#inset`, `#insetspan` and `#hiddenshadow`** have shadows, which do go round the whole
+  row.
+- **`#relative` and `#cellmoved` to `#rowfaded`** are moved or faded, and their background goes along.
+
+The pixels that differ are off by one level in the translucent and gradient rows. `#gradv` is off by
+up to 15, where the browser smears the edge between two copies of a repeated gradient, as it does in
+`block/background_repeat`.
+
+**Boxes**: 393 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0144 · SSIM 1.0000** |
+| <img src="table/row_backgrounds/reference_0001.png" width="480"> | <img src="table/row_backgrounds/result%23page_0001.verified.png" width="480"> |
 
 
 ## table/sections
@@ -6505,6 +6981,35 @@ Cells covering more than one slot, which is what makes a table a grid rather tha
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
 | <img src="table/spans/reference_0001.png" width="480"> | <img src="table/spans/result%23page_0001.verified.png" width="480"> |
+
+
+## table/stray_cells
+
+# Table parts with no table round them
+
+`display: table-cell` on a `div` with no table round it filled its container. A browser puts an
+anonymous table round each run of such parts, and it is as wide as its content.
+
+- **`#one` to `#wraps`** are cells alone and side by side. A margin on a cell does nothing.
+- **`#texts` to `#blockbetween`** have something between them. White space joins two cells into one
+  table, and text or a block separates them.
+- **`#row` to `#grouptext`** are the other parts. Text straight in a row gets a cell of its own.
+- **`#span` and `#spancell`** are in an inline element, where the table is on the line.
+- **`#spacing` and `#collapse`** show that the table inherits both properties from the parent.
+- **`#centre` and `#align`** differ: `text-align` does not move the table and the `align` attribute
+  does.
+- **`#float` and `#absolute`** are blocks, whatever their `display` was.
+- **`#beside`** goes beside a float, as any table does, and **`#column`** has a column.
+- **`#flex`** has them as flex items, which are plain blocks.
+- **`#intable` to `#inlineb`** are inside other boxes, and **`#hidden`** has a `display: none` between
+  two cells, which does not separate them.
+
+**Boxes**: 122 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="table/stray_cells/reference_0001.png" width="480"> | <img src="table/stray_cells/result%23page_0001.verified.png" width="480"> |
 
 
 ## text/align_last

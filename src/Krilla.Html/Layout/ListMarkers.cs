@@ -75,11 +75,14 @@ static class ListMarkers
         // the bullet where it was.
         //
         // Under `inside` it is the CONTENT box instead, and the marker sits at the start of the
-        // first line rather than before it — so padding does move it, because it is content now.
+        // first line rather than before it — so padding does move it, because it is content now,
+        // and so does whatever moves the text of that line: a float, an indent or an alignment.
+        //
+        // A float moves an outside one too, and the other two do not.
         var inside = style.ListStylePosition == ListStylePositionKind.Inside;
         var edge = inside
-            ? box.ContentBox.X + Advance(style, face, marker)
-            : box.BorderBox.X;
+            ? box.ContentBox.X + (box.Lines is [var own, ..] ? own.Start : Advance(style, face, marker))
+            : box.BorderBox.X + (FirstLine(box)?.Shift ?? 0);
 
         if (style.HasSymbolMarker)
         {
@@ -88,6 +91,18 @@ static class ListMarkers
         }
 
         PlaceCounter(marker, style, face, baseline, edge);
+    }
+
+    /// <summary>
+    /// The size of a <c>list-style-image</c>, which fits in half the ascent each way where it has
+    /// none of its own. Measured at two font sizes in <c>image/svg_sizes</c>.
+    /// </summary>
+    public static (float Width, float Height) Size(ImageData image, ComputedStyle style, FontSet fonts)
+    {
+        var face = fonts.Resolve(style.FontFamilies, style.FontWeight, style.Italic);
+        var side = face.Ascent(style.FontSize) / 2;
+
+        return image.Within(side, side);
     }
 
     /// <summary>
@@ -222,13 +237,9 @@ static class ListMarkers
     /// </remarks>
     static float FirstBaseline(LayoutBox box, FontFace face)
     {
-        foreach (var descendant in box.Descendants())
+        if (FirstLine(box) is {} line)
         {
-            if (descendant.Lines.Count > 0)
-            {
-                var line = descendant.Lines[0];
-                return line.Bounds.Y + line.Baseline;
-            }
+            return line.Bounds.Y + line.Baseline;
         }
 
         // The strut's baseline, by the same half-leading rule inline layout uses. Floored for the
@@ -240,6 +251,19 @@ static class ListMarkers
         var descent = face.Descent(style.FontSize);
 
         return box.ContentBox.Y + MathF.Floor((lineHeight - (ascent + descent)) / 2) + ascent;
+    }
+
+    static LineBox? FirstLine(LayoutBox box)
+    {
+        foreach (var descendant in box.Descendants())
+        {
+            if (descendant.Lines.Count > 0)
+            {
+                return descendant.Lines[0];
+            }
+        }
+
+        return null;
     }
 
     /// <summary>

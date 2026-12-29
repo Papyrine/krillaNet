@@ -36,12 +36,29 @@ public static class BoxDump
         // inline that wraps has one fragment per line and the browser reports their union.
         var inlines = new Dictionary<string, Rect>();
 
+        // The blocks in flow, any of which may be inside an inline element.
+        var blocks = new List<BoxGeometry>();
+
         Walk(root, null);
 
         // Anything that also produced a real box is dropped rather than reported twice: an
         // inline-block, a float and a table cell all generate text runs AND a LayoutBox, and the
         // box is the better answer — it carries the borders and padding the runs do not.
         var placed = boxes.Select(_ => _.Selector).ToHashSet(StringComparer.Ordinal);
+
+        // One that is reaches round it in a browser's answer, and as far as the block that holds
+        // them both every element between is inline.
+        foreach (var block in blocks)
+        {
+            var path = block.Selector;
+
+            while (path.LastIndexOf(" > ", StringComparison.Ordinal) is var cut and >= 0 &&
+                   !placed.Contains(path[..cut]))
+            {
+                path = path[..cut];
+                Reach(path, new(block.X, block.Y, block.Width, block.Height));
+            }
+        }
 
         foreach (var (selector, rect) in inlines)
         {
@@ -112,6 +129,11 @@ public static class BoxDump
                     boxes.Add(Geometry(ended.Selector, Visual(ended.Bounds, matrix)));
                 }
 
+                foreach (var mark in line.Marks)
+                {
+                    Fragment(mark.Selector, mark.Bounds, mark.Ancestors, mark.Baseline, matrix);
+                }
+
                 foreach (var atomic in line.Boxes)
                 {
                     Walk(atomic, matrix);
@@ -127,9 +149,24 @@ public static class BoxDump
                 boxes.Add(Geometry(column.Selector, Visual(column.Bounds, matrix)));
             }
 
+            // Elements with nothing in them, and no line to be on, are where one would have started.
+            foreach (var empty in box.Empties)
+            {
+                var content = box.ContentBox;
+                var x = content.X + InlineLayout.Slack(box.Style.TextAlign, content.Width);
+
+                Fragment(empty.Selector, new(x, content.Y, 0, 0), null, content.Y, matrix);
+            }
+
             foreach (var child in box.Children)
             {
                 Walk(child, matrix);
+
+                if (child is {Selector: {} inFlow, Style.Display: not (DisplayKind.TableCell or DisplayKind.TableRow)} &&
+                    !child.Style.IsRowGroup)
+                {
+                    blocks.Add(Geometry(inFlow, Visual(child.BorderBox, matrix)));
+                }
             }
 
             foreach (var floated in box.Floats)
@@ -179,7 +216,10 @@ public static class BoxDump
             // outward, so the index counts down alongside the prefixes.
             var index = ancestors?.Count ?? 0;
 
-            Add(path, bounds);
+            if (!path.EndsWith(" > ", StringComparison.Ordinal))
+            {
+                Reach(path, Visual(bounds, matrix));
+            }
 
             while (true)
             {
@@ -200,23 +240,21 @@ public static class BoxDump
                 //
                 // Past the inline ancestry the prefixes are block-level and have boxes of their
                 // own, so whatever is accumulated for them here is discarded.
-                Add(
+                Reach(
                     path,
-                    index >= 0 &&
-                    ancestors is not null
-                        ? InlineMetrics.Reframe(bounds, ancestors[index].Style, ancestors[index].Face, baseline)
-                        : bounds);
-            }
-
-            void Add(string key, Rect rect)
-            {
-                var visual = Visual(rect, matrix);
-
-                inlines[key] = inlines.TryGetValue(key, out var existing)
-                    ? Union(existing, visual)
-                    : visual;
+                    Visual(
+                        index >= 0 &&
+                        ancestors is not null
+                            ? InlineMetrics.Reframe(bounds, ancestors[index].Style, ancestors[index].Face, baseline)
+                            : bounds,
+                        matrix));
             }
         }
+
+        void Reach(string selector, Rect rect) =>
+            inlines[selector] = inlines.TryGetValue(selector, out var existing)
+                ? Union(existing, rect)
+                : rect;
     }
 
     /// <summary>The smallest rectangle containing both.</summary>

@@ -1,18 +1,13 @@
 using System.IO.Compression;
 
 /// <summary>
-/// Reads an SVG's intrinsic size out of its root element, without parsing the document.
+/// Reads an SVG's root element, without parsing the document, and gives it another size.
 /// </summary>
 /// <remarks>
 /// <para>
 /// The counterpart to <see cref="ImageData"/>'s PNG and JPEG header readers, and it exists for
 /// the same reason: layout needs an intrinsic size, and going through <see cref="PdfSvg"/> for
 /// it would drag the native library into layout and take the box comparison with it.
-/// </para>
-/// <para>
-/// The resolution deliberately mirrors usvg's, because krilla-svg scales the tree from the size
-/// USVG resolved into the rectangle layout computed from the size resolved here. The two have to
-/// agree or the drawing fills a rectangle of the wrong size.
 /// </para>
 /// <para>
 /// Not an XML parse. Only the root element's attributes are wanted, and reaching them needs the
@@ -32,95 +27,95 @@ static class SvgHeader
     const int headerBytes = 64 * 1024;
 
     /// <summary>
-    /// Reads the size, or returns false when <paramref name="data"/> is not an SVG.
+    /// The most an <c>.svgz</c> is inflated to when it is given another size, so that a compression
+    /// bomb is drawn at the size it came with instead.
     /// </summary>
-    /// <param name="data">The candidate SVG bytes.</param>
-    /// <param name="width">The width in CSS pixels.</param>
-    /// <param name="height">The height in CSS pixels.</param>
-    /// <param name="intrinsic">
-    /// Whether the numbers written out are an intrinsic SIZE or only a ratio.
-    /// </param>
-    /// <remarks>
-    /// <para>
-    /// The distinction is the whole reason this returns three things rather than two, and it does
-    /// not arise for a raster image, which always has both. SVG's own specification defaults the
-    /// root element's <c>width</c> and <c>height</c> to <c>100%</c> rather than leaving them
-    /// absent — so a document carrying only a <c>viewBox</c> declares a percentage, which is a
-    /// share of a containing block rather than a size. It therefore has an aspect ratio and no
-    /// intrinsic dimensions, and CSS resolves the percentage where the containing block is known.
-    /// </para>
-    /// <para>
-    /// Measured, because reading it the other way is entirely plausible and wrong: the
-    /// <c>#viewbox</c> row of <c>image/svg</c> is 816 wide in Chrome — the full content width —
-    /// not the 40 its viewBox names, and not the 300 of the default object size that CSS 2.1's
-    /// rule for a replaced element with no intrinsic width would give. Inline and block-level
-    /// alike, which is what says this is the percentage resolving rather than a block box's
-    /// <c>width: auto</c> filling its container.
-    /// </para>
-    /// </remarks>
-    public static bool TryRead(byte[] data, out int width, out int height, out bool intrinsic)
+    const int mostBytes = 64 * 1024 * 1024;
+
+    /// <summary>
+    /// The root element of <paramref name="data"/>, or null when it is not an SVG.
+    /// </summary>
+    public static SvgRoot? Read(byte[] data)
     {
-        width = height = 0;
-        intrinsic = false;
-
-        var text = Header(data);
-        if (text is null)
+        if (Text(data, headerBytes) is not {} text ||
+            RootTag(text) is not var (start, end))
         {
-            return false;
+            return null;
         }
 
-        var tag = RootTag(text);
-        if (tag is null)
-        {
-            return false;
-        }
+        var tag = text[start..end];
+        var aspect = Attribute(tag, "preserveAspectRatio")?.Value;
 
-        // usvg's own fallback for a document declaring neither a size nor a viewBox. It has to
-        // be usvg's number rather than a better one: krilla-svg scales the tree from the size
-        // usvg resolved, so a different answer here would fill the rectangle at the wrong scale.
-        width = 100;
-        height = 100;
-        intrinsic = true;
+        var width = Attribute(tag, "width")?.Value;
+        var height = Attribute(tag, "height")?.Value;
 
-        var declaredWidth = TryLength(Attribute(tag, "width"));
-        var declaredHeight = TryLength(Attribute(tag, "height"));
-
-        if (declaredWidth is { } w &&
-            declaredHeight is { } h)
-        {
-            width = w;
-            height = h;
-            return true;
-        }
-
-        // A viewBox alone is the common case for an SVG meant to scale. Its extent carries the
-        // aspect ratio and is NOT a size; its first two numbers are the origin, which is ignored.
-        if (Attribute(tag, "viewBox") is { } viewBox)
-        {
-            var parts = viewBox.Split(
-                [' ', ',', '\t', '\n', '\r'],
-                StringSplitOptions.RemoveEmptyEntries);
-
-            if (parts.Length == 4 &&
-                float.TryParse(parts[2], NumberStyles.Float, CultureInfo.InvariantCulture, out var boxWidth) &&
-                float.TryParse(parts[3], NumberStyles.Float, CultureInfo.InvariantCulture, out var boxHeight) &&
-                boxWidth > 0 &&
-                boxHeight > 0)
-            {
-                width = Round(boxWidth);
-                height = Round(boxHeight);
-                intrinsic = false;
-            }
-        }
-
-        return true;
+        return new(
+            Length(width),
+            Length(height),
+            ViewBox(Attribute(tag, "viewBox")?.Value),
+            aspect?.Contains("none", StringComparison.Ordinal) == true,
+            width?.Contains('%') == true || height?.Contains('%') == true);
     }
 
     /// <summary>
-    /// The leading bytes as text, decompressing an <c>.svgz</c> first, or null when the data
-    /// cannot be one.
+    /// The same document with its root given a size in pixels.
     /// </summary>
-    static string? Header(byte[] data)
+    /// <remarks>
+    /// A browser gives the drawing the box it is drawn in as its viewport, and everything about how
+    /// it fits follows from that: what <c>preserveAspectRatio</c> asks for, and that what lies
+    /// outside the <c>viewBox</c> shows in the strips either side. usvg does all of it from the
+    /// root's own size, so changing that is the whole of the job. <c>image/svg_fit</c> measures it.
+    /// </remarks>
+    public static byte[] Resize(byte[] data, float width, float height)
+    {
+        if (Text(data, mostBytes) is not {} text ||
+            RootTag(text) is not var (start, end))
+        {
+            return data;
+        }
+
+        var rest = Without(Without(text[start..end], "width"), "height");
+        var size = string.Create(CultureInfo.InvariantCulture, $" width=\"{width}\" height=\"{height}\"");
+
+        return Encoding.UTF8.GetBytes(string.Concat(text.AsSpan(0, start), size, rest, text.AsSpan(end)));
+    }
+
+    static string Without(string tag, string name)
+    {
+        if (Attribute(tag, name) is not var (start, end, _))
+        {
+            return tag;
+        }
+
+        return tag.Remove(start, end - start);
+    }
+
+    /// <summary>
+    /// A <c>viewBox</c>'s extent. Its first two numbers are the origin, which decides no size.
+    /// </summary>
+    static (float Width, float Height)? ViewBox(string? value)
+    {
+        var parts = (value ?? "").Split(
+            [' ', ',', '\t', '\n', '\r'],
+            StringSplitOptions.RemoveEmptyEntries);
+
+        if (parts.Length == 4 &&
+            float.TryParse(parts[2], NumberStyles.Float, CultureInfo.InvariantCulture, out var width) &&
+            float.TryParse(parts[3], NumberStyles.Float, CultureInfo.InvariantCulture, out var height) &&
+            width > 0 &&
+            height > 0)
+        {
+            return (width, height);
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// No more than <paramref name="most"/> leading bytes as text, decompressing an <c>.svgz</c>
+    /// first, or null when the data cannot be one.
+    /// </summary>
+    static string? Text(byte[] data, int most)
     {
         if (data.Length < 4)
         {
@@ -130,27 +125,40 @@ static class SvgHeader
         if (data[0] == 0x1F &&
             data[1] == 0x8B)
         {
-            return Decompress(data);
+            return Decompress(data, most);
         }
 
-        return Encoding.UTF8.GetString(data, 0, Math.Min(data.Length, headerBytes));
+        return Encoding.UTF8.GetString(data, 0, Math.Min(data.Length, most));
     }
 
     /// <remarks>
-    /// Only the header is inflated, so a compression bomb costs <see cref="headerBytes"/> rather
-    /// than whatever the file claims to expand to.
+    /// No further than it is asked for, so a compression bomb costs that much rather than whatever
+    /// the file claims to expand to. A document cut short is no use to anyone but
+    /// <see cref="Read"/>, so one that reaches the larger limit is refused.
     /// </remarks>
-    static string? Decompress(byte[] data)
+    static string? Decompress(byte[] data, int most)
     {
         try
         {
             using var source = new MemoryStream(data);
             using var gzip = new GZipStream(source, CompressionMode.Decompress);
+            using var inflated = new MemoryStream();
 
             var buffer = new byte[headerBytes];
-            var read = gzip.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false);
+            int read;
 
-            return Encoding.UTF8.GetString(buffer, 0, read);
+            while (inflated.Length < most &&
+                   (read = gzip.Read(buffer)) > 0)
+            {
+                inflated.Write(buffer, 0, read);
+            }
+
+            if (inflated.Length >= mostBytes)
+            {
+                return null;
+            }
+
+            return Encoding.UTF8.GetString(inflated.GetBuffer(), 0, (int) inflated.Length);
         }
         catch (InvalidDataException)
         {
@@ -159,13 +167,13 @@ static class SvgHeader
     }
 
     /// <summary>
-    /// The root <c>&lt;svg&gt;</c> start tag's attribute text, or null when there is none.
+    /// Where the root <c>&lt;svg&gt;</c> start tag's attribute text is, or null when there is none.
     /// </summary>
     /// <remarks>
     /// The element name has to be matched with its delimiter, or an <c>&lt;svgfoo&gt;</c> — or
     /// the word inside a comment ahead of it — would be taken for the root.
     /// </remarks>
-    static string? RootTag(string text)
+    static (int Start, int End)? RootTag(string text)
     {
         var index = 0;
 
@@ -192,7 +200,7 @@ static class SvgHeader
                     return null;
                 }
 
-                return text[after..end];
+                return (after, end);
             }
 
             index = after;
@@ -200,9 +208,9 @@ static class SvgHeader
     }
 
     /// <summary>
-    /// The value of <paramref name="name"/> within a start tag's attribute text.
+    /// Where <paramref name="name"/> is within a start tag's attribute text, and its value.
     /// </summary>
-    static string? Attribute(string tag, string name)
+    static (int Start, int End, string Value)? Attribute(string tag, string name)
     {
         var index = 0;
 
@@ -234,7 +242,10 @@ static class SvgHeader
 
                     if (close >= 0)
                     {
-                        return value[1..(close + 1)].ToString();
+                        // Everything past the closing quote, which is what the spans have trimmed.
+                        var after = value.Length - close - 2;
+
+                        return (index, tag.Length - after, value[1..(close + 1)].ToString());
                     }
                 }
 
@@ -246,26 +257,15 @@ static class SvgHeader
     }
 
     /// <summary>
-    /// An absolute length in CSS pixels, or null when the value is a percentage, carries a
-    /// font-relative unit, or does not parse.
+    /// A length in CSS pixels, or null when the value is a percentage or does not parse.
     /// </summary>
     /// <remarks>
     /// A percentage is not an intrinsic size — it is a share of a containing block the image
-    /// does not have — so it falls through to the viewBox exactly as an absent attribute does.
+    /// does not have — so it counts as an attribute that is not there. Zero is a size.
     /// </remarks>
-    static int? TryLength(string? value)
+    static float? Length(string? value)
     {
-        if (value is null)
-        {
-            return null;
-        }
-
-        var text = value.Trim();
-        if (text.Length == 0 || text.EndsWith('%'))
-        {
-            return null;
-        }
-
+        var text = (value ?? "").Trim();
         var (suffix, scale) = Unit(text);
 
         if (!float.TryParse(
@@ -273,17 +273,21 @@ static class SvgHeader
                 NumberStyles.Float,
                 CultureInfo.InvariantCulture,
                 out var number) ||
-            number <= 0)
+            number < 0)
         {
             return null;
         }
 
-        return Round(number * scale);
+        return number * scale;
     }
 
     /// <summary>
-    /// The unit's length in characters and its size in CSS pixels, at usvg's 96 dpi.
+    /// The unit's length in characters and its size in CSS pixels.
     /// </summary>
+    /// <remarks>
+    /// A font-relative one is of the 16px an SVG's root has, the document round it having no say in
+    /// what is inside an image.
+    /// </remarks>
     static (int Suffix, float Scale) Unit(string text) =>
         text switch
         {
@@ -293,13 +297,10 @@ static class SvgHeader
             _ when text.EndsWith("in", StringComparison.OrdinalIgnoreCase) => (2, 96f),
             _ when text.EndsWith("cm", StringComparison.OrdinalIgnoreCase) => (2, 96f / 2.54f),
             _ when text.EndsWith("mm", StringComparison.OrdinalIgnoreCase) => (2, 96f / 25.4f),
-            // Anything else is either unitless — which SVG reads as pixels — or a unit that
-            // depends on a font or a viewport this image does not have, and both fall to the
-            // parse below: a font-relative value leaves a letter in front of the number and
-            // fails to parse, which is the answer wanted.
+            _ when text.EndsWith("rem", StringComparison.OrdinalIgnoreCase) => (3, 16f),
+            _ when text.EndsWith("em", StringComparison.OrdinalIgnoreCase) => (2, 16f),
+            // Anything else is either unitless, which SVG reads as pixels, or a unit this does not
+            // know, whose letters are left in front of the parse and fail it.
             _ => (0, 1f)
         };
-
-    static int Round(float value) =>
-        (int) MathF.Round(value, MidpointRounding.AwayFromZero);
 }

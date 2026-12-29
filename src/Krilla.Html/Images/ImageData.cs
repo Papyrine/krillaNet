@@ -15,11 +15,9 @@
 /// <para>
 /// An SVG is carried here too, and the same rule applies to it: its intrinsic size is read out
 /// of the root element's own attributes in managed code, not by parsing the document through
-/// <see cref="PdfSvg"/>. The resolution mirrors usvg's — the <c>width</c> and <c>height</c>
-/// attributes when both are absolute lengths, the <c>viewBox</c>'s extent otherwise — because
-/// layout computes the destination rectangle from these numbers while krilla-svg scales the tree
-/// from the size IT resolved. Two different answers would leave the drawing correctly filling a
-/// rectangle that was the wrong size.
+/// <see cref="PdfSvg"/>. How big it is and how it is fitted into a box are the browser's rules
+/// rather than usvg's, so <see cref="SvgFor"/> gives the document the size of the box it is drawn
+/// in before usvg reads it.
 /// </para>
 /// </remarks>
 sealed class ImageData :
@@ -27,16 +25,78 @@ sealed class ImageData :
 {
     readonly byte[] data;
     readonly ImageFormat? format;
+    readonly SvgRoot root;
+    readonly float? naturalWidth;
+    readonly float? naturalHeight;
+    readonly Dictionary<(float Width, float Height), PdfSvg> sized = [];
     PdfImage? image;
     PdfSvg? svg;
 
-    ImageData(byte[] data, ImageFormat? format, int width, int height, bool intrinsic = true)
+    ImageData(byte[] data, ImageFormat format, int width, int height)
     {
         this.data = data;
         this.format = format;
-        Width = width;
-        Height = height;
-        HasIntrinsicSize = intrinsic;
+        (naturalWidth, naturalHeight) = (width, height);
+        (Width, Height) = (width, height);
+
+        if (width > 0 &&
+            height > 0)
+        {
+            Ratio = (float) width / height;
+        }
+
+        HasIntrinsicSize = true;
+    }
+
+    /// <remarks>
+    /// Measured, one root element at a time, in <c>image/svg_sizes</c>. One attribute and a
+    /// <c>viewBox</c> give the other. Without a <c>viewBox</c>, or with one that
+    /// <c>preserveAspectRatio</c> says may be stretched, there is no ratio and CSS's 300 by 150
+    /// stands in for whatever is missing. In that second case a lone attribute is ignored as well,
+    /// which is Chromium's own answer, and an <c>&lt;svg&gt;</c> written into the document keeps the
+    /// ratio whatever it says.
+    /// </remarks>
+    ImageData(byte[] data, SvgRoot root, bool inline)
+    {
+        this.data = data;
+        this.root = root;
+        IsInline = inline;
+        (naturalWidth, naturalHeight) = (root.Width, root.Height);
+
+        if (root is {Width: {} width, Height: {} height})
+        {
+            (Width, Height) = (width, height);
+
+            if (width > 0 &&
+                height > 0)
+            {
+                Ratio = width / height;
+            }
+
+            HasIntrinsicSize = true;
+            return;
+        }
+
+        if (root.ViewBox is {} box &&
+            (inline || !root.Stretches))
+        {
+            var ratio = box.Width / box.Height;
+
+            Ratio = ratio;
+            naturalWidth ??= naturalHeight * ratio;
+            naturalHeight ??= naturalWidth / ratio;
+            (Width, Height) = (naturalWidth ?? box.Width, naturalHeight ?? box.Height);
+            HasIntrinsicSize = naturalWidth is not null;
+            return;
+        }
+
+        if (root.ViewBox is not null)
+        {
+            (naturalWidth, naturalHeight) = (null, null);
+        }
+
+        (Width, Height) = (naturalWidth ?? 300, naturalHeight ?? 150);
+        HasIntrinsicSize = true;
     }
 
     /// <summary>
@@ -44,11 +104,21 @@ sealed class ImageData :
     /// the aspect ratio.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// Always true for a raster image, which cannot be anything but a fixed grid of pixels. False
     /// for an SVG declaring only a <c>viewBox</c>, whose root <c>width</c> and <c>height</c>
     /// default to <c>100%</c> — a share of a containing block rather than a size. Such an image
     /// still has a ratio, so <see cref="Ratio"/> means the same thing either way, and only the
     /// case where NEITHER dimension is declared in CSS has to tell them apart.
+    /// </para>
+    /// <para>
+    /// Measured, because reading it the other way is entirely plausible and wrong: the
+    /// <c>#viewbox</c> row of <c>image/svg</c> is 816 wide in Chrome — the full content width —
+    /// not the 40 its viewBox names, and not the 300 of the default object size that CSS 2.1's
+    /// rule for a replaced element with no intrinsic width would give. Inline and block-level
+    /// alike, which is what says this is the percentage resolving rather than a block box's
+    /// <c>width: auto</c> filling its container.
+    /// </para>
     /// </remarks>
     public bool HasIntrinsicSize { get; }
 
@@ -64,32 +134,52 @@ sealed class ImageData :
     /// </remarks>
     public bool IsVector => format is null;
 
+    /// <summary>
+    /// Whether this is an <c>&lt;svg&gt;</c> written into the document, whose <c>viewBox</c> alone
+    /// decides how it fits into its box.
+    /// </summary>
+    public bool IsInline { get; }
+
     /// <summary>Intrinsic width in pixels.</summary>
-    public int Width { get; }
+    public float Width { get; }
 
     /// <summary>Intrinsic height in pixels.</summary>
-    public int Height { get; }
+    public float Height { get; }
 
     /// <summary>
-    /// The intrinsic aspect ratio, or null when either dimension is zero.
+    /// The intrinsic aspect ratio, or null when either dimension is zero or an SVG has none.
     /// </summary>
     /// <remarks>
     /// Null rather than a divide by zero, because a degenerate image must not take the whole
     /// layout down with it — an image is content, and content being wrong is better than a
     /// document failing to render.
     /// </remarks>
-    public float? Ratio
-    {
-        get
-        {
-            if (Width > 0 &&
-                Height > 0)
-            {
-                return (float) Width / Height;
-            }
+    public float? Ratio { get; }
 
-            return null;
+    /// <summary>
+    /// The size it takes where nothing gives it one and there is a box of
+    /// <paramref name="width"/> by <paramref name="height"/> to go by: CSS Images 3 §5.3.
+    /// </summary>
+    /// <remarks>
+    /// Its own size where it has both halves of one, the largest of its shape that fits where it has
+    /// only a shape, and the box's own where it has neither. A raster image is always the first.
+    /// </remarks>
+    public (float Width, float Height) Within(float width, float height)
+    {
+        if (naturalWidth is {} wide &&
+            naturalHeight is {} tall)
+        {
+            return (wide, tall);
         }
+
+        if (Ratio is {} ratio)
+        {
+            var across = Math.Min(width, height * ratio);
+
+            return (across, across / ratio);
+        }
+
+        return (naturalWidth ?? width, naturalHeight ?? height);
     }
 
     /// <summary>The krilla image, decoded on first use.</summary>
@@ -110,26 +200,80 @@ sealed class ImageData :
     /// </remarks>
     public SvgOptions? SvgOptions { get; set; }
 
-    /// <summary>The krilla SVG, parsed on first use.</summary>
+    /// <summary>
+    /// The krilla SVG for a box of <paramref name="width"/> by <paramref name="height"/>, parsed on
+    /// first use.
+    /// </summary>
+    /// <remarks>
+    /// One parse does for every box of the document's own shape. Any other shape needs one of its
+    /// own, krilla-svg being able only to stretch what usvg has already fitted.
+    /// </remarks>
     /// <exception cref="InvalidOperationException">This is a raster image.</exception>
-    public PdfSvg Svg
+    public PdfSvg SvgFor(float width, float height)
     {
-        get
+        if (!IsVector)
         {
-            if (!IsVector)
-            {
-                throw new InvalidOperationException("This is a raster image; use Image.");
-            }
+            throw new InvalidOperationException("This is a raster image; use Image.");
+        }
 
+        if (Fills(width, height))
+        {
             return svg ??= PdfSvg.Load(data, SvgOptions);
         }
+
+        // An image with no `viewBox` is stretched along whichever side it has a size on, and only there.
+        var key = root.ViewBox is null && !IsInline
+            ? (root.Width ?? width, root.Height ?? height)
+            : (width, height);
+
+        if (!sized.TryGetValue(key, out var parsed))
+        {
+            parsed = PdfSvg.Load(SvgHeader.Resize(data, key.Item1, key.Item2), SvgOptions);
+            sized[key] = parsed;
+        }
+
+        return parsed;
+    }
+
+    /// <summary>
+    /// Whether stretching the document as it was written to a box gives what a browser draws there.
+    /// </summary>
+    bool Fills(float width, float height)
+    {
+        if (root is {Width: {} wide, Height: {} tall})
+        {
+            if (wide <= 0 ||
+                tall <= 0)
+            {
+                return false;
+            }
+
+            // With no `viewBox` there is nothing to fit, so an image is stretched, and an `<svg>` in
+            // the document is drawn at its own size however big its box is.
+            if (root.ViewBox is null)
+            {
+                return !IsInline ||
+                       (Close(width, wide) && Close(height, tall));
+            }
+
+            return root.Stretches ||
+                   Close(width, height * wide / tall);
+        }
+
+        return root is {ViewBox: {} box, Width: null, Height: null, IsRelative: false} &&
+               (root.Stretches || Close(width, height * box.Width / box.Height));
+
+        static bool Close(float left, float right) =>
+            Math.Abs(left - right) < 0.05f;
     }
 
     /// <summary>
     /// Reads <paramref name="data"/>, or returns null when it is not an image format krilla can
     /// decode.
     /// </summary>
-    public static ImageData? Read(byte[] data)
+    /// <param name="data">The encoded image.</param>
+    /// <param name="inline">Whether it is an <c>&lt;svg&gt;</c> written into the document.</param>
+    public static ImageData? Read(byte[] data, bool inline = false)
     {
         if (TryPng(data, out var width, out var height))
         {
@@ -154,9 +298,9 @@ sealed class ImageData :
         // Last, because it is the one format identified by its content rather than by a magic
         // number at a fixed offset, so its sniff is the only one that could plausibly match
         // something else.
-        if (SvgHeader.TryRead(data, out width, out height, out var intrinsic))
+        if (SvgHeader.Read(data) is {} root)
         {
-            return new(data, null, width, height, intrinsic);
+            return new(data, root, inline);
         }
 
         return null;
@@ -318,5 +462,12 @@ sealed class ImageData :
         image = null;
         svg?.Dispose();
         svg = null;
+
+        foreach (var parsed in sized.Values)
+        {
+            parsed.Dispose();
+        }
+
+        sized.Clear();
     }
 }

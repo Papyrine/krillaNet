@@ -113,6 +113,18 @@ sealed class LayoutBox
         Style.IsFlexContainer;
 
     /// <summary>
+    /// Whether this box goes beside a float or below it, where an ordinary block goes under it.
+    /// </summary>
+    /// <remarks>
+    /// CSS 2.1 §9.5: a table, a replaced element, and any other box with a formatting context of its
+    /// own. <c>float/beside</c> measures it.
+    /// </remarks>
+    public bool AvoidsFloats =>
+        EstablishesContext ||
+        Image is not null ||
+        Style.Display == DisplayKind.Table;
+
+    /// <summary>
     /// How tall the content came to, before a declared height or a limit replaced it.
     /// </summary>
     /// <remarks>
@@ -302,6 +314,16 @@ sealed class LayoutBox
 
     /// <summary>The content box, inset from <see cref="BorderBox"/> by border and padding.</summary>
     public Rect ContentBox { get; set; }
+
+    /// <summary>
+    /// The inline elements with nothing in them that this box stands for, where there is no line for
+    /// them to be on.
+    /// </summary>
+    /// <remarks>
+    /// Kept out of <see cref="Inlines"/>, because a box holding only these has no line and margins
+    /// collapse through it.
+    /// </remarks>
+    public List<InlineItem> Empties { get; } = [];
 
     /// <summary>Whether this box lays out inline content rather than block children.</summary>
     public bool IsInlineContainer => Inlines.Count > 0;

@@ -58,6 +58,10 @@ static class TableLayout
     /// A content height the container decided on, caption included, for a table with none of its
     /// own. A stretched flex item has one.
     /// </param>
+    /// <param name="room">
+    /// How wide the gap beside a float is that the table goes in, its margins already out of it, and
+    /// <paramref name="x"/> the left edge of that. Null where nothing is beside it.
+    /// </param>
     public static float Layout(
         LayoutBox table,
         float x,
@@ -66,7 +70,8 @@ static class TableLayout
         FontSet fonts,
         TextAlignKind? align = null,
         float? containingHeight = null,
-        float? assignedHeight = null)
+        float? assignedHeight = null,
+        float? room = null)
     {
         var grid = TableGrid.Build(table);
 
@@ -92,10 +97,17 @@ static class TableLayout
             gaps,
             CaptionMinimum(grid, fonts),
             containingWidth,
-            surround);
+            surround,
+            room);
         var widths = Distribute(columns, contentWidth - gaps);
 
         var marginLeft = ResolveMargin(style, containingWidth, surround, contentWidth, align);
+
+        if (room is {} beside)
+        {
+            marginLeft = BlockLayout.Spare(style, beside - surround - contentWidth, align);
+        }
+
         var borderBoxX = x + marginLeft;
         var borderBoxWidth = contentWidth + surround;
         var contentX = borderBoxX + style.BorderLeft + paddingLeft;
@@ -152,7 +164,7 @@ static class TableLayout
 
         FillCells(grid, natural, widths, rowWidth, spacingX, spacingY, fonts);
         PlaceCells(grid, natural, widths, rowWidth, columnX, contentX, contentY, spacingX, spacingY);
-        PlaceColumns(grid, widths, columnX, contentY);
+        PlaceColumns(grid, widths, columnX, contentX, contentY);
         PlaceRowBoxes(grid, contentX, contentY, contentWidth, spacingX);
 
         var borderBoxHeight = captionHeight + gridHeight;
@@ -394,8 +406,18 @@ static class TableLayout
 
             if (width.Kind == LengthKind.Absolute)
             {
-                var surround = cell.Box.Style.SurroundX(0);
-                sizes.Fixed[cell.Column] = cell.Box.Style.ContentSize(width.Value, surround) + surround;
+                var style = cell.Box.Style;
+                var surround = style.SurroundX(0);
+                var declared = style.ContentSize(width.Value, surround);
+
+                // Its `max-width` counts and its `min-width` does not, which is measured in
+                // `block/limited_widths`. Automatic layout takes both.
+                if (style.MaxWidth.Kind == LengthKind.Absolute)
+                {
+                    declared = Math.Min(declared, style.ContentSize(style.MaxWidth.Value, surround));
+                }
+
+                sizes.Fixed[cell.Column] = declared + surround;
             }
             else if (width.Kind == LengthKind.Percent)
             {
@@ -464,7 +486,7 @@ static class TableLayout
     /// Chrome gives.
     ///
     /// It is also a minimum rather than an instruction: a table never renders narrower than its
-    /// columns' min-content widths, however narrow the declaration.
+    /// columns' min-content widths, however narrow the declaration, or its <c>max-width</c>.
     /// </remarks>
     static float ResolveWidth(
         ComputedStyle style,
@@ -472,26 +494,29 @@ static class TableLayout
         float gaps,
         float captionMinimum,
         float containingWidth,
-        float surround)
+        float surround,
+        float? room)
     {
         if (style.Width.ResolveOrNull(containingWidth) is {} declared)
         {
             return Math.Max(
-                style.ContentSize(declared, surround),
+                BlockLayout.Clamp(style.ContentSize(declared, surround), style, containingWidth, surround),
                 Math.Max(columns.ContentMinTotal + gaps, captionMinimum));
         }
 
         var minimum = Math.Max(columns.MinTotal + gaps, captionMinimum);
 
-        var available =
-            containingWidth -
-            surround -
-            style.MarginLeft.Resolve(containingWidth) -
-            style.MarginRight.Resolve(containingWidth);
+        room ??= containingWidth -
+                 style.MarginLeft.Resolve(containingWidth) -
+                 style.MarginRight.Resolve(containingWidth);
+
+        var available = room.Value - surround;
 
         // Shrink to fit: as wide as the content wants, but not wider than there is room for, and
         // never narrower than the content can survive.
-        return Math.Clamp(available, minimum, Math.Max(minimum, columns.MaxTotal + gaps));
+        var wanted = Math.Clamp(available, minimum, Math.Max(minimum, columns.MaxTotal + gaps));
+
+        return Math.Max(minimum, BlockLayout.Clamp(wanted, style, containingWidth, surround));
     }
 
     /// <summary>
@@ -1328,7 +1353,7 @@ static class TableLayout
     /// A group covers its columns from the first one's left edge to the last one's right, which
     /// includes the spacing between them.
     /// </remarks>
-    static void PlaceColumns(TableGrid grid, float[] widths, float[] columnX, float contentY)
+    static void PlaceColumns(TableGrid grid, float[] widths, float[] columnX, float contentX, float contentY)
     {
         if (grid.Table.ColumnBoxes.Count == 0 || grid.Rows.Count == 0)
         {
@@ -1351,7 +1376,7 @@ static class TableLayout
             var last = Math.Min(column.First + column.Span, widths.Length) - 1;
             var left = columnX[column.First];
 
-            column.Bounds = new(left, top, columnX[last] + widths[last] - left, height);
+            column.Bounds = new(contentX + left, top, columnX[last] + widths[last] - left, height);
         }
     }
 

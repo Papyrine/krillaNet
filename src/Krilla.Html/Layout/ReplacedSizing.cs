@@ -47,14 +47,28 @@ static class ReplacedSizing
     /// The containing block's content height when that is definite, which a percentage height is a
     /// part of. Null makes such a height <c>auto</c>, as it does for any other box.
     /// </param>
+    /// <param name="givenWidth">
+    /// The content width a flex container settled on, in place of the declared one. The height still
+    /// follows from it by the ratio, which is what keeps a picture stretched across a column in
+    /// proportion.
+    /// </param>
+    /// <param name="givenHeight">The same on the other axis.</param>
     public static (float Width, float Height) Resolve(
         ComputedStyle style,
         ImageData image,
         float? containing,
         float surroundX,
         float surroundY,
-        float? containingHeight = null)
+        float? containingHeight = null,
+        float? givenWidth = null,
+        float? givenHeight = null)
     {
+        if (givenWidth is {} settledWidth &&
+            givenHeight is {} settledHeight)
+        {
+            return (settledWidth, settledHeight);
+        }
+
         var ratio = image.Ratio;
 
         // A ratio the stylesheet gave is of the box `box-sizing` names, where the picture's own is
@@ -67,8 +81,8 @@ static class ReplacedSizing
             (outsideX, outsideY) = RatioSizing.Outside(style, surroundX, surroundY);
         }
 
-        var width = BlockLayout.Definite(style.Width, containing, style, surroundX) + outsideX;
-        var height = BlockLayout.Definite(style.Height, containingHeight, style, surroundY) + outsideY;
+        var width = (givenWidth ?? BlockLayout.Definite(style.Width, containing, style, surroundX)) + outsideX;
+        var height = (givenHeight ?? BlockLayout.Definite(style.Height, containingHeight, style, surroundY)) + outsideY;
 
         var minWidth = BlockLayout.Definite(style.MinWidth, containing, style, surroundX) + outsideX ?? 0;
         var minHeight = BlockLayout.Definite(style.MinHeight, containingHeight, style, surroundY) + outsideY ?? 0;
@@ -83,7 +97,7 @@ static class ReplacedSizing
 
         // The size the picture has when nothing gives it one. A ratio from the stylesheet keeps the
         // width and replaces the height.
-        var (ownWidth, ownHeight) = (image.Width + outsideX, (float) image.Height);
+        var (ownWidth, ownHeight) = (image.Width + outsideX, image.Height);
 
         if (!image.HasIntrinsicSize)
         {
@@ -126,7 +140,8 @@ static class ReplacedSizing
         // it. Only two limits pulling opposite ways, too narrow and too tall at once, distort.
         (float, float) Constrain(float wide, float tall)
         {
-            if (wide <= 0 ||
+            if (ratio is null ||
+                wide <= 0 ||
                 tall <= 0)
             {
                 return (LimitWidth(wide), LimitHeight(tall));
@@ -176,10 +191,21 @@ static class ReplacedSizing
     /// a part of. The least is nothing at all where a percentage would let it shrink with its
     /// container, which is what lets <c>max-width: 100%</c> keep a picture inside a narrow column.
     /// </remarks>
-    public static (float Min, float Max) Intrinsic(ComputedStyle style, ImageData image, float? containingHeight)
+    /// <param name="style">The element's resolved style.</param>
+    /// <param name="image">The image being sized.</param>
+    /// <param name="containingHeight">The containing block's content height, where that is definite.</param>
+    /// <param name="height">The content height it will be given if it declares none.</param>
+    public static (float Min, float Max) Intrinsic(ComputedStyle style, ImageData image, float? containingHeight, float? height = null)
     {
         var surround = style.SurroundX(0);
-        var width = Resolve(style, image, null, surround, style.SurroundY(0), containingHeight).Width;
+        var surroundY = style.SurroundY(0);
+
+        if (BlockLayout.Definite(style.Height, containingHeight, style, surroundY) is not null)
+        {
+            height = null;
+        }
+
+        var width = Resolve(style, image, null, surround, surroundY, containingHeight, givenHeight: height).Width;
 
         if (!style.Width.IsProportional &&
             !style.MaxWidth.IsProportional)

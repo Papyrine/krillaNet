@@ -51,32 +51,36 @@ static class IntrinsicWidths
         var style = box.Style;
         var surround = style.SurroundX(containingWidth);
 
-        // A definite width settles both: the box wants exactly that, whatever is inside it. Under
+        // A definite width settles both: the box wants exactly that, whatever is inside it, unless
+        // its own `min-width` or `max-width` says otherwise. Under
         // `border-box` the declaration already covers the surround, so a cell declaring 100px with
         // 10px of padding wants a 100px column rather than a 120px one.
         if (style.Width.Kind == LengthKind.Absolute)
         {
-            var declared = style.ContentSize(style.Width.Value, surround) + surround;
+            var declared = Limit(style.ContentSize(style.Width.Value, surround)) + surround;
             return (declared, declared);
         }
 
         var (min, max) = Proportioned(box, fonts, containingHeight, height, containingWidth);
 
-        // A max-width caps the preferred size but cannot force content to be narrower than it can
-        // possibly be, which is why only the maximum is clamped.
-        if (style.MaxWidth.Kind == LengthKind.Absolute)
-        {
-            max = Math.Min(max, style.ContentSize(style.MaxWidth.Value, surround));
-            min = Math.Min(min, max);
-        }
+        return (Limit(min) + surround, Limit(max) + surround);
 
-        if (style.MinWidth.Kind == LengthKind.Absolute)
+        // The limits that are lengths. A percentage one is no limit while what it is a part of is
+        // being worked out. The minimum comes second, so that it wins.
+        float Limit(float width)
         {
-            min = Math.Max(min, style.ContentSize(style.MinWidth.Value, surround));
-            max = Math.Max(max, min);
-        }
+            if (style.MaxWidth.Kind == LengthKind.Absolute)
+            {
+                width = Math.Min(width, style.ContentSize(style.MaxWidth.Value, surround));
+            }
 
-        return (min + surround, max + surround);
+            if (style.MinWidth.Kind == LengthKind.Absolute)
+            {
+                width = Math.Max(width, style.ContentSize(style.MinWidth.Value, surround));
+            }
+
+            return width;
+        }
     }
 
     /// <summary>
@@ -130,6 +134,14 @@ static class IntrinsicWidths
         var style = box.Style;
         var surround = style.SurroundX(containingWidth);
         var surroundY = style.SurroundY(containingWidth);
+
+        // A picture's height decides its width the same way, by its own ratio where the stylesheet
+        // gave none.
+        if (box.Image is {} image)
+        {
+            return ReplacedSizing.Intrinsic(style, image, containingHeight, height);
+        }
+
         var settled = BlockLayout.Definite(style.Height, containingHeight, style, surroundY) ?? height;
 
         var (min, max) = Content(box, fonts, settled);
@@ -175,11 +187,6 @@ static class IntrinsicWidths
             return FlexLayout.Intrinsic(box, fonts, height);
         }
 
-        if (box.Image is {} image)
-        {
-            return ReplacedSizing.Intrinsic(box.Style, image, height);
-        }
-
         var min = 0f;
         var max = 0f;
 
@@ -196,7 +203,7 @@ static class IntrinsicWidths
 
             // Text beside a block sibling, which is in a box of its own only so that this one holds
             // nothing but blocks. It is still this box's text, and goes beside this box's floats.
-            if (child.IsAnonymous)
+            if (child is {IsAnonymous: true, Style.Display: DisplayKind.Block})
             {
                 Text(child);
                 continue;
@@ -211,9 +218,7 @@ static class IntrinsicWidths
 
             min = Math.Max(min, childMin + marginLeft + marginRight);
 
-            if (child.EstablishesContext ||
-                child.Image is not null ||
-                child.Style.Display == DisplayKind.Table)
+            if (child.AvoidsFloats)
             {
                 // A margin on the side of a float is the room the float is in.
                 Clear(child.Style.Clear);
@@ -273,7 +278,10 @@ static class IntrinsicWidths
                 : 0;
 
             min = Math.Max(min, textMin + indent);
-            max = Math.Max(max, textMax + indent);
+
+            // An `inside` marker as well, but only for the most. A line may break after one, so it
+            // takes nothing from the least.
+            max = Math.Max(max, textMax + indent + ListMarkers.Reserved(of, fonts));
             left = 0;
             right = 0;
         }
