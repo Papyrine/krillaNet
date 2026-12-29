@@ -209,7 +209,7 @@ It records two independent measurements, and **asserts neither**:
 - **`reference.boxes.json`** — the browser's `getBoundingClientRect()` per element, against our box tree. Integer-exact, localising ("this paragraph is 14px low" is a defect report), and — the practical reason it leads — computable without the native library, so it works on a machine with no Rust toolchain.
 - **`reference_0001.png`** — pixels, via AbsoluteError and SSIM.
 
-**Box geometry currently sits at zero across all 165 scenarios, with nothing unmatched**, and 115
+**Box geometry currently sits at zero across all 167 scenarios, with nothing unmatched**, and 117
 read SSIM 1.0000. Several got there by finding a defect first, which is the argument for adding a
 scenario for anything the engine implements rather than only for what it implements well:
 `block/anonymous` found trailing inline content hoisted above a block sibling, `position/fixed`
@@ -234,7 +234,7 @@ its printer drops a margin the same layout keeps; `block/background_repeat` (0.9
 a spaced background's tile edges; and `block/translucent`'s `AE`, which is a one-unit rounding
 difference in alpha compositing. A scenario reading SSIM 1.0000 is not necessarily
 pixel-identical — thirty-four differ on a scattering of antialiased pixels, which is what `AE` is
-there to show. Eighty-one are identical outright.
+there to show. Eighty-three are identical outright.
 
 **The unmatched count is an assertion, not a statistic.** `BaselineHealthTests.EveryElementIsMeasured`
 requires every element the browser laid out to have a box on this side. It closes the same hole
@@ -847,15 +847,41 @@ Like list markers, almost none of this is specified in usable detail. CSS 2.1 §
 ## Traps in repeating a table header and footer
 
 `page/table_header` measures these against Chromium over three sheets, exact on all 99 boxes;
-`RunningContentTests` keeps the cases a browser reference cannot express, each of which is about
-something NOT being repeated.
+`page/header_band` measures that nothing else is in the band, over six, and `page/absolute_header` a
+positioned table, both pixel-identical. `RunningContentTests` keeps the cases a browser reference
+cannot express, each of which is about something NOT being repeated.
 
-- **The band starts at the TABLE's top edge, not the header's.** Measured: Chromium lands the first
-  continued row 61.5px down a page whose header group is 61px tall, and the half pixel is the top
-  rule the table draws above it. Reserving the header's own height instead puts every horizontal
-  rule on the continuation page one device pixel high — 0.9185 against 0.9934 — which looks like an
-  antialiasing residual and is an off-by-one. A CAPTION is excluded from the band, or a captioned
-  table would carry the caption's height as blank space at the top of every page it continues onto.
+- **What ENDED on the page before lands in the band.** Room for the header is made by pushing the
+  whole slice down, so what was off the top of the sheet no longer is, and the row before the break
+  ends exactly at the page's top. In flow, under a filled header, it is painted over and nothing
+  shows, which is how it lasted: it takes a header with no fill, or a table that paints after its
+  header, to see it. `PageSlice.Ended` culls it.
+- **That cull applies only on a page with a band.** Without one the paper does the cutting, and
+  what hangs out of its own box is meant to survive it: Chromium paints an outline, an offset
+  shadow and the descenders of a tightly set line onto the next sheet. Culling the box everywhere
+  is the tidier rule, left every `page/` scenario pixel-identical, and lost all three.
+- **What the break falls INSIDE resumes below the band.** A `tbody` with a fill of its own and a
+  cell spanning rows either side of the break do not end at it, so they are clipped rather than
+  culled. The TABLE is the exception, and so is everything it is inside: their backgrounds and side
+  borders do run on behind the header.
+- **A box that STARTS on the page is not clipped**, because the first continued row's outline does
+  reach up over the header in a browser.
+- **The band starts at the TABLE's top edge, not the header's, when the borders collapse.**
+  Measured: Chromium lands the first continued row 61.5px down a page whose header group is 61px
+  tall, and the half pixel is the top rule the table draws above it. Reserving the header's own
+  height instead puts every horizontal rule on the continuation page one device pixel high — 0.9185
+  against 0.9934 — which looks like an antialiasing residual and is an off-by-one. A CAPTION is
+  excluded from the band, or a captioned table would carry the caption's height as blank space at
+  the top of every page it continues onto.
+- **With SEPARATED borders it starts at the header.** The table's own top border, its padding and
+  the gap above the header are not there again overleaf: the header is flush with the top of the
+  sheet, with one `border-spacing` under it.
+- **A header repeats on a page that begins past the header's END**, not past the table's top. The two
+  differ by half a rule or by a border and a gap, and a header that did not fit is itself the row
+  the page begins at, so the second reading drew it twice, once above itself.
+- **A positioned table repeats its header only where nothing lies beside it.** Chromium repeats it
+  either way and leaves the text beside it alone. Here the band moves the whole slice, so that text
+  would move with it, and `RepeatedRows.Beside` is how far down the document it goes.
 - **It is a PAINTING change, and the corpus can only see it in pixels.** The box harvest runs
   against one continuous layout, so the browser reports the `thead` exactly once and an engine
   drawing it on page one alone matches the geometry comparison perfectly. Nothing in the tree moves:
@@ -863,9 +889,9 @@ something NOT being repeated.
   header box is the original drawn a second time through a translate.
 - **A collapsed table's grid lines are not in the header's subtree.** They belong to the table, so
   re-drawing the group alone leaves it as unruled cells — `PaintHeaderLines` copies the lines lying
-  WITHIN the band, and only those. A vertical rule spans the table's whole height, so it is left to
-  the table's own paint; copied with the header it would run from the top of the page down past
-  wherever the table ends on it.
+  WITHIN the band, and only those. The vertical ones are one per ROW and run half a crossing rule
+  past each end of it, so the last row of the page before always reaches into the band by that much
+  and has to be cut at the page's top rather than culled.
 - **Those lines were painted UNDER every cell background**, which `page/table_header` found on its
   first render. Under the collapsing model a cell's border box includes half of every rule around
   it, so a cell background reaches the middle of the line — and a header row with a fill of its own
@@ -873,10 +899,13 @@ something NOT being repeated.
   backgrounds of all the table's elements; the fix moved them out of `Decorate` and to the end of
   the `Backgrounds` walk, and left every other scenario identical. Invisible until now because
   `table/collapse` measures six arrangements of rules and fills no cell.
-- **The header is drawn between the in-flow layer and the positioned content**, which is where a
-  copy of table content belongs. Before the page instead puts it under the root element's own
-  background — which every stylesheet that colours the page paints over the whole sheet, so the
-  header vanished — and after it puts it over a fixed running header it should sit below.
+- **The header is drawn at the end of its own TABLE's content**, in whichever stacking layer that
+  is. It used to be drawn once for the page, between the in-flow layer and the positioned content,
+  which is the same place for a table in flow: before the page puts it under the root element's own
+  background, which every stylesheet that colours the page paints over the whole sheet, and after it
+  puts it over a fixed running header it should sit below. For a `position: relative` table it is the
+  wrong place, that table's own rows being painted later. It also fades with a table in an
+  `opacity` box, which the page-level copy did not.
 - **A grid line now has to be culled against the page.** It used to be drawn wherever it fell and
   clipped away by the page box, which was the same thing until a continuation page could push its
   content down: a line from the page BEFORE then lands inside the band, which is where it does not
@@ -894,11 +923,11 @@ something NOT being repeated.
   the page ends, and where the page ends depends on what is reserved. Reserving can only move the
   end EARLIER, though, and a table that continued past the later end continues past the earlier one
   too — so one refinement settles it.
-- **`RepeatedRows` carries both, and the differences are two lines.** The band runs from the table's
-  top edge to the group's bottom for a header and from the group's top to the table's bottom for a
-  footer, and the translate goes to the page's origin rather than to its end. The caption exclusion,
-  the half-page bound, the collapsed grid lines and the place in the paint order are all shared,
-  which is what says the two really are one feature reflected.
+- **`RepeatedRows` carries both, and the differences are two lines.** Under collapsed borders the
+  band runs from the table's top edge to the group's bottom for a header and from the group's top to
+  the table's bottom for a footer, and the translate goes to the page's origin rather than to its
+  end. The caption exclusion, the half-page bound, the collapsed grid lines and the place in the
+  paint order are all shared, which is what says the two really are one feature reflected.
 
 ## Traps in percentage heights
 

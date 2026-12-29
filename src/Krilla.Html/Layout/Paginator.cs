@@ -26,6 +26,15 @@
 static class Paginator
 {
     /// <summary>
+    /// How far apart two document positions may be and still name the same place.
+    /// </summary>
+    /// <remarks>
+    /// A browser's own unit, 1/64 of a pixel. The bottom of one row and the top of the next are
+    /// one position reached by two sums, and in single precision those need not agree exactly.
+    /// </remarks>
+    public const float Tolerance = 1 / 64f;
+
+    /// <summary>
     /// Where each page's content starts, and what is re-drawn above it.
     /// </summary>
     /// <remarks>
@@ -167,15 +176,20 @@ static class Paginator
     /// BOTTOM of a page rather than at the top, drawn where the page's content ended rather than
     /// where it began.
     /// </para>
+    /// <para>
+    /// A table in a POSITIONED box repeats its groups in a browser like any other, and is the one
+    /// case with a condition on it, which is what <see cref="RepeatedRows.Beside"/> carries. A box
+    /// drawn on every page is skipped, since it continues onto none.
+    /// </para>
     /// </remarks>
     static (List<RepeatedRows> Headers, List<RepeatedRows> Footers) RepeatedGroups(LayoutBox root)
     {
         var headers = new List<RepeatedRows>();
         var footers = new List<RepeatedRows>();
-        Walk(root);
+        Walk(root, beside: float.NegativeInfinity);
         return (headers, footers);
 
-        void Walk(LayoutBox box)
+        void Walk(LayoutBox box, float beside)
         {
             if (box.Style.Display == DisplayKind.Table)
             {
@@ -188,35 +202,68 @@ static class Paginator
 
                     if (group.Style.Display == DisplayKind.TableHeaderGroup)
                     {
-                        headers.Add(new(group, box, AtFoot: false));
+                        headers.Add(new(group, box, AtFoot: false, beside));
                     }
                     else if (group.Style.Display == DisplayKind.TableFooterGroup)
                     {
-                        footers.Add(new(group, box, AtFoot: true));
+                        footers.Add(new(group, box, AtFoot: true, beside));
                     }
                 }
             }
 
             foreach (var child in box.Children)
             {
-                Walk(child);
+                Walk(child, beside);
             }
 
             // A table inside a float or an inline-block is still a table, and the walk that finds
             // its rows for `Unbreakable` reaches it through the same three branches.
             foreach (var floated in box.Floats)
             {
-                Walk(floated.Box);
+                Walk(floated.Box, beside);
             }
 
             foreach (var line in box.Lines)
             {
                 foreach (var atomic in line.Boxes)
                 {
-                    Walk(atomic);
+                    Walk(atomic, beside);
+                }
+            }
+
+            foreach (var positioned in box.Positioned)
+            {
+                if (!positioned.Box.Style.RepeatsOnEveryPage)
+                {
+                    Walk(positioned.Box, DepthOutside(root, positioned.Box));
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// How far down the document anything reaches that is not in <paramref name="excluded"/>.
+    /// </summary>
+    /// <remarks>
+    /// The root's own edge is left out for the reason the document's height leaves it out,
+    /// and a box drawn on every page because it is not at a document position at all.
+    /// </remarks>
+    static float DepthOutside(LayoutBox root, LayoutBox excluded)
+    {
+        var inside = excluded.Descendants().ToHashSet();
+        var deepest = 0f;
+
+        foreach (var box in root.Descendants())
+        {
+            if (!ReferenceEquals(box, root) &&
+                !box.Style.RepeatsOnEveryPage &&
+                !inside.Contains(box))
+            {
+                deepest = Math.Max(deepest, box.BorderBox.Bottom);
+            }
+        }
+
+        return deepest;
     }
 
     /// <summary>
@@ -224,8 +271,10 @@ static class Paginator
     /// </summary>
     /// <remarks>
     /// <para>
-    /// A header repeats where the page begins after the header's own top — so the page it was laid
-    /// out on draws it in place and no other does — and before the table it belongs to has ended.
+    /// A header repeats where the page begins after the header has ENDED — so a page that draws any
+    /// of it in place does not draw it again — and before the table it belongs to has. Its end
+    /// rather than the table's top, which are far apart as soon as the table has a border: a
+    /// header that did not fit is itself the row the page begins at, and it is below that top.
     /// </para>
     /// <para>
     /// Bounded at half the page. A header taller than that would turn a continuation page into
@@ -243,8 +292,9 @@ static class Paginator
         {
             var band = header.Band;
 
-            if (top <= band.Y ||
+            if (top < header.Group.BorderBox.Bottom - Tolerance ||
                 top >= header.TableBottom ||
+                top < header.Beside - Tolerance ||
                 height + band.Height > pageHeight / 2)
             {
                 continue;
@@ -289,6 +339,7 @@ static class Paginator
             if (footer.TableTop >= end ||
                 end >= band.Bottom ||
                 footer.TableBottom <= top ||
+                end - band.Height < footer.Beside ||
                 height + band.Height > pageHeight / 2)
             {
                 continue;

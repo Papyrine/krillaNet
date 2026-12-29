@@ -1,0 +1,64 @@
+/* Heights are chosen so that every sheet but the last is filled to its edge by whole rows, which
+   puts the page boundary exactly on a row boundary each time. The arithmetic is in notes.md. */
+table {
+  width: 480px;
+  table-layout: fixed;
+  margin-left: 48px;
+  border-spacing: 0;
+}
+
+/* Chromium splits a row at the page edge and this engine never does. */
+tr { break-inside: avoid; }
+
+/* At the foot of a cell with no padding, so the last line of a row ends where the row does. */
+th, td {
+  vertical-align: bottom;
+  text-align: left;
+  line-height: 20px;
+}
+
+.a td { background-color: #f4b6b6; }
+.b td { background-color: #b6d8f4; }
+.c td { background-color: #c8f4b6; }
+.d td { background-color: #f4e3b6; }
+.e td { background-color: #d3b6f4; }
+.f td { background-color: #b6f4e8; }
+
+/* No fill in the header, and one behind the body that only the second column lets through. */
+#unfilled th { height: 56px; }
+#unfilled td { height: 200px; }
+#unfilled tbody { background-color: #ffd0a0; }
+#unfilled td:last-child { background-color: transparent; }
+
+/* Positioned, so it paints after everything in flow, with a fill of its own to cover its header. */
+#relative {
+  position: relative;
+  background-color: #e8e8e8;
+}
+
+#relative th { height: 40px; background-color: #405060; color: #ffffff; }
+#relative td { height: 190px; }
+#relative td:last-child { background-color: transparent; }
+
+/* A border, a padding and a gap above the header, none of which is there again overleaf. */
+#spaced {
+  border: 5px solid #3050c0;
+  padding: 4px;
+  border-spacing: 3px;
+  background-color: #fff0d0;
+}
+
+#spaced th { height: 40px; background-color: #405060; color: #ffffff; }
+#spaced td { height: 180px; }
+
+/* A cell the page boundary falls inside. Its rows may break, or Chromium moves all four. */
+#spanning tr { break-inside: auto; }
+#spanning th { height: 41px; }
+#spanning td { height: 195px; }
+#spanning td[rowspan] { height: auto; vertical-align: top; }
+
+/* One header cell over two columns, so there is a rule between the columns and not above them. */
+#collapsed { border-collapse: collapse; }
+#collapsed th, #collapsed td { border: 1px solid #606060; }
+#collapsed th { height: 38px; }
+#collapsed td { height: 194px; }

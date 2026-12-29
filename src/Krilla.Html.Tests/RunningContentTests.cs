@@ -96,6 +96,80 @@ public class RunningContentTests
     }
 
     /// <summary>
+    /// A header that did not fit is drawn on the page it moved to, and not repeated there as well.
+    /// </summary>
+    /// <remarks>
+    /// The page begins at the header's own row, which is below the TABLE's top edge by half a rule
+    /// here and by a border and a gap in the separated model. Asking whether the page begins past
+    /// that edge says yes, and draws the header above itself.
+    /// </remarks>
+    [Test]
+    public async Task AHeaderMovedToANewPageIsDrawnOnce()
+    {
+        const string rows = "#before { height: 1030px } #ledger { width: 400px } #ledger th, #ledger td { height: 40px; border: 1px solid #909090 } #ledger th { background: #00c000 }";
+        const string body = """
+                            <div id="before"></div>
+                            <table id="ledger">
+                              <thead><tr><th></th></tr></thead>
+                              <tbody><tr><td></td></tr><tr><td></td></tr></tbody>
+                            </table>
+                            """;
+
+        foreach (var model in (string[]) ["border-collapse: collapse", "border-spacing: 3px"])
+        {
+            var html = Document(body, $"{rows} #ledger {{ {model} }}");
+
+            await Assert.That(await PageCount(html)).IsEqualTo(2);
+            await Assert.That(MarkedRows(await Render(html, 0))).IsEmpty();
+
+            var marked = MarkedRows(await Render(html, 1));
+
+            await Assert.That(marked[^1] - marked[0]).IsLessThan(44);
+        }
+    }
+
+    /// <summary>
+    /// What hangs out of a box ending at the foot of a page is painted onto the next one.
+    /// </summary>
+    /// <remarks>
+    /// The other side of keeping the previous page's rows out of a header's band. With no band the
+    /// box still ended where this page begins, and Chromium carries its outline over, so a test on
+    /// the box's extent alone would lose ink a browser draws.
+    /// </remarks>
+    [Test]
+    public async Task AnOutlineReachesOntoTheNextPage()
+    {
+        var html = Document(
+            """<div id="last"></div><div id="next"></div>""",
+            $"#last {{ height: {CorpusLayout.PageHeight}px; outline: 4px solid #00c000 }} #next {{ height: 200px }}");
+
+        await Assert.That(await PageCount(html)).IsEqualTo(2);
+        await Assert.That(MarkedRows(await Render(html, 1))).IsEquivalentTo([0, 1, 2, 3]);
+    }
+
+    /// <summary>
+    /// A table in a positioned box repeats its header only where nothing lies beside it.
+    /// </summary>
+    /// <remarks>
+    /// Making room for the band moves the whole page's content, and what an absolute table is
+    /// drawn over was never part of the table. Chromium repeats the header here too and leaves the
+    /// text beside it where it was; leaving the text where it was is the half that can be had.
+    /// </remarks>
+    [Test]
+    public async Task AnAbsoluteTableMovesNothingBesideIt()
+    {
+        var beside = """<div class="beside"></div>""";
+        var css = "#ledger { position: absolute; top: 0; left: 300px } .beside { width: 200px; height: 1500px; background: #d0d0d0 }";
+
+        var alone = await Render(Ledger(rows: 30, css), 1);
+        var shared = await Render(Ledger(rows: 30, css, after: beside), 1);
+
+        await Assert.That(MarkedRows(alone)[0]).IsLessThan(8);
+        await Assert.That(MarkedRows(shared)).IsEmpty();
+        await Assert.That(FirstInkedRow(shared)).IsEqualTo(0);
+    }
+
+    /// <summary>
     /// A footer group is re-drawn at the foot of the page its table continues onto.
     /// </summary>
     /// <remarks>
