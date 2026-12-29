@@ -36,8 +36,7 @@ static class ListMarkers
     /// The gap an outside marker leaves between itself and the item's border edge.
     /// </summary>
     /// <remarks>
-    /// Read by <see cref="InlineLayout"/> for a marker IMAGE, which is placed the same way and so
-    /// must not carry a second copy of the number.
+    /// A marker IMAGE leaves it as well, and <see cref="InlineLayout"/> reads it for an <c>inside</c> one.
     /// </remarks>
     public const int MarkerGap = symbolPadding;
 
@@ -59,15 +58,32 @@ static class ListMarkers
     /// wherever that line turned out to be, including inside a descendant block and below a
     /// margin that collapsed through.
     /// </remarks>
-    public static void Place(LayoutBox box, FontSet fonts)
+    /// <param name="box">The box, which need not be a list item.</param>
+    /// <param name="fonts">The faces to measure in.</param>
+    /// <param name="intrusion">
+    /// How far the floats written before the item reach into it at a position down the page. They move an
+    /// <c>outside</c> marker with the line beside it, and one written in the item does not.
+    /// </param>
+    public static void Place(LayoutBox box, FontSet fonts, Func<float, float> intrusion)
     {
-        if (box.Marker is not {} marker)
+        if (box.Marker is null &&
+            box.MarkerImage is null)
         {
             return;
         }
 
         var style = box.Style;
         var face = fonts.Resolve(style.FontFamilies, style.FontWeight, style.Italic);
+
+        if (box.MarkerImage is {} image)
+        {
+            var top = Math.Min(image.Bounds.Y, image.Bounds.Bottom - Above(style, face));
+
+            box.MarkerImage = image.Offset(box.BorderBox.X + intrusion(top) - MarkerGap - image.Bounds.Right, 0);
+            return;
+        }
+
+        var marker = box.Marker!;
         var baseline = FirstBaseline(box, face);
 
         // The item's BORDER box, not its content box. A marker is placed outside the item's
@@ -76,15 +92,18 @@ static class ListMarkers
         //
         // Under `inside` the marker is the first thing on the first line instead, so that is where
         // it goes, and whatever moves the text of that line has moved it: a float, an indent or an
-        // alignment. A float moves an outside one too, and the other two do not.
+        // alignment.
         var inside = style.ListStylePosition == ListStylePositionKind.Inside;
-        var line = FirstLine(box);
-        var edge = box.BorderBox.X + (line?.Shift ?? 0);
+        float edge;
 
         if (inside)
         {
             var holder = box.Lines.Count == 0 && box.Children is [var first, ..] ? first : box;
-            edge = holder.ContentBox.X + (line?.Start ?? 0);
+            edge = holder.ContentBox.X + (FirstLine(box)?.Start ?? 0);
+        }
+        else
+        {
+            edge = box.BorderBox.X + intrusion(baseline - Above(style, face));
         }
 
         if (style.HasSymbolMarker)
@@ -106,6 +125,63 @@ static class ListMarkers
         var side = face.Ascent(style.FontSize) / 2;
 
         return image.Within(side, side);
+    }
+
+    /// <summary>
+    /// Where an <c>outside</c> image goes beside content, and how far down that content has to move for
+    /// the two to have one baseline.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The marker is laid out on a line of its own, in the item's own font, with the image standing on
+    /// the baseline. Where that line reaches further above the baseline than the content does, it is
+    /// the content that gives way. So an item with a 32px image is 36px tall and not 18, whether its
+    /// words are in it or in a block, and a block before the one with the words stays where it is.
+    /// Measured, and <c>block/marker_images</c> keeps it.
+    /// </para>
+    /// <para>
+    /// Across, it is left where it is for <see cref="Place"/>, the item's own rectangle not being known.
+    /// </para>
+    /// </remarks>
+    /// <param name="style">The item's style.</param>
+    /// <param name="fonts">The faces to measure in.</param>
+    /// <param name="top">The top of the content.</param>
+    /// <param name="baseline">Its first baseline.</param>
+    public static (InlineImage Image, float Push) ImageBeside(
+        ComputedStyle style,
+        FontSet fonts,
+        float top,
+        float baseline)
+    {
+        var (image, _) = Image(style, fonts, top);
+        var push = image.Bounds.Bottom - baseline;
+
+        if (push > 0)
+        {
+            return (image, push);
+        }
+
+        return (image.Offset(0, -push), 0);
+    }
+
+    /// <summary>
+    /// Where an <c>outside</c> image goes with nothing to stand beside, and how tall the line it is on
+    /// is.
+    /// </summary>
+    public static (InlineImage Image, float Height) ImageAlone(ComputedStyle style, FontSet fonts, float top) =>
+        Image(style, fonts, top);
+
+    static (InlineImage Image, float Height) Image(ComputedStyle style, FontSet fonts, float top)
+    {
+        var face = fonts.Resolve(style.FontFamilies, style.FontWeight, style.Italic);
+        var (width, height) = Size(style.MarkerImage!, style, fonts);
+        var above = Above(style, face);
+        var baseline = Math.Max(above, height);
+        var bounds = new Rect(0, top + baseline - height, width, height);
+
+        return (
+            new(style.MarkerImage!, bounds, bounds, null, style, Decorated: false, Order: 0),
+            baseline + style.ResolveLineHeight(face) - above);
     }
 
     /// <summary>
@@ -233,20 +309,25 @@ static class ListMarkers
     /// </remarks>
     static float FirstBaseline(LayoutBox box, FontFace face)
     {
-        if (FirstLine(box) is {} line)
+        if (BoxBaseline.First(box) is {} baseline)
         {
-            return line.Bounds.Y + line.Baseline;
+            return baseline;
         }
 
-        // The strut's baseline, by the same half-leading rule inline layout uses. Floored for the
-        // same reason: an exact half lands on .5 constantly, and half a pixel is a whole pixel once
-        // it is rasterised.
-        var style = box.Style;
-        var lineHeight = style.ResolveLineHeight(face);
-        var ascent = face.Ascent(style.FontSize);
-        var descent = face.Descent(style.FontSize);
+        return box.ContentBox.Y + Above(box.Style, face);
+    }
 
-        return box.ContentBox.Y + MathF.Floor((lineHeight - (ascent + descent)) / 2) + ascent;
+    /// <summary>
+    /// How far the baseline of a line with nothing on it is below its top, by the same half-leading
+    /// rule inline layout uses. Floored for the same reason: an exact half lands on .5 constantly, and
+    /// half a pixel is a whole pixel once it is rasterised.
+    /// </summary>
+    static float Above(ComputedStyle style, FontFace face)
+    {
+        var ascent = face.Ascent(style.FontSize);
+        var leading = style.ResolveLineHeight(face) - ascent - face.Descent(style.FontSize);
+
+        return MathF.Floor(leading / 2) + ascent;
     }
 
     /// <summary>The first line in an item, however deep, which is the one its marker is on.</summary>

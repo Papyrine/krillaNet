@@ -929,35 +929,6 @@ sealed record ComputedStyle
     public CssLength VerticalAlignOffset { get; init; }
 
     /// <summary>
-    /// The colour every text decoration is drawn in, or null to take the text's own.
-    /// </summary>
-    /// <remarks>
-    /// Inherited alongside <see cref="Decorations"/>, since a decoration declared on an ancestor
-    /// is drawn through its descendants and carries the ancestor's colour with it. Null rather than
-    /// the resolved colour so that "nobody said" stays distinguishable from "said black" — the
-    /// first takes each run's own colour and the second does not.
-    /// </remarks>
-    public Color? DecorationColor { get; init; }
-
-    /// <summary>
-    /// How opaque a text decoration is, from <c>rgba()</c>.
-    /// </summary>
-    /// <remarks>
-    /// Inherits with the decoration and not with the text, exactly as
-    /// <see cref="DecorationColor"/> does: an element starting a rule of its own starts its own
-    /// opacity with it, and one merely inheriting an ancestor's keeps the ancestor's.
-    /// </remarks>
-    public float DecorationAlpha { get; init; } = 1;
-
-    /// <summary>How a text decoration's rule is drawn.</summary>
-    /// <remarks>
-    /// Reuses the border enumeration because the four values that matter here are four of its own,
-    /// and every one of them means the same thing. <c>wavy</c> has no border counterpart and is
-    /// reported rather than approximated.
-    /// </remarks>
-    public BorderStyleKind DecorationStyle { get; init; }
-
-    /// <summary>
     /// How far apart the tab stops are, as a multiple of the space advance.
     /// </summary>
     /// <remarks>
@@ -1051,6 +1022,15 @@ sealed record ComputedStyle
     /// <c>list-style-type</c> asked for when the image behind it is missing.
     /// </remarks>
     public ImageData? MarkerImage { get; init; }
+
+    /// <summary>Whether it is a list item with an image for a marker, beside it and not on its first line.</summary>
+    public bool HasOutsideImage =>
+        this is
+        {
+            Display: DisplayKind.ListItem,
+            ListStylePosition: ListStylePositionKind.Outside,
+            MarkerImage: not null
+        };
 
     /// <summary>Where a replaced element's content sits inside its box.</summary>
     /// <remarks>
@@ -1150,12 +1130,8 @@ sealed record ComputedStyle
     public BoxShadow[] TextShadows { get; init; } = [];
 
     /// <summary>
-    /// The thickness of a text decoration's rule, or null to take the font's own.
-    /// </summary>
-    public float? DecorationThickness { get; init; }
-
-    /// <summary>
-    /// How far below the font's own underline position the rule sits, or null for none.
+    /// What <c>text-underline-offset</c> asks for, or null for none. Inherited, where the thickness of
+    /// a decoration is not.
     /// </summary>
     public float? UnderlineOffset { get; init; }
 
@@ -1371,15 +1347,15 @@ sealed record ComputedStyle
     /// </remarks>
     public float? LineHeightScale { get; init; }
 
-    /// <summary>The rules drawn through this text.</summary>
+    /// <summary>The decorations drawn through this element's text, outermost first.</summary>
     /// <remarks>
-    /// Treated as inherited, which <c>text-decoration</c> strictly is not — CSS says a decoration
-    /// is drawn ACROSS descendants by the element that declared it, rather than being inherited by
-    /// them. The distinction shows only where a descendant sets its own colour, since a propagated
-    /// decoration keeps the colour of the element that declared it while an inherited one does not.
-    /// Inheriting is the far simpler model and agrees with propagation everywhere else.
+    /// Its own last. An element that is not part of the text round it, which is a float, an absolute box
+    /// or an atomic inline, has none but its own.
     /// </remarks>
-    public TextDecorations Decorations { get; init; }
+    public IReadOnlyList<TextDecoration> Decorations { get; init; } = [];
+
+    /// <summary>The decoration this element declares, or null.</summary>
+    public TextDecoration? Decoration { get; init; }
 
     /// <summary>What marker a list item shows.</summary>
     public ListStyleKind ListStyle { get; init; } = ListStyleKind.Disc;

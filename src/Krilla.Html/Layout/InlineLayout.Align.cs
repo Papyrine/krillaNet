@@ -101,9 +101,17 @@ static partial class InlineLayout
                 level = Element(level, token.Style, null);
             }
 
-            // Its own face as well as the element's, which is another where the element's has no glyph
-            // for it.
             level.Reach(BaseExtents(token));
+
+            // The face it is drawn in counts too where the element's has no glyph for it, but only for
+            // a `line-height` of `normal`. Measured.
+            if (token.Drawn is {} drawn &&
+                !ReferenceEquals(drawn, token.Face) &&
+                token.Style is {LineHeight: null, LineHeightScale: null})
+            {
+                level.Reach(Extents(token.Style, drawn));
+            }
+
             levels[index] = level;
         }
 

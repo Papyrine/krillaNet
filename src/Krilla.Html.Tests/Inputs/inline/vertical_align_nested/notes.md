@@ -12,6 +12,7 @@ baseline, so the bold 2 of `x<sup><b>2</b></sup>` was not raised.
   the height of the line all the same.
 - **`#before` to `#beforesup`** raise generated content.
 
-The digits that are raised differ by up to 16 levels at their edges. Where it is more, up to 65, the text
-after them starts 1/64 of a pixel further along. Chromium rounds the width of each piece of text up to
-that, so ` y` in `#length` is at 604.90625 there and at 604.8984 here.
+The raised digits differ by up to 17 levels at their edges, their baseline being part of a pixel down. Where
+it is more, up to 62, it is the `y` after them. PDFium cuts the widths in the PDF written here down to whole
+numbers, which leaves some letters a hundredth of a pixel to the left, and it draws those a third of a pixel
+over. `text/kerning` has the whole of it.

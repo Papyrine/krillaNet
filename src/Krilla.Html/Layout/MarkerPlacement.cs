@@ -5,12 +5,6 @@ enum MarkerPlacement
     None,
 
     /// <summary>
-    /// Outside the item's border edge. It takes no advance and is drawn back beyond where the line
-    /// starts, while still contributing its height.
-    /// </summary>
-    Outside,
-
-    /// <summary>
     /// At the start of the item's first line, taking its own width plus the marker gap.
     /// </summary>
     Inside

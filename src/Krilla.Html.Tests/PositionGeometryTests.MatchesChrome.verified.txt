@@ -4,7 +4,7 @@
     ok  #c want [0, 40, 400, 20] got [0, 40, 400, 20]
 --- p2 absolute with auto offsets takes the static position
     ok  #a want [0, 0, 400, 20] got [0, 0, 400, 20]
-    ok  #b want [0, 20, 61.39, 18] got [0, 20, 61.38, 18]
+    ok  #b want [0, 20, 61.39, 18] got [0, 20, 61.39, 18]
     ok  #c want [0, 20, 400, 20] got [0, 20, 400, 20]
 --- p3 containing block is the padding box
     ok  #rel want [40, 0, 230, 110] got [40, 0, 230, 110]

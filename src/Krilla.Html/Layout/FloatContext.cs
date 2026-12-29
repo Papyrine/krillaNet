@@ -81,6 +81,18 @@ sealed class FloatContext
     }
 
     /// <summary>
+    /// How far the first <paramref name="count"/> floats reach past <paramref name="left"/> at
+    /// <paramref name="top"/>.
+    /// </summary>
+    public float Intrusion(int count, float top, float left) =>
+        placed
+            .Take(count)
+            .Where(_ => _.Side == FloatKind.Left && _.Margin.Y <= top && _.Margin.Bottom > top)
+            .Select(_ => _.Margin.Right - left)
+            .Append(0)
+            .Max();
+
+    /// <summary>
     /// Places a float of the given size no higher than <paramref name="top"/>, as far towards
     /// <paramref name="side"/> as it will go, and records it. Returns the margin box.
     /// </summary>

@@ -139,10 +139,9 @@ public sealed class FontFace :
     /// worse than one a little too thick.
     /// </summary>
     /// <remarks>
-    /// NOT what a text decoration is drawn at. Chrome ignores the face here and uses
-    /// <c>max(1, floor(size / 10))</c>, measured across nineteen sizes — see
-    /// <c>PdfPainter.ResolvedThickness</c>. This is kept as the font's own answer, which the two
-    /// agree on at 16px and nowhere above 19px.
+    /// NOT what a text decoration is drawn at. Chrome ignores the face here and uses a tenth of the
+    /// size, and <see cref="DecorationPainter"/> has where it puts each line. This is kept as the font's
+    /// own answer.
     /// </remarks>
     public float UnderlineThickness(float fontSize) =>
         MathF.Max(1, MathF.Round(metrics.UnderlineThickness * fontSize / metrics.UnitsPerEm));

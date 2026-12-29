@@ -88,7 +88,7 @@ sealed class TableColumns
 
             if (part > 0)
             {
-                total = Math.Max(total, Down(100 / part * most[index]));
+                total = Math.Max(total, LayoutGrid.Down(100 / part * most[index]));
             }
         }
 
@@ -102,7 +102,7 @@ sealed class TableColumns
             return unlimited;
         }
 
-        return Math.Max(total, Down(100 / (100 - taken) * others));
+        return Math.Max(total, LayoutGrid.Down(100 / (100 - taken) * others));
     }
 
     /// <summary>Measures every column from the cells in it.</summary>
@@ -144,7 +144,7 @@ sealed class TableColumns
         if (width.Kind == LengthKind.Absolute)
         {
             pinned[column] = true;
-            most[column] = Math.Max(most[column], Up(borderBox));
+            most[column] = Math.Max(most[column], LayoutGrid.Up(borderBox));
 
             if (isFixed)
             {
@@ -404,7 +404,7 @@ sealed class TableColumns
         return widths;
 
         float Part(int column) =>
-            Math.Max(least[column], Down(available * percent[column]!.Value / 100) + surround[column]);
+            Math.Max(least[column], LayoutGrid.Down(available * percent[column]!.Value / 100) + surround[column]);
 
         // Whether there was enough for all of them.
         bool Grow(List<int> columns, Func<int, float> wanted)
@@ -454,13 +454,6 @@ sealed class TableColumns
             min = IntrinsicWidths.ContentMinimum(cell.Box, fonts);
         }
 
-        return (Up(min), Math.Max(Up(min), Up(max)));
+        return (LayoutGrid.Up(min), Math.Max(LayoutGrid.Up(min), LayoutGrid.Up(max)));
     }
-
-    // Less a hair, because a sum of advances that is on the grid may come out just over it.
-    static float Up(float value) =>
-        MathF.Ceiling(value * 64 - 0.01f) / 64;
-
-    static float Down(float value) =>
-        MathF.Floor(value * 64 + 0.01f) / 64;
 }

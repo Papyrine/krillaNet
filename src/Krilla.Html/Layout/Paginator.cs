@@ -225,7 +225,7 @@ static class Paginator
 
             foreach (var line in box.Lines)
             {
-                foreach (var atomic in line.Boxes)
+                foreach (var atomic in line.AllBoxes())
                 {
                     Walk(atomic, beside);
                 }
@@ -570,6 +570,11 @@ static class Paginator
                             box.Style.Widows,
                             box.Lines[0].Bounds.Y,
                             box.Lines[^1].Bounds.Bottom)));
+                }
+
+                if (box.MarkerImage is {} marker)
+                {
+                    units.Add(new(marker.Bounds, null));
                 }
             }
 

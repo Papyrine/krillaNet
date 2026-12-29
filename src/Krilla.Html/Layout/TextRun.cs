@@ -1,7 +1,7 @@
 ﻿/// <summary>A positioned run of text, ready to paint.</summary>
 /// <param name="Text">The run's text.</param>
 /// <param name="Style">The style to paint it with.</param>
-/// <param name="Face">The resolved face, already matched against the style.</param>
+/// <param name="Face">The face to draw it in, which has a glyph for all of it.</param>
 /// <param name="X">Left edge of the run.</param>
 /// <param name="Y">The run's baseline.</param>
 /// <param name="Width">The run's advance width.</param>
@@ -25,6 +25,14 @@
 /// element, which produces no box and would otherwise be geometry the corpus cannot see at all.
 /// </param>
 /// <param name="Order">Where this run's text comes in the document, for the structure tree.</param>
+/// <param name="Own">
+/// The face of the element it is in, where that is another. The element's box goes by this one, and so
+/// does a rule of <c>text-decoration</c>, whatever the text is drawn in.
+/// </param>
+/// <param name="GoesOn">
+/// Whether it goes on with the piece of text the run before it is in. A change of face does not end a
+/// piece, and neither does a space that is widened to justify the line.
+/// </param>
 readonly record struct TextRun(
     string Text,
     ComputedStyle Style,
@@ -37,4 +45,10 @@ readonly record struct TextRun(
     string? Selector = null,
     IReadOnlyList<InlineBackdrop>? Backdrops = null,
     bool Generated = false,
-    int Order = 0);
+    int Order = 0,
+    FontFace? Own = null,
+    bool GoesOn = false)
+{
+    /// <summary>The face its element is measured by.</summary>
+    public FontFace Measured => Own ?? Face;
+}

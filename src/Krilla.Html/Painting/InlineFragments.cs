@@ -4,28 +4,24 @@
 /// </summary>
 /// <remarks>
 /// <para>
-/// An inline element's background is painted per RUN, which is invisible while the fills are square
-/// — three abutting rectangles and one long one are the same picture — and stops being invisible
-/// the moment a corner is rounded. A <c>&lt;span&gt;</c> holding a <c>&lt;b&gt;</c> is three runs,
-/// and rounding each of them would put a notch at every element boundary inside a word.
+/// Not the runs one at a time, though square fills that meet look the same as one long one. A
+/// <c>&lt;span&gt;</c> holding a <c>&lt;b&gt;</c> is three runs, and rounding each of them would put a
+/// notch at every element boundary inside a word. A run's own piece of background would also cover
+/// whatever the letter before it hangs over by, where a browser puts the whole background behind all of
+/// the words.
 /// </para>
 /// <para>
-/// So the grouping is the whole of what <c>border-radius</c> on an inline element needed. The
-/// rectangle it produces spans from the element's opening edge, or its first run where it has no
-/// surround, to its closing edge on that line, and is the same box the ordinary per-run fills
-/// would have covered between them.
+/// The rectangle spans from the element's opening edge, or its first run where it has no surround, to
+/// its closing edge on that line.
 /// </para>
 /// <para>
-/// A background GRADIENT needs the same grouping for a different reason: its box is the element's
-/// fragments laid end to end, so a ramp continues over a break rather than restarting on the next
-/// line, and a fragment reaches past its first and last run by whatever padding and border the
-/// element carries. Anchoring the ramp on the run — which is what this replaced — left the padding
-/// out of the box and the strip under it unpainted.
+/// A background GRADIENT needs it for a different reason: its box is the element's fragments laid end
+/// to end, so a ramp continues over a break rather than restarting on the next line, and a fragment
+/// reaches past its first and last run by whatever padding and border the element carries.
 /// </para>
 /// <para>
-/// Built only for an element that declares one of the two, so an ordinary paragraph pays one walk
-/// of its runs and nothing else — and, more usefully, every document without one keeps exactly the
-/// painting path it had.
+/// Built only for an element that paints something, so an ordinary paragraph pays one walk of its runs
+/// and nothing else.
 /// </para>
 /// </remarks>
 sealed class InlineFragments
@@ -33,8 +29,8 @@ sealed class InlineFragments
     readonly Dictionary<LineBox, List<InlineFragment>> lines = [];
 
     /// <summary>
-    /// The fragments <paramref name="box"/>'s lines carry, or null when no inline element in it is
-    /// rounded.
+    /// The fragments <paramref name="box"/>'s lines carry, or null when no inline element in it paints
+    /// anything.
     /// </summary>
     public static InlineFragments? For(LayoutBox box)
     {
@@ -47,86 +43,16 @@ sealed class InlineFragments
 
         foreach (var line in box.Lines)
         {
-            Dictionary<object, Fragment> onLine = [];
+            // Outermost first, so an element nested inside another is painted over it rather
+            // than under it. The depth is the run's own backdrop count, which is exactly the
+            // nesting the painter already walks in.
+            var ordered = Gather(line, Paints).OrderBy(_ => _.Depth).ToList();
 
-            foreach (var run in line.Runs)
-            {
-                // A run with no advance fills nothing, so it neither extends a fragment nor is a
-                // place one could be painted at.
-                if (run.Width <= 0)
-                {
-                    continue;
-                }
-
-                foreach (var (identity, style, face, depth, offset) in Owners(run))
-                {
-                    if (!Grouped(style))
-                    {
-                        continue;
-                    }
-
-                    Extend(onLine, identity, style, face, depth, run.X, run.X + run.Width, run.Y + offset, run);
-                }
-            }
-
-            foreach (var mark in line.Marks)
-            {
-                if (mark.Bounds.Width <= 0)
-                {
-                    continue;
-                }
-
-                foreach (var (identity, style, face, depth, offset) in Enclosing(mark.Selector, mark.Ancestors))
-                {
-                    if (!Grouped(style))
-                    {
-                        continue;
-                    }
-
-                    Extend(
-                        onLine,
-                        identity,
-                        style,
-                        face,
-                        depth,
-                        mark.Bounds.X,
-                        mark.Bounds.Right,
-                        mark.Baseline + offset,
-                        run: null);
-                }
-            }
-
-            foreach (var edge in line.Edges)
-            {
-                foreach (var (identity, style, face, depth, offset) in Owners(edge))
-                {
-                    if (!Grouped(style))
-                    {
-                        continue;
-                    }
-
-                    Extend(
-                        onLine,
-                        identity,
-                        style,
-                        face,
-                        depth,
-                        edge.Bounds.X,
-                        edge.Bounds.Right,
-                        edge.Baseline + offset,
-                        run: null);
-                }
-            }
-
-            if (onLine.Count == 0)
+            if (ordered.Count == 0)
             {
                 continue;
             }
 
-            // Outermost first, so a rounded element nested inside another is painted over it rather
-            // than under it. The depth is the run's own backdrop count, which is exactly the
-            // nesting the painter already walks in.
-            var ordered = onLine.Values.OrderBy(_ => _.Depth).ToList();
             walked.Add((line, ordered));
 
             foreach (var fragment in ordered)
@@ -179,10 +105,96 @@ sealed class InlineFragments
     }
 
     /// <summary>
-    /// Whether an element's painting needs its fragments grouped rather than its runs filled.
+    /// What the elements <paramref name="wanted"/> picks have on a line, one rectangle each.
     /// </summary>
-    static bool Grouped(ComputedStyle style) =>
-        style.HasRadius || style.BackgroundImage is not null;
+    public static IEnumerable<(object Identity, ComputedStyle Style, int Depth, Rect Bounds)> OnLine(
+        LineBox line,
+        Func<ComputedStyle, bool> wanted) =>
+        Gather(line, wanted).Select(_ => (_.Identity, _.Style, _.Depth, _.Bounds));
+
+    static IReadOnlyCollection<Fragment> Gather(LineBox line, Func<ComputedStyle, bool> wanted)
+    {
+        Dictionary<object, Fragment> onLine = [];
+
+        foreach (var run in line.Runs)
+        {
+            // A run with no advance fills nothing, so it neither extends a fragment nor is a
+            // place one could be painted at.
+            if (run.Width <= 0)
+            {
+                continue;
+            }
+
+            foreach (var (identity, style, face, depth, offset) in Owners(run))
+            {
+                if (!wanted(style))
+                {
+                    continue;
+                }
+
+                Extend(onLine, identity, style, face, depth, run.X, run.X + run.Width, run.Y + offset, run);
+            }
+        }
+
+        foreach (var mark in line.Marks)
+        {
+            if (mark.Bounds.Width <= 0)
+            {
+                continue;
+            }
+
+            foreach (var (identity, style, face, depth, offset) in Enclosing(mark.Selector, mark.Ancestors))
+            {
+                if (!wanted(style))
+                {
+                    continue;
+                }
+
+                Extend(
+                    onLine,
+                    identity,
+                    style,
+                    face,
+                    depth,
+                    mark.Bounds.X,
+                    mark.Bounds.Right,
+                    mark.Baseline + offset,
+                    run: null);
+            }
+        }
+
+        foreach (var edge in line.Edges)
+        {
+            foreach (var (identity, style, face, depth, offset) in Owners(edge))
+            {
+                if (!wanted(style))
+                {
+                    continue;
+                }
+
+                Extend(
+                    onLine,
+                    identity,
+                    style,
+                    face,
+                    depth,
+                    edge.Bounds.X,
+                    edge.Bounds.Right,
+                    edge.Baseline + offset,
+                    run: null);
+            }
+        }
+
+        return onLine.Values;
+    }
+
+    /// <summary>
+    /// Whether an element paints anything of its own.
+    /// </summary>
+    static bool Paints(ComputedStyle style) =>
+        style.BackgroundImage is not null ||
+        style.BackgroundColor is not null ||
+        style.HasBorder;
 
     static void Extend(
         Dictionary<object, Fragment> onLine,
@@ -209,7 +221,7 @@ sealed class InlineFragments
         onLine[identity] = new(identity, style, face, depth, left, right, baseline, run);
     }
 
-    /// <summary>The rounded fragments on <paramref name="line"/>, outermost first.</summary>
+    /// <summary>The fragments on <paramref name="line"/>, outermost first.</summary>
     public IReadOnlyList<InlineFragment>? On(LineBox line) =>
         lines.GetValueOrDefault(line);
 
@@ -218,7 +230,7 @@ sealed class InlineFragments
     /// </summary>
     /// <remarks>
     /// The face comes with each one because the rectangle is measured against the OWNER's font
-    /// rather than the run's, and the depth because a grouped element nested inside another has to
+    /// rather than the run's, and the depth because an element nested inside another has to
     /// be painted after it. The offset is how far the owner's baseline is below the run's.
     /// </remarks>
     static IEnumerable<(object Identity, ComputedStyle Style, FontFace Face, int Depth, float Offset)> Owners(
@@ -233,11 +245,11 @@ sealed class InlineFragments
 
         if (run.Selector is {} selector)
         {
-            yield return (selector, run.Style, run.Face, depth, 0);
+            yield return (selector, run.Style, run.Measured, depth, 0);
         }
         else if (run.Generated)
         {
-            yield return (run.Style, run.Style, run.Face, depth, 0);
+            yield return (run.Style, run.Style, run.Measured, depth, 0);
         }
     }
 
@@ -302,20 +314,28 @@ sealed class InlineFragments
 
         public TextRun? First { get; set; } = first;
 
-        public InlineFragment Build(bool opening, bool closing, float before, float total)
-        {
-            var (top, bottom) = InlineMetrics.Extent(style, face, baseline);
+        public ComputedStyle Style => style;
 
-            return new(
+        public Rect Bounds
+        {
+            get
+            {
+                var (top, bottom) = InlineMetrics.Extent(style, face, baseline);
+
+                return new(X: Left, Y: top, Width: Right - Left, Height: bottom - top);
+            }
+        }
+
+        public InlineFragment Build(bool opening, bool closing, float before, float total) =>
+            new(
                 Identity,
                 style,
-                new(X: Left, Y: top, Width: Right - Left, Height: bottom - top),
+                Bounds,
                 opening,
                 closing,
                 First,
                 before,
                 total);
-        }
     }
 }
 
@@ -332,9 +352,7 @@ sealed class InlineFragments
 /// </param>
 /// <param name="Closing">Whether it carries the closing edge, and so the two right corners.</param>
 /// <param name="First">
-/// The first run inside it, or null for a fragment made of edge boxes alone. It decides WHEN the
-/// fragment is painted: at the moment the per-run fill it replaces would first have happened, which
-/// is what keeps a rounded element in the same place in the paint order as an unrounded one.
+/// The first run inside it, which it is painted just before, or null for a fragment with no text in it.
 /// </param>
 /// <param name="Before">How much of the element's advance stands before this fragment.</param>
 /// <param name="Total">

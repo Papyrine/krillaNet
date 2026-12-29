@@ -11,4 +11,4 @@ background was not painted behind what it held.
 - **`#brback`** has a background round a `<br>` alone, which has no width.
 - **`#stray`** has a stray table cell, and **`#longspan`** wraps.
 
-The pixels that differ are the rounded corners, by up to 9 levels, and the gradient, by one.
+The pixels that differ are in the gradient, by one level.

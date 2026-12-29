@@ -97,6 +97,7 @@ static class BlockLayout
         // declared in one block shorten the lines of a later sibling.
         var ownsFloats = floats is null;
         floats ??= new();
+        var outside = floats.Count;
 
         // A table sizes its columns before it can size anything in them, so it takes over from
         // here rather than being a block with unusual children.
@@ -262,6 +263,18 @@ static class BlockLayout
             {
                 line.Translate(contentX, contentY);
             }
+
+            // Everything in the item moves with its first line, the floats beside it included. Its
+            // own rectangle does too, and is about to be settled anyway.
+            if (style.HasOutsideImage &&
+                box.Lines is [var opening, ..])
+            {
+                var (marker, push) = ListMarkers.ImageBeside(style, fonts, contentY, opening.Bounds.Y + opening.Baseline);
+
+                box.Translate(0, push);
+                box.MarkerImage = marker;
+                contentHeight += push;
+            }
         }
         else
         {
@@ -295,9 +308,10 @@ static class BlockLayout
         // After the box's own geometry, and after its subtree's: a marker hangs off the item's
         // border edge and sits on the item's FIRST LINE, and that line may be several blocks down
         // and below a margin that collapsed through. Neither is known any earlier than here.
-        ListMarkers.Place(box, fonts);
+        ListMarkers.Place(box, fonts, _ => floats.Intrusion(outside, _, contentX));
 
         Relocate(box, containingWidth, containingHeight);
+        RelocateInline(box, contentWidth, inner);
 
         return borderBoxHeight;
 
@@ -343,6 +357,7 @@ static class BlockLayout
 
         var placed = 0;
         var noted = 0;
+        var marked = !parent.Style.HasOutsideImage;
 
         for (var index = 0; index < parent.Children.Count; index++)
         {
@@ -461,6 +476,22 @@ static class BlockLayout
                 break;
             }
 
+            // The first child with a baseline is the one the marker stands beside, and what comes
+            // before it stays where it is.
+            if (!marked &&
+                BoxBaseline.First(child) is {} baseline)
+            {
+                (parent.MarkerImage, var push) = ListMarkers.ImageBeside(
+                    parent.Style,
+                    fonts,
+                    child.BorderBox.Y,
+                    baseline);
+
+                child.Translate(0, push);
+                y += push;
+                marked = true;
+            }
+
             // A self-collapsing box does not SEPARATE the margin above it from the margin below:
             // the two join one collapsed set, which is applied once — to whatever comes after it
             // rather than to the box itself. So the flow position goes back to where the margin
@@ -505,6 +536,14 @@ static class BlockLayout
         if (contains || !IsBottomOpen(parent, contentWidth))
         {
             y += pending.Value;
+        }
+
+        // With nothing to stand beside, the marker is at the top of the item, which is at least as
+        // tall as the line it would have been on.
+        if (!marked)
+        {
+            (parent.MarkerImage, var line) = ListMarkers.ImageAlone(parent.Style, fonts, contentY);
+            y = Math.Max(y, line);
         }
 
         return y;
@@ -721,6 +760,18 @@ static class BlockLayout
             }
 
             return offset.ResolveOrNull(containingHeight ?? 0);
+        }
+    }
+
+    /// <summary>
+    /// The same for the inline elements in <paramref name="box"/>, whose percentages are of it.
+    /// </summary>
+    static void RelocateInline(LayoutBox box, float containingWidth, float? containingHeight)
+    {
+        foreach (var inline in box.Apart)
+        {
+            Relocate(inline, containingWidth, containingHeight);
+            RelocateInline(inline, containingWidth, containingHeight);
         }
     }
 
@@ -1378,6 +1429,7 @@ static class BlockLayout
                // only a box that does not have one collapse through itself. A flex container shows
                // why, two empty items in one being as tall as their margins.
                !box.EstablishesContext &&
+               !style.HasOutsideImage &&
                style.BorderWidthY == 0 &&
                style.PaddingTop.Resolve(containingWidth) == 0 &&
                style.PaddingBottom.Resolve(containingWidth) == 0 &&

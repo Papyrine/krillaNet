@@ -4,11 +4,11 @@ Rounded corners, on a background alone and on a border, circular and elliptical,
 clamped. They were painted square before, which is one of the more visible gaps left — a rounded
 card is ordinary markup rather than a flourish.
 
-Pixel-identical to Chrome, and that is a consequence of one decision. A quarter arc is drawn as a
-cubic bezier with its control points 0.5522847498 of the way along each tangent, which is the
-standard circle constant and what every renderer uses, browsers included. Matching the browser's
-CONSTRUCTION is what makes the pixels agree; a more accurate arc would agree less. That is the same
-lesson `ListMarkers` records about stroking a circle rather than filling an annulus.
+Close to identical, and that is a consequence of drawing the corner the way Chromium does. A quarter circle
+is cut into several curves, more for a larger radius, and a ring of even width is stroked along its middle
+rather than filled between two contours. This said that one cubic for the whole corner was what a browser
+draws. PDFium flattens each curve on its own, and with one of them the corner was out by up to 8 levels.
+`CornerCurve` has the numbers.
 
 Five rows, each measuring something the others cannot:
 
@@ -35,6 +35,10 @@ and on a border only where the border is painted as one ring, which needs every 
 every edge the same colour. Anything else falls back to four mitred trapezia, which have square
 corners — so the fill underneath is rounded and the frame over it is not, and `UnsupportedCss` says
 so.
+
+**Residual**: 118 pixels in `#bordered`, none by more than nine levels. Under an opaque border Chromium fills
+the background only as far as the middle of the border, so none of it shows at the outer edge. This engine
+fills it to the edge.
 
 What to look at: the corners of `#pill` and `#bordered`. A `#pill` with circular ends of different
 sizes is the clamp applied per side rather than to the box.

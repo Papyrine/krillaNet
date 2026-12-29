@@ -8,5 +8,4 @@
 - **`#caption` to `#break`** have a caption, nothing in them, text with no cell, or an image.
 - **`#shrink`, `#cell` and `#squeeze`** have a container sized by its content, or too narrow.
 
-In `#glued`, `#text` and `#nested` what follows a piece of text is 1/64 of a pixel out, which in `#nested`
-moves the edge of the table by a whole one.
+Eight pixels differ, five of them in one letter of `#glued`.

@@ -8,5 +8,3 @@ They are aligned after everything else, with whatever height that has come to.
 - **`#tmixed` to `#tequalback`** have one of each on a line. The taller decides which way the line grows,
   and the first of two that are equal.
 - **`#tsup` and `#tsupbox`** are in a raised element, which makes no difference.
-
-In `#tboxline` and `#bboxline` the text after the box is 1/64 of a pixel out.

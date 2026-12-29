@@ -13,8 +13,13 @@
 /// </param>
 /// <param name="Baseline">The baseline of the line.</param>
 /// <param name="Ancestors">The inline elements enclosing it, outermost first, or null.</param>
+/// <param name="Apart">
+/// The element painted apart that this is the room of, or null. The room stays where flow put it, and
+/// the element may have been moved out of it.
+/// </param>
 readonly record struct InlineMark(
     string? Selector,
     Rect Bounds,
     float Baseline,
-    IReadOnlyList<InlineBackdrop>? Ancestors);
+    IReadOnlyList<InlineBackdrop>? Ancestors,
+    LayoutBox? Apart = null);

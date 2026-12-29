@@ -9,14 +9,13 @@
       "Page": 1,
       "Target": "page 2",
       "Y": 3.0,
-      "Width": 128.96,
+      "Width": 128.97,
       "Height": 17.0
     }
   ],
   "PageDiffs": [
     {
       "Page": 1,
-      "AbsoluteError": 0.0001,
       "Ssim": 0.9999,
       "ReferenceFile": "reference_0001.png",
       "RenderedFile": "result#page_0001.verified.png"

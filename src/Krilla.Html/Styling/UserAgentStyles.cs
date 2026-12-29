@@ -72,7 +72,7 @@ static class UserAgentStyles
         blockquote { margin: 1em 40px; }
         figure { margin: 1em 40px; }
         pre { margin: 1em 0; font-family: monospace; }
-        hr { margin: 0.5em auto; overflow: hidden; }
+        hr { margin: 0.5em auto; overflow: hidden; color: gray; }
 
         ul, ol, menu { margin: 1em 0; padding-left: 40px; }
         dl { margin: 1em 0; }

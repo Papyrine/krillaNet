@@ -42,7 +42,7 @@
 /// <c>left: 0; right: 0; margin: 0 auto</c>. Everywhere else an auto margin on such a box is zero.
 /// </para>
 /// </remarks>
-static class AbsoluteLayout
+static partial class AbsoluteLayout
 {
     /// <summary>
     /// Puts every positioned box under <paramref name="root"/> where it belongs.
@@ -81,8 +81,11 @@ static class AbsoluteLayout
 
         if (box.Style.Position == PositionKind.Sticky)
         {
-            Stick(box, frame);
+            var (dx, dy) = Stuck(box, frame);
+            box.Translate(dx, dy);
         }
+
+        Gather(box);
 
         // A positioned box becomes the containing block for everything below it; a static one
         // passes its own containing block straight through.
@@ -93,14 +96,42 @@ static class AbsoluteLayout
             Scroller = box.ClipsOverflow ? box.ContentBox : frame.Scroller
         };
 
-        foreach (var child in box.Children)
+        Contents(box, inner, fonts);
+    }
+
+    /// <summary>
+    /// Places everything in a box, or in an inline element that is painted apart, against what is
+    /// round it.
+    /// </summary>
+    static void Contents(LayoutBox box, Frame inner, FontSet fonts)
+    {
+        foreach (var inline in box.Apart)
+        {
+            var (dx, dy) = inline.RelativeOffset;
+            Move(inline, dx, dy);
+
+            if (inline.Style.Position == PositionKind.Sticky)
+            {
+                inline.RelativeOffset = Stuck(inline, inner);
+                Move(inline, inline.RelativeOffset.X, inline.RelativeOffset.Y);
+            }
+
+            var against = inline.Style.IsPositioned ? inline.ContentBox : inner.Containing;
+
+            Contents(inline, inner with {Containing = against}, fonts);
+        }
+
+        foreach (var child in box.Children.Where(box.Paints))
         {
             Descend(child, inner, fonts);
         }
 
         foreach (var floated in box.Floats)
         {
-            Descend(floated.Box, inner, fonts);
+            if (box.Paints(floated.Box))
+            {
+                Descend(floated.Box, inner, fonts);
+            }
         }
 
         // An inline-block is reached through the line that holds it rather than through Children,
@@ -115,13 +146,18 @@ static class AbsoluteLayout
 
         foreach (var positioned in box.Positioned)
         {
+            if (!box.Paints(positioned.Box))
+            {
+                continue;
+            }
+
             // A fixed box is anchored to the page rather than to whatever it happens to sit
             // inside, so the ancestor chain this walk has been accumulating does not apply to it.
             var against = positioned.Box.Style.Position == PositionKind.Fixed
                 ? inner with
                 {
-                    Containing = frame.Initial,
-                    Scroller = frame.Initial
+                    Containing = inner.Initial,
+                    Scroller = inner.Initial
                 }
                 : inner;
 
@@ -140,7 +176,8 @@ static class AbsoluteLayout
             DisplayKind.TableFooterGroup;
 
     /// <summary>
-    /// Moves a sticky box as far as its offsets need, and no further than its containing block.
+    /// How far a sticky box moves, which is as far as its offsets need and no further than its containing
+    /// block.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -153,7 +190,7 @@ static class AbsoluteLayout
     /// Run on the way down, so a sticky box inside another is measured from where that one went.
     /// </para>
     /// </remarks>
-    static void Stick(LayoutBox box, Frame frame)
+    static (float X, float Y) Stuck(LayoutBox box, Frame frame)
     {
         var style = box.Style;
         var (scroller, block) = (frame.Scroller, frame.Block);
@@ -172,7 +209,7 @@ static class AbsoluteLayout
             block.Y + style.MarginTop.Resolve(block.Width),
             block.Bottom - style.MarginBottom.Resolve(block.Width));
 
-        box.Translate(dx, dy);
+        return (dx, dy);
     }
 
     /// <summary>

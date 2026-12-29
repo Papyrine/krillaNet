@@ -14,14 +14,13 @@ there is no such line, so the marker gets one of its own, above. It was drawn be
   there like any other at the end of a line.
 - **`#emptyright` to `#emptybdec`** have nothing in them.
 
-The pixels that differ are the edges of bullets, by up to 4 levels. In `#justifytwo` and `#justifytwodec`
-the words are 1/64 of a pixel out.
+The pixels that differ are the edges of bullets, by up to 4 levels.
 
 **Boxes**: 240 matched, worst offset 0.00px, worst size 0.00px.
 
 | Reference (Chrome) | Krilla.Html |
 | --- | --- |
-| **Page 1** | **Page 1. AE 0.0008 · SSIM 1.0000** |
+| **Page 1** | **Page 1. AE 0.0006 · SSIM 1.0000** |
 | <img src="reference_0001.png" width="480"> | <img src="result%23page_0001.verified.png" width="480"> |
 | **Page 2** | **Page 2. AE 0.0000 · SSIM 1.0000** |
 | <img src="reference_0002.png" width="480"> | <img src="result%23page_0002.verified.png" width="480"> |

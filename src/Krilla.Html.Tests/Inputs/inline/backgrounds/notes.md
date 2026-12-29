@@ -37,11 +37,9 @@ both ends; left as a fractional rectangle it picked up one whole extra column of
 right, because the rasteriser reading the PDF snaps outward where the browser snaps to nearest.
 That single column was the whole of the difference between 0.9999 and 1.0000.
 
-Padding and a border on an inline element are still not drawn, and are reported. That is a layout
-question rather than a painting one: horizontal padding advances the text after it.
-
-Geometry is exact on all sixteen boxes and the page reads SSIM 1.0000, with the residual confined
-to glyph edges at 24px.
+Geometry is exact on all sixteen boxes and the page reads SSIM 1.0000, and one letter in `#wrapped` differs.
+PDFium cuts the widths in the PDF written here down to whole numbers, which leaves some letters a hundredth
+of a pixel to the left, and it draws those a third of a pixel over. `text/kerning` has the whole of it.
 
 What to look at: the left and right ends of each highlight, and the gap between the fill and the
 paragraph edge in `#leading`.

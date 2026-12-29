@@ -12,5 +12,4 @@ background of the next one covered it.
 - **`#fract` and `#fractoff`** have a width and an offset with a fraction, which are rounded down.
 - **`#inner`, `#text` and `#big`** are inside the box. One gets no further than the middle.
 
-The pixels that differ are the edges of the rounded corners, by up to 14 levels, the bullets in `#li`,
-and the ring in `#trans`, by 1.
+The pixels that differ are the bullets in `#li`, by up to 4 levels, and the rounded corners, by 1.

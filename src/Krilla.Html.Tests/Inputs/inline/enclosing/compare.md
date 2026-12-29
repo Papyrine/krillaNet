@@ -13,12 +13,12 @@ background was not painted behind what it held.
 - **`#brback`** has a background round a `<br>` alone, which has no width.
 - **`#stray`** has a stray table cell, and **`#longspan`** wraps.
 
-The pixels that differ are the rounded corners, by up to 9 levels, and the gradient, by one.
+The pixels that differ are in the gradient, by one level.
 
 **Boxes**: 110 matched, worst offset 0.00px, worst size 0.00px.
 
 | Reference (Chrome) | Krilla.Html |
 | --- | --- |
-| **Page 1** | **Page 1. AE 0.0004 · SSIM 1.0000** |
+| **Page 1** | **Page 1. AE 0.0002 · SSIM 1.0000** |
 | <img src="reference_0001.png" width="480"> | <img src="result%23page_0001.verified.png" width="480"> |
 

@@ -18,4 +18,4 @@ background, or a translucent one, the shadow showed through. CSS clips it to out
   is snapped before the shadow is moved.
 
 Geometry is exact. What is left of the pixels is antialiasing along the curves and the rotated edge,
-at most 16 of 255, and one unit of alpha rounding under the translucent boxes.
+at most 7 of 255.

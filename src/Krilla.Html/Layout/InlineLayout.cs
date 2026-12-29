@@ -110,7 +110,6 @@ static partial class InlineLayout
                 }
 
                 Flush(box, line.Tokens, line.Width, band, (contentX, contentY), fonts, ref y, line.Forced, line.EndedBy);
-                box.Lines[^1].Shift = opening.Left - contentX;
                 return line.Next;
             }
 
@@ -136,7 +135,9 @@ static partial class InlineLayout
                 }
                 else if (token.Kind == TokenKind.Empty)
                 {
-                    box.Lines[^1].Marks.Add(new(token.Selector, new(x, y, 0, 0), y, token.Backdrops));
+                    var (line, around) = Share(box.Lines[^1], token.Apart, new(x, y, 0, 0), token.Backdrops);
+
+                    line.Marks.Add(new(token.Selector, new(x, y, 0, 0), y, around));
                 }
             }
         }
@@ -149,7 +150,7 @@ static partial class InlineLayout
     public static float Slack(TextAlignKind align, float left) =>
         align switch
         {
-            TextAlignKind.Center => Math.Max(0, left / 2),
+            TextAlignKind.Center => Math.Max(0, LayoutGrid.Down(left / 2)),
             TextAlignKind.Right => Math.Max(0, left),
             _ => 0
         };
@@ -194,7 +195,7 @@ static partial class InlineLayout
         bool isBare)
     {
         var current = new List<Token>();
-        var currentWidth = 0f;
+        var reached = new LineAdvance();
         Token? pendingSpace = null;
 
         // The empty elements after that space, which come before it if it is left at the end.
@@ -220,7 +221,7 @@ static partial class InlineLayout
                 // A forced break ends the line even when empty, which is what produces the blank
                 // line for a double newline in preformatted text.
                 LeaveSpace();
-                return new(current, currentWidth, new(index + 1, null), true, token);
+                return new(current, reached.Width, new(index + 1, null), true, token);
             }
 
             if (TakesNoRoom(token))
@@ -251,21 +252,18 @@ static partial class InlineLayout
 
             if (token.Kind == TokenKind.Tab)
             {
+                TakeSpace();
+
                 // The distance to the next stop, from where the line has reached. `Width` on the
                 // token is the STOP SPACING rather than an advance, which is the one place a
                 // token's width means something other than how wide it is.
                 var stop = token.Width;
-                var advance = stop * MathF.Floor(currentWidth / stop + 1) - currentWidth;
 
-                TakeSpace();
-                current.Add(token with {Width = advance});
-                currentWidth += advance;
+                Take(token with {Width = stop * MathF.Floor(reached.Width / stop + 1) - reached.Width});
                 isFilled = true;
                 isStarted = true;
                 continue;
             }
-
-            var spaceWidth = pendingSpace?.Width ?? 0;
 
             // A pending space is an opportunity whatever follows it; otherwise the token has to
             // offer one itself. Without this second half a line breaks between any two adjacent
@@ -291,13 +289,24 @@ static partial class InlineLayout
             // instead of moving the group down whole.
             if (breakable &&
                 isFilled &&
-                currentWidth + spaceWidth + unbreakable[index] > room + Opening.Slop)
+                Reached(token, unbreakable[index]) > room + Opening.Slop)
             {
                 // The pending space is deliberately dropped rather than carried down: it sits at
                 // the break, and a trailing space must not affect where the line's alignment puts
                 // its content. A preserved one is still there, hanging off the end. The token starts
                 // the next line, where it may still have to be cut.
-                var width = currentWidth;
+                var width = reached.Width;
+
+                // A space in the same piece of text as the word before it was rounded up with it, and
+                // only what the space itself comes to is taken off again.
+                if (pendingSpace is {Style.PreservesSpaces: true} hanging &&
+                    reached.Continues(hanging))
+                {
+                    var whole = reached;
+                    whole.Add(hanging);
+                    width = whole.Width - LayoutGrid.Down(hanging.Width);
+                }
+
                 LeaveSpace();
                 return new(current, width, new(index, null), false);
             }
@@ -309,15 +318,14 @@ static partial class InlineLayout
             // cut was not enough.
             if (token.Style.Wraps &&
                 Splittable(token, room) &&
-                currentWidth + token.Width > room &&
-                Split(token, room - currentWidth, isFilled) is var (head, tail))
+                Reached(token, token.Width) > room &&
+                Split(token, room - Reached(token, 0), isFilled) is var (head, tail))
             {
-                current.Add(head);
-                return new(current, currentWidth + head.Width, new(index, tail), false);
+                Take(head);
+                return new(current, reached.Width, new(index, tail), false);
             }
 
-            current.Add(token);
-            currentWidth += token.Width;
+            Take(token);
             isFilled = true;
             isStarted |= token.Kind != TokenKind.Edge;
         }
@@ -331,7 +339,21 @@ static partial class InlineLayout
         }
 
         LeaveSpace();
-        return new(current, currentWidth, new(tokens.Count, null), true);
+        return new(current, reached.Width, new(tokens.Count, null), true);
+
+        // How far the line would reach with this much of a token after the space.
+        float Reached(Token token, float width)
+        {
+            var next = reached;
+
+            if (pendingSpace is {} space)
+            {
+                next.Add(space);
+            }
+
+            next.Add(token, width);
+            return next.Width;
+        }
 
         // The space a line ends with goes, unless it is preserved.
         void LeaveSpace()
@@ -349,13 +371,18 @@ static partial class InlineLayout
         {
             if (pendingSpace is {} space)
             {
-                current.Add(space);
-                currentWidth += space.Width;
+                Take(space);
                 pendingSpace = null;
             }
 
             current.AddRange(held);
             held.Clear();
+        }
+
+        void Take(Token token)
+        {
+            current.Add(token);
+            reached.Add(token);
         }
     }
 
@@ -468,7 +495,7 @@ static partial class InlineLayout
             token.Face,
             0,
             0,
-            shaped.Width(0, 1),
+            LayoutGrid.Up(shaped.Width(0, 1)),
             token.Link,
             glyphs,
             token.Selector,
@@ -641,11 +668,14 @@ static partial class InlineLayout
     {
         var min = 0f;
         var max = 0f;
-        var segment = beside;
-        var unbreakable = 0f;
-        var pendingSpace = 0f;
-        var pendingRun = 0f;
+        var segment = new LineAdvance(beside);
+        var unbreakable = new LineAdvance();
         var started = false;
+
+        // The spaces that count once something follows them, and how many of those a line would break at
+        // or before.
+        var pending = new List<Token>();
+        var broken = 0;
 
         foreach (var token in Tokenize(items, fonts, 0, measuring: true, containingHeight))
         {
@@ -656,12 +686,12 @@ static partial class InlineLayout
 
             if (token.Kind == TokenKind.Break)
             {
-                max = Math.Max(max, segment);
-                min = Math.Max(min, unbreakable);
-                segment = 0;
-                unbreakable = 0;
-                pendingSpace = 0;
-                pendingRun = 0;
+                max = Math.Max(max, segment.Width);
+                min = Math.Max(min, unbreakable.Width);
+                segment = new();
+                unbreakable = new();
+                pending.Clear();
+                broken = 0;
                 started = false;
                 continue;
             }
@@ -676,27 +706,18 @@ static partial class InlineLayout
                     continue;
                 }
 
+                // Only counts if a word follows it, unless it is preserved.
+                pending.Add(token);
+
                 if (token.Style.Wraps)
                 {
                     // A break opportunity: it ends the current unbreakable run.
-                    min = Math.Max(min, unbreakable);
-                    unbreakable = 0;
-                    pendingRun = 0;
+                    Break();
                 }
-                else
-                {
-                    pendingRun += token.Width;
-                }
-
-                // Only counts if a word follows it, unless it is preserved.
-                pendingSpace += token.Width;
 
                 if (token.Style.PreservesSpaces)
                 {
-                    segment += pendingSpace;
-                    unbreakable += pendingRun;
-                    pendingSpace = 0;
-                    pendingRun = 0;
+                    TakeSpaces();
                 }
 
                 started = true;
@@ -710,9 +731,7 @@ static partial class InlineLayout
             if (token.BreaksBefore &&
                 token.Style.Wraps)
             {
-                min = Math.Max(min, unbreakable);
-                unbreakable = 0;
-                pendingRun = 0;
+                Break();
             }
 
             // An inline-block contributes its max-content width to the maximum and its
@@ -730,15 +749,38 @@ static partial class InlineLayout
                     ? Narrowest(token)
                     : token.Width;
 
-            segment += pendingSpace + token.Width;
-            unbreakable += pendingRun + floor;
-            pendingSpace = 0;
-            pendingRun = 0;
+            TakeSpaces();
+            segment.Add(token);
+            unbreakable.Add(token, floor);
             started |= token.Kind != TokenKind.Edge;
-            min = Math.Max(min, unbreakable);
+            min = Math.Max(min, unbreakable.Width);
         }
 
-        return (Math.Max(min, unbreakable), Math.Max(max, segment));
+        return (Math.Max(min, unbreakable.Width), Math.Max(max, segment.Width));
+
+        // The spaces waiting are left at the end of the line that a break here would make.
+        void Break()
+        {
+            min = Math.Max(min, unbreakable.Width);
+            unbreakable = new();
+            broken = pending.Count;
+        }
+
+        void TakeSpaces()
+        {
+            for (var index = 0; index < pending.Count; index++)
+            {
+                segment.Add(pending[index]);
+
+                if (index >= broken)
+                {
+                    unbreakable.Add(pending[index]);
+                }
+            }
+
+            pending.Clear();
+            broken = 0;
+        }
     }
 
     /// <summary>
@@ -785,13 +827,14 @@ static partial class InlineLayout
                     TokenKind.Empty,
                     Link: item.Link,
                     Selector: item.Selector,
-                    Backdrops: backdrops));
+                    Backdrops: backdrops,
+                    Apart: item.Apart));
                 continue;
             }
 
             if (item.Anchor is {} anchored)
             {
-                tokens.Add(new(item.Style, face, 0, TokenKind.Anchor, Box: anchored));
+                tokens.Add(new(item.Style, face, 0, TokenKind.Anchor, Box: anchored, Backdrops: backdrops, Apart: item.Apart));
                 continue;
             }
 
@@ -818,6 +861,7 @@ static partial class InlineLayout
                     Link: item.Link,
                     Selector: item.Selector,
                     Backdrops: backdrops,
+                    Apart: item.Apart,
                     BreaksBefore: breakable,
                     Edge: item.Edge));
 
@@ -836,7 +880,8 @@ static partial class InlineLayout
                     TokenKind.Break,
                     Link: item.Link,
                     Selector: item.Selector,
-                    Backdrops: backdrops));
+                    Backdrops: backdrops,
+                    Apart: item.Apart));
                 breakable = true;
                 spaced = false;
                 continue;
@@ -874,7 +919,8 @@ static partial class InlineLayout
                 tokens.Add(InlineBlock(item, inline, face, fonts, contentWidth, measuring, containingHeight) with
                 {
                     BreaksBefore = true,
-                    Backdrops = backdrops
+                    Backdrops = backdrops,
+                    Apart = item.Apart
                 });
                 breakable = true;
                 spaced = false;
@@ -896,16 +942,11 @@ static partial class InlineLayout
                         containingHeight)
                     : ListMarkers.Size(image, item.Style, fonts);
 
-                // A marker image is measured differently from an ordinary inline image, and the
-                // two placements differ again. OUTSIDE takes no advance at all — the line starts
-                // where it would have without one and the image is drawn back beyond that. INSIDE
-                // takes its own width plus the marker gap, which is the same seven pixels an
-                // outside marker leaves and was measured on both.
                 // An atomic inline occupies its MARGIN box on the line and hangs the bottom of that
                 // box on the baseline, so its whole box model counts — including the vertical
                 // margins, which a non-replaced inline does not get. A marker image is not that
-                // box: it is generated content with no element of its own, so it keeps the two
-                // measured advances above.
+                // box: it is generated content with no element of its own, and takes its own width
+                // plus the gap an outside marker leaves.
                 var outerWidth = width + item.Style.SurroundX(contentWidth) +
                                  item.Style.MarginLeft.Resolve(contentWidth) +
                                  item.Style.MarginRight.Resolve(contentWidth);
@@ -914,12 +955,9 @@ static partial class InlineLayout
                                   item.Style.MarginTop.Resolve(contentWidth) +
                                   item.Style.MarginBottom.Resolve(contentWidth);
 
-                var advance = item.Marker switch
-                {
-                    MarkerPlacement.Outside => 0,
-                    MarkerPlacement.Inside => width + ListMarkers.MarkerGap,
-                    _ => outerWidth
-                };
+                var advance = item.Marker == MarkerPlacement.None
+                    ? outerWidth
+                    : width + ListMarkers.MarkerGap;
 
                 var least = advance;
 
@@ -933,7 +971,7 @@ static partial class InlineLayout
                     item.Style, face, advance, TokenKind.Replaced, image,
                     item.Marker == MarkerPlacement.None ? outerHeight : height,
                     item.Selector, item.Link, MinWidth: least, BreaksBefore: true, Marker: item.Marker,
-                    Backdrops: backdrops, Order: item.Order));
+                    Backdrops: backdrops, Apart: item.Apart, Order: item.Order));
                 breakable = true;
                 spaced = false;
                 continue;
@@ -989,15 +1027,19 @@ static partial class InlineLayout
 
                     tokens.Add(new(
                         item.Style,
-                        stop.Face,
+                        face,
                         item.Style.TabStop ?? item.Style.TabSize * face.Advance(' ', item.Style.FontSize),
                         TokenKind.Tab,
                         Link: item.Link,
                         Selector: item.Selector,
                         Backdrops: backdrops,
+                        Apart: item.Apart,
                         Shaped: stop.Shaped,
+                        Drawn: stop.Face,
                         TextStart: start - stop.Start,
                         TextEnd: index - stop.Start,
+                        Item: runs,
+                        ItemStart: stop.Start,
                         Order: item.Order));
 
                     // A break opportunity, exactly as a space is, which is what lets `pre-wrap`
@@ -1032,15 +1074,19 @@ static partial class InlineLayout
 
                     tokens.Add(new(
                         item.Style,
-                        spaces.Face,
+                        face,
                         spaces.Shaped.Width(start - spaces.Start, end - spaces.Start),
                         TokenKind.Space,
                         Link: item.Link,
                         Selector: item.Selector,
                         Backdrops: backdrops,
+                        Apart: item.Apart,
                         Shaped: spaces.Shaped,
+                        Drawn: spaces.Face,
                         TextStart: start - spaces.Start,
                         TextEnd: end - spaces.Start,
+                        Item: runs,
+                        ItemStart: spaces.Start,
                         Generated: item.Generated,
                         Order: item.Order));
                     breakable = true;
@@ -1102,17 +1148,21 @@ static partial class InlineLayout
 
                         tokens.Add(new(
                             item.Style,
-                            run.Face,
+                            face,
                             run.Shaped.Width(head - run.Start, tail - run.Start),
                             TokenKind.Word,
                             Link: item.Link,
                             Selector: item.Selector,
                             Shaped: run.Shaped,
+                            Drawn: run.Face,
                             TextStart: head - run.Start,
                             TextEnd: tail - run.Start,
+                            Item: runs,
+                            ItemStart: run.Start,
                             BreaksBefore: first &&
                                           breakable,
                             Backdrops: backdrops,
+                            Apart: item.Apart,
                             HyphenAfter: hyphenates &&
                                          tail == to,
                             Generated: item.Generated,
@@ -1392,8 +1442,8 @@ static partial class InlineLayout
                 break;
             }
 
-            width -= tokens[index].Width;
             tokens.RemoveAt(index);
+            width = Measure(tokens);
         }
 
         var lastContent = tokens.FindLastIndex(
@@ -1445,19 +1495,14 @@ static partial class InlineLayout
         // Adjacent tokens sharing a style become one run: fewer glyph draws, and the painted text
         // stays one selectable unit in the PDF.
         var runStart = 0;
+        var reached = new LineAdvance();
+        var start = x;
         while (runStart < tokens.Count)
         {
             // An image is not text, so it interrupts the run rather than joining it. Its bottom
             // edge sits on the baseline.
             if (tokens[runStart] is {Kind: TokenKind.Replaced, Image: {} image} replaced)
             {
-                // An outside marker sits its own width to the left of the line, with the same gap
-                // a symbol marker leaves — the same constant, because it is the same gap.
-                var marker = ListMarkers.Size(image, replaced.Style, fonts).Width;
-                var left = replaced.Marker == MarkerPlacement.Outside
-                    ? x - marker - ListMarkers.MarkerGap
-                    : x;
-
                 // The token's extent is the MARGIN box; the rectangle recorded is the BORDER box,
                 // which is what the browser reports and what the background and border paint into.
                 // A marker image has no such box, so its two edges are zero and the two agree.
@@ -1470,9 +1515,9 @@ static partial class InlineLayout
                 var marginBottom = ordinary ? style.MarginBottom.Resolve(band.Width) : 0;
 
                 var outer = new Rect(
-                    left + marginLeft,
+                    x + marginLeft,
                     y + above + levels[runStart].Offset - replaced.Height + marginTop,
-                    ordinary ? replaced.Width - marginLeft - marginRight : marker,
+                    ordinary ? replaced.Width - marginLeft - marginRight : replaced.Width - ListMarkers.MarkerGap,
                     replaced.Height - marginTop - marginBottom);
 
                 var insetLeft = ordinary ? style.BorderLeft + style.PaddingLeft.Resolve(band.Width) : 0;
@@ -1480,7 +1525,7 @@ static partial class InlineLayout
                 var insetRight = ordinary ? style.BorderRight + style.PaddingRight.Resolve(band.Width) : 0;
                 var insetBottom = ordinary ? style.BorderBottom + style.PaddingBottom.Resolve(band.Width) : 0;
 
-                line.Images.Add(new(
+                On(replaced, levels[runStart]).Line.Images.Add(new(
                     image,
                     outer,
                     new(
@@ -1494,7 +1539,7 @@ static partial class InlineLayout
                     replaced.Order));
 
                 Mark(replaced, levels[runStart]);
-                x += replaced.Width;
+                Pass(replaced);
                 runStart++;
                 continue;
             }
@@ -1505,7 +1550,7 @@ static partial class InlineLayout
             // every glyph after it inside the same run.
             if (tokens[runStart].Kind == TokenKind.Tab)
             {
-                x += tokens[runStart].Width;
+                Pass(tokens[runStart]);
                 runStart++;
                 continue;
             }
@@ -1513,13 +1558,7 @@ static partial class InlineLayout
             // An `inside` marker and the space after it, which `ListMarkers` draws.
             if (tokens[runStart] is {Kind: TokenKind.Marker} or {Kind: TokenKind.Space, Marker: MarkerPlacement.Inside})
             {
-                x += tokens[runStart].Width;
-
-                if (tokens[runStart].Kind == TokenKind.Space)
-                {
-                    x += extra;
-                }
-
+                Pass(tokens[runStart]);
                 runStart++;
                 continue;
             }
@@ -1533,6 +1572,15 @@ static partial class InlineLayout
                 anchored.StaticPosition = anchored.Style.WasInline
                     ? (origin.X + x, origin.Y + y)
                     : (origin.X, origin.Y + y + (isUnder ? height : 0));
+
+                // An element it is placed against is on this line, whether or not anything else in it is.
+                if (tokens[runStart] is {Apart: {} against} inside)
+                {
+                    var (holder, around) = Share(line, against, new(x, y + above, 0, 1), inside.Backdrops);
+                    var bounds = InlineMetrics.Reframe(new(x, 0, 0, 0), inside.Style, inside.Face, y + above);
+
+                    holder.Marks.Add(new(null, bounds, y + above, around));
+                }
 
                 runStart++;
                 continue;
@@ -1560,16 +1608,18 @@ static partial class InlineLayout
                     ? edge.Style.MarginLeft.Resolve(0)
                     : edge.Style.MarginRight.Resolve(0));
 
-                line.Edges.Add(new(
+                var (holder, around) = On(edge, levels[runStart], edge.Width);
+
+                holder.Edges.Add(new(
                     edge.Style,
                     edge.Face,
                     new(x + margin, top, surround, bottom - top),
                     edge.Edge,
                     edge.Selector,
                     baseline,
-                    Around(edge, levels[runStart])));
+                    around));
 
-                x += edge.Width;
+                Pass(edge);
                 runStart++;
                 continue;
             }
@@ -1579,10 +1629,10 @@ static partial class InlineLayout
             if (tokens[runStart] is {Kind: TokenKind.Box, Box: {} inline} atomic)
             {
                 inline.Translate(x, y + above + levels[runStart].Offset - atomic.Baseline);
-                line.Boxes.Add(inline);
+                On(atomic, levels[runStart]).Line.Boxes.Add(inline);
 
                 Mark(atomic, levels[runStart]);
-                x += atomic.Width;
+                Pass(atomic);
                 runStart++;
                 continue;
             }
@@ -1597,7 +1647,6 @@ static partial class InlineLayout
                    tokens[runEnd + 1].Kind != TokenKind.Tab &&
                    tokens[runEnd + 1].Link == tokens[runStart].Link &&
                    ReferenceEquals(tokens[runEnd + 1].Style, tokens[runStart].Style) &&
-                   ReferenceEquals(tokens[runEnd + 1].Face, tokens[runStart].Face) &&
                    // Two runs under different inline ancestors paint different backgrounds, so
                    // merging them would put one element's highlight behind the other's text.
                    ReferenceEquals(tokens[runEnd + 1].Backdrops, tokens[runStart].Backdrops) &&
@@ -1612,48 +1661,65 @@ static partial class InlineLayout
                 runEnd++;
             }
 
-            var runWidth = 0f;
+            // A piece goes on where its own glyphs have got to, and what comes after it where that is
+            // rounded up to.
+            var goesOn = reached.Continues(tokens[runStart]);
+
+            if (goesOn)
+            {
+                x = start + reached.Unrounded;
+            }
+
+            var left = x;
 
             for (var index = runStart; index <= runEnd; index++)
             {
-                runWidth += tokens[index].Width;
+                Pass(tokens[index]);
+            }
 
-                if (extra > 0 &&
-                    tokens[index].Kind == TokenKind.Space)
-                {
-                    runWidth += extra;
-                }
+            // One that goes on in another run ends where the rest of it starts.
+            var right = x;
+
+            if (runEnd + 1 < tokens.Count &&
+                reached.Continues(tokens[runEnd + 1]))
+            {
+                right = start + reached.Unrounded;
             }
 
             var (glyphs, runText) = tokens[runStart].Shaped is {} shaped
                 ? shaped.Slice(tokens[runStart].TextStart, tokens[runEnd].TextEnd)
                 : ([], "");
 
-            line.Runs.Add(new(
+            var (share, enclosing) = On(tokens[runStart], levels[runStart], right - left, left);
+
+            share.Runs.Add(new(
                 runText,
                 tokens[runStart].Style,
-                tokens[runStart].Face,
-                x,
+                tokens[runStart].Drawn ?? tokens[runStart].Face,
+                left,
                 y + above + levels[runStart].Offset,
-                runWidth,
+                right - left,
                 tokens[runStart].Link,
                 glyphs,
                 tokens[runStart].Selector,
-                Around(tokens[runStart], levels[runStart]),
+                enclosing,
                 tokens[runStart].Generated,
-                tokens[runStart].Order));
+                tokens[runStart].Order,
+                tokens[runStart].Face,
+                goesOn));
 
-            x += runWidth;
             runStart = runEnd + 1;
         }
 
         if (hyphen is {} trailing)
         {
-            line.Runs.Add(trailing with
+            var (share, enclosing) = On(tokens[lastContent], levels[lastContent], trailing.Width);
+
+            share.Runs.Add(trailing with
             {
                 X = x,
                 Y = y + above + levels[lastContent].Offset,
-                Backdrops = Around(tokens[lastContent], levels[lastContent])
+                Backdrops = enclosing
             });
         }
 
@@ -1666,7 +1732,7 @@ static partial class InlineLayout
             var size = ended.Style.FontSize;
             var ascent = ended.Face.Ascent(size);
 
-            line.Breaks.Add(new(
+            On(token, ended).Line.Breaks.Add(new(
                 selector,
                 new(x, y + above + ended.Offset - ascent, 0, ascent + ended.Face.Descent(size))));
 
@@ -1677,25 +1743,56 @@ static partial class InlineLayout
         y += height;
         return;
 
+        void Pass(Token token)
+        {
+            reached.Add(token, token.Width + (token.Kind == TokenKind.Space ? extra : 0));
+            x = start + reached.Width;
+        }
+
         // At the element's own baseline, wherever `vertical-align` has put the image in it. An empty
         // element has only itself to say where it is.
         void Mark(Token token, InlineLevel level)
         {
-            var isEmpty = token.Kind == TokenKind.Empty;
-
             if (token.Backdrops is null &&
-                !isEmpty)
+                token.Kind != TokenKind.Empty)
             {
                 return;
             }
 
             var baseline = line.Bounds.Y + above + level.Offset;
+            var (holder, around) = On(token, level, token.Width);
 
-            line.Marks.Add(new(
+            if (around is null &&
+                IsAtomic(token.Kind))
+            {
+                return;
+            }
+
+            holder.Marks.Add(new(
                 token.Selector,
                 InlineMetrics.Reframe(new(x, 0, token.Width, 0), token.Style, token.Face, baseline),
                 baseline,
-                Around(token, level)));
+                around));
+        }
+
+        // The line that goes on, which is another one inside an element that is painted apart. With no
+        // width it is only asked which.
+        (LineBox Line, IReadOnlyList<InlineBackdrop>? Around) On(
+            Token token,
+            InlineLevel level,
+            float? width = null,
+            float? from = null)
+        {
+            if (width is {} taken)
+            {
+                return Share(
+                    line,
+                    token.Apart,
+                    new(from ?? x, line.Bounds.Y + above + level.Offset, taken, 1),
+                    Around(token, level));
+            }
+
+            return (Share(line, token.Apart, default, null).Line, null);
         }
     }
 
@@ -1823,8 +1920,11 @@ static partial class InlineLayout
         string? Selector = null,
         AnchorLink? Link = null,
         ShapedText? Shaped = null,
+        FontFace? Drawn = null,
         int TextStart = 0,
         int TextEnd = 0,
+        List<ShapedRun>? Item = null,
+        int ItemStart = 0,
         LayoutBox? Box = null,
         float Baseline = 0,
         float MinWidth = 0,
@@ -1834,6 +1934,7 @@ static partial class InlineLayout
         MarkerPlacement Marker = MarkerPlacement.None,
         IReadOnlyList<InlineBackdrop>? Backdrops = null,
         InlineEdgeKind Edge = InlineEdgeKind.None,
+        LayoutBox? Apart = null,
         int Order = 0);
 }
 

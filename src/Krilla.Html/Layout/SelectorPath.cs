@@ -35,6 +35,18 @@ static class SelectorPath
         !path.EndsWith(separator, StringComparison.Ordinal) &&
         !path.Contains($"{separator}::", StringComparison.Ordinal);
 
+    /// <summary>
+    /// The path for something beside <paramref name="path"/>, in the same element, that is not one.
+    /// </summary>
+    public static string Beside(string path) =>
+        $"{Parent(path)}{separator}";
+
+    /// <summary>Whether a path is for something inside the element at another.</summary>
+    public static bool IsInside(string? path, string element) =>
+        path is not null &&
+        path.StartsWith(element, StringComparison.Ordinal) &&
+        path.AsSpan(element.Length).StartsWith(separator);
+
     /// <summary>The path of the element that something on a line belongs to.</summary>
     public static string Owner(string path)
     {

@@ -265,7 +265,8 @@ static class StyleResolver
         // Everything below resolves its lengths against this rather than against the size alone,
         // which is what `ex` and `ch` need — and it is why the family, the weight and the slope are
         // settled here instead of inside the initializer where they used to be.
-        var font = CssFont.For(context.Fonts?.Resolve(families, weight, italic), fontSize);
+        var face = context.Fonts?.Resolve(families, weight, italic);
+        var font = CssFont.For(face, fontSize);
 
         var lineHeight = ParseLineHeight(
             declaration.GetPropertyValue("line-height"),
@@ -296,6 +297,16 @@ static class StyleResolver
         {
             textAlign = (TextAlignKind.Left, null);
         }
+
+        // Inherited, where the thickness of a decoration is not.
+        var underlineOffset = parent.UnderlineOffset;
+
+        if (declaration.GetPropertyValue("text-underline-offset").Trim() is not ("" or "inherit" or "unset"))
+        {
+            underlineOffset = Thickness(declaration, "text-underline-offset", font, root);
+        }
+
+        var decoration = Decoration(declaration, color, alpha, face, font, root, underlineOffset);
 
         var style = new ComputedStyle
         {
@@ -378,7 +389,7 @@ static class StyleResolver
                 font,
                 root),
             BackgroundPicture = Picture(declaration, context, "background-image"),
-            MarkerImage = Picture(declaration, context, "list-style-image") ?? parent.MarkerImage,
+            MarkerImage = MarkerImage(declaration, context, parent),
             BackgroundClip = Area(declaration, "background-clip", BoxArea.Border),
             BackgroundOrigin = Area(declaration, "background-origin", BoxArea.Padding),
             BackgroundRepeatX = Repeats(declaration, horizontal: true),
@@ -400,8 +411,7 @@ static class StyleResolver
             AspectRatio = ParseRatio(declaration.GetPropertyValue("aspect-ratio")),
             BoxShadows = Shadows(declaration, "box-shadow", font, root),
             TextShadows = Shadows(declaration, "text-shadow", font, root),
-            DecorationThickness = Thickness(declaration, "text-decoration-thickness", font, root),
-            UnderlineOffset = Thickness(declaration, "text-underline-offset", font, root),
+            UnderlineOffset = underlineOffset,
             CounterReset = Counters(declaration, "counter-reset", 0),
             CounterIncrement = Counters(declaration, "counter-increment", 1),
             CounterSet = Counters(declaration, "counter-set", 0),
@@ -409,10 +419,7 @@ static class StyleResolver
             Orphans = Count(declaration, "orphans", parent.Orphans),
             Widows = Count(declaration, "widows", parent.Widows),
             WordBreaking = ParseWordBreaking(declaration, parent.WordBreaking),
-            Decorations = ParseDecorations(declaration, parent.Decorations),
-            DecorationColor = DecorationColour(declaration, parent, color),
-            DecorationAlpha = DecorationOpacity(declaration, parent, alpha),
-            DecorationStyle = DecorationRule(declaration, parent),
+            Decoration = decoration,
             ListStyle = ParseListStyle(declaration.GetPropertyValue("list-style-type"), parent.ListStyle),
             ListStyleText = ListLiteral(declaration.GetPropertyValue("list-style-type"), parent.ListStyleText),
             BorderSpacingX = Spacing(declaration, "border-spacing", font, root, first: true)
@@ -487,6 +494,8 @@ static class StyleResolver
             ColumnGap = gaps.Column
         };
 
+        style = style with {Decorations = Decorations(style, parent, face)};
+
         // After the style, not before: the scan reports against what the element resolved to, and
         // a table cell has to be recognised as one before its vertical-align can be judged.
         if (context.Reports &&
@@ -496,6 +505,46 @@ static class StyleResolver
         }
 
         return style;
+    }
+
+    /// <summary>
+    /// The decorations drawn through an element's text, which are those round it and its own.
+    /// </summary>
+    /// <remarks>
+    /// One that reaches a block goes by that block's font from there on, keeping its colour and any
+    /// thickness it declares.
+    /// </remarks>
+    static IReadOnlyList<TextDecoration> Decorations(ComputedStyle style, ComputedStyle parent, FontFace? face)
+    {
+        var around = parent.Decorations;
+
+        if (style.IsFloating ||
+            style.IsAbsolute ||
+            style.IsAtomicInline ||
+            style.Display == DisplayKind.InlineTable)
+        {
+            around = [];
+        }
+
+        if (around.Count > 0 &&
+            style.Display != DisplayKind.Inline)
+        {
+            around =
+            [
+                ..around.Select(_ => _ with
+                {
+                    FontSize = style.FontSize,
+                    Face = face
+                })
+            ];
+        }
+
+        if (style.Decoration is {} own)
+        {
+            return [..around, own];
+        }
+
+        return around;
     }
 
     /// <summary>
@@ -729,34 +778,38 @@ static class StyleResolver
     /// </remarks>
     static float BorderWidth(ICssStyleDeclaration declaration, string side, CssFont fontSize, CssRoot root)
     {
-        var style = declaration.GetPropertyValue($"border-{side}-style");
-        if (string.IsNullOrWhiteSpace(style) ||
-            style.Equals("none", StringComparison.OrdinalIgnoreCase) ||
-            style.Equals("hidden", StringComparison.OrdinalIgnoreCase))
+        // `initial` is what a shorthand sets it to when it names no style, and it means `none`.
+        if (declaration.GetPropertyValue($"border-{side}-style").Trim().ToLowerInvariant() is
+            "" or "none" or "hidden" or "initial")
         {
             return 0;
         }
 
-        var value = declaration.GetPropertyValue($"border-{side}-width");
+        return LineWidth(declaration.GetPropertyValue($"border-{side}-width"), fontSize, root);
+    }
 
-        // The keyword widths, which CSS fixes at these pixel values.
-        var keyword = value.Trim().ToLowerInvariant();
-        if (keyword is "thin")
+    /// <summary>How wide a border or an outline is, both of which are drawn in whole pixels.</summary>
+    /// <remarks>
+    /// Rounded down, and to no less than one, so <c>1pt</c> is 1px and so is <c>0.2px</c>. Measured, and
+    /// true of the room a border takes as well as of what is drawn.
+    /// </remarks>
+    static float LineWidth(string value, CssFont fontSize, CssRoot root)
+    {
+        // The keywords, which CSS fixes at these pixel values.
+        var width = value.Trim().ToLowerInvariant() switch
+        {
+            "" or "medium" or "initial" => 3,
+            "thin" => 1,
+            "thick" => 5,
+            _ => CssValues.ParseLength(value, fontSize, root, CssLength.Zero).Resolve(0)
+        };
+
+        if (width is > 0 and < 1)
         {
             return 1;
         }
 
-        if (keyword is "medium")
-        {
-            return 3;
-        }
-
-        if (keyword is "thick")
-        {
-            return 5;
-        }
-
-        return CssValues.ParseLength(value, fontSize, root, CssLength.Zero).Resolve(0);
+        return MathF.Floor(Math.Max(0, width));
     }
 
     /// <summary>
@@ -1336,6 +1389,22 @@ static class StyleResolver
         return context.Images.Resolve(source.ToString(), out _);
     }
 
+    /// <summary>
+    /// The image a list item has for a marker. It inherits, and a <c>list-style</c> without one, a
+    /// <c>none</c> and an image that does not resolve all stop that.
+    /// </summary>
+    static ImageData? MarkerImage(ICssStyleDeclaration declaration, DocumentContext context, ComputedStyle parent)
+    {
+        const string property = "list-style-image";
+
+        if (declaration.GetPropertyValue(property).Trim() is "" or "inherit" or "unset")
+        {
+            return parent.MarkerImage;
+        }
+
+        return Picture(declaration, context, property);
+    }
+
     /// <summary>Which of a box's three rectangles a background property names.</summary>
     static BoxArea Area(ICssStyleDeclaration declaration, string property, BoxArea fallback) =>
         declaration.GetPropertyValue(property).Trim().ToLowerInvariant() switch
@@ -1499,23 +1568,7 @@ static class StyleResolver
             return 0;
         }
 
-        var value = declaration.GetPropertyValue("outline-width").Trim().ToLowerInvariant();
-
-        var width = value switch
-        {
-            "" or "medium" => 3,
-            "thin" => 1,
-            "thick" => 5,
-            _ => CssValues.ParseLength(value, fontSize, root, CssLength.Zero).Resolve(0)
-        };
-
-        // Whole pixels, and at least one of them.
-        if (width is > 0 and < 1)
-        {
-            return 1;
-        }
-
-        return MathF.Floor(width);
+        return LineWidth(declaration.GetPropertyValue("outline-width"), fontSize, root);
     }
 
     /// <summary>
@@ -1985,72 +2038,63 @@ static class StyleResolver
     }
 
     /// <summary>
-    /// Which rules apply, from <c>text-decoration-line</c> or the <c>text-decoration</c>
-    /// shorthand.
+    /// The decoration an element declares, or null.
     /// </summary>
     /// <remarks>
-    /// Both are read because which one the cascade reports depends on which the author wrote, and
-    /// the shorthand also carries colour and style keywords that have to be looked past. The value
-    /// is scanned for each line name rather than split, for the same reason: the shorthand
-    /// interleaves them with words this does not care about.
+    /// Its colour is the element's own where <c>text-decoration-color</c> names none.
     /// </remarks>
-    /// <summary>
-    /// The colour a decoration is drawn in: declared, else this element's own where it declared the
-    /// decoration, else whatever was inherited.
-    /// </summary>
-    /// <remarks>
-    /// The middle case is what stops a decoration declared here from picking up an ancestor's
-    /// colour. An element that starts its own underline starts its own colour with it, and only an
-    /// element merely INHERITING an ancestor's rule keeps the ancestor's colour.
-    /// </remarks>
-    /// <summary>
-    /// The alpha the decoration's colour carries, by the same three-way rule the colour follows.
-    /// </summary>
-    /// <remarks>
-    /// It has to follow the colour rather than the text, or an element that declares a translucent
-    /// underline and then a different <c>color</c> for the words draws the rule at the words'
-    /// opacity.
-    /// </remarks>
-    static float DecorationOpacity(ICssStyleDeclaration declaration, ComputedStyle parent, float alpha)
+    static TextDecoration? Decoration(
+        ICssStyleDeclaration declaration,
+        Color color,
+        float alpha,
+        FontFace? face,
+        CssFont font,
+        CssRoot root,
+        float? offset)
     {
-        var value = declaration.GetPropertyValue("text-decoration-color");
+        var lines = ParseDecorations(declaration);
 
-        if (CssValues.ParseColor(value) is not null)
+        if (lines == TextDecorations.None)
         {
-            return CssValues.ParseAlpha(value);
+            return null;
         }
 
-        if (Declares(declaration))
+        var named = declaration.GetPropertyValue("text-decoration-color");
+
+        if (CssValues.ParseColor(named) is {} declared)
         {
-            return alpha;
+            color = declared;
+            alpha = CssValues.ParseAlpha(named);
         }
 
-        return parent.DecorationAlpha;
-    }
+        var thickness = Thickness(declaration, "text-decoration-thickness", font, root);
 
-    static Color? DecorationColour(ICssStyleDeclaration declaration, ComputedStyle parent, Color color)
-    {
-        if (CssValues.ParseColor(declaration.GetPropertyValue("text-decoration-color")) is {} declared)
+        if (thickness is {} length)
         {
-            return declared;
+            thickness = MathF.Max(1, MathF.Round(length, MidpointRounding.AwayFromZero));
         }
 
-        if (Declares(declaration))
+        return new()
         {
-            return color;
-        }
-
-        return parent.DecorationColor;
+            Lines = lines,
+            Color = color,
+            Alpha = alpha,
+            Style = DecorationRule(declaration),
+            FontSize = font.Size,
+            Face = face,
+            Thickness = thickness,
+            UnderlineOffset = offset
+        };
     }
 
     /// <summary>
-    /// How the rule is drawn, inheriting for the same reason the colour does.
+    /// How the rule is drawn.
     /// </summary>
     /// <remarks>
     /// <c>wavy</c> maps to <see cref="BorderStyleKind.Solid"/> and is reported: a wave needs a path
     /// this engine has no shape for, and a solid rule is the closer of the two answers available.
     /// </remarks>
-    static BorderStyleKind DecorationRule(ICssStyleDeclaration declaration, ComputedStyle parent)
+    static BorderStyleKind DecorationRule(ICssStyleDeclaration declaration)
     {
         var value = declaration.GetPropertyValue("text-decoration-style").Trim().ToLowerInvariant();
 
@@ -2059,15 +2103,9 @@ static class StyleResolver
             "dashed" => BorderStyleKind.Dashed,
             "dotted" => BorderStyleKind.Dotted,
             "double" => BorderStyleKind.Double,
-            "solid" or "wavy" => BorderStyleKind.Solid,
-            _ => Declares(declaration) ? BorderStyleKind.Solid : parent.DecorationStyle
+            _ => BorderStyleKind.Solid
         };
     }
-
-    /// <summary>Whether this element started a decoration of its own.</summary>
-    static bool Declares(ICssStyleDeclaration declaration) =>
-        !string.IsNullOrWhiteSpace(declaration.GetPropertyValue("text-decoration-line")) ||
-        !string.IsNullOrWhiteSpace(declaration.GetPropertyValue("text-decoration"));
 
     /// <summary>
     /// A positive integer count, inheriting when the cascade says nothing.
@@ -2477,18 +2515,23 @@ static class StyleResolver
         return declaration.GetPropertyValue("word-wrap").Trim().ToLowerInvariant();
     }
 
-    static TextDecorations ParseDecorations(ICssStyleDeclaration declaration, TextDecorations inherited)
+    /// <summary>
+    /// Which rules an element declares, from <c>text-decoration-line</c> or the
+    /// <c>text-decoration</c> shorthand.
+    /// </summary>
+    /// <remarks>
+    /// Both are read because which one the cascade reports depends on which the author wrote, and
+    /// the shorthand also carries colour and style keywords that have to be looked past. The value
+    /// is scanned for each line name rather than split, for the same reason: the shorthand
+    /// interleaves them with words this does not care about.
+    /// </remarks>
+    static TextDecorations ParseDecorations(ICssStyleDeclaration declaration)
     {
         var value = declaration.GetPropertyValue("text-decoration-line");
 
         if (string.IsNullOrWhiteSpace(value))
         {
             value = declaration.GetPropertyValue("text-decoration");
-        }
-
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            return inherited;
         }
 
         var text = value.ToLowerInvariant();
@@ -2509,19 +2552,7 @@ static class StyleResolver
             lines |= TextDecorations.LineThrough;
         }
 
-        if (lines != TextDecorations.None)
-        {
-            return lines;
-        }
-
-        // An explicit `none` clears inherited rules; anything else — a colour or a style on its
-        // own — leaves them alone.
-        if (text.Contains("none", StringComparison.Ordinal))
-        {
-            return TextDecorations.None;
-        }
-
-        return inherited;
+        return lines;
     }
 
     /// <summary>

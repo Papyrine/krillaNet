@@ -47,13 +47,8 @@ sealed class TableGrid
     {
         var captions = new List<LayoutBox>();
         var headers = new List<LayoutBox>();
-        var bodies = new List<LayoutBox>();
+        var bodies = new List<TableSection>();
         var footers = new List<LayoutBox>();
-
-        // Rows sitting directly in the table, with no group around them. The HTML parser inserts a
-        // tbody so this is only reachable through `display: table-row` in a stylesheet, but the
-        // rows still have to land somewhere in render order.
-        var loose = new List<LayoutBox>();
 
         foreach (var child in table.Children)
         {
@@ -69,10 +64,22 @@ sealed class TableGrid
                     footers.Add(child);
                     break;
                 case DisplayKind.TableRowGroup:
-                    bodies.Add(child);
+                    bodies.Add(Section(child));
                     break;
+                // A row directly in the table, with no group round it. The HTML parser puts one
+                // there, so this takes a stylesheet, or something absolute between two groups. Rows
+                // next to each other are in one anonymous `tbody`.
                 case DisplayKind.TableRow:
-                    loose.Add(child);
+                    if (bodies is not [.., {Group: null} last])
+                    {
+                        last = Section(null);
+                        bodies.Add(last);
+                    }
+
+                    last.Rows.Add(new()
+                    {
+                        Box = child
+                    });
                     break;
                 // A column definition contributes no box and no content, and never reaches here:
                 // the box builder records its width on the table and generates nothing. The case
@@ -84,17 +91,12 @@ sealed class TableGrid
             }
         }
 
-        var sections = new List<TableSection>();
-
-        foreach (var group in headers.Concat(bodies).Concat(footers))
-        {
-            sections.Add(Section(group, group.Children.Where(_ => _.Style.Display == DisplayKind.TableRow)));
-        }
-
-        if (loose.Count > 0)
-        {
-            sections.Add(Section(null, loose));
-        }
+        List<TableSection> sections =
+        [
+            .. headers.Select(Section),
+            .. bodies,
+            .. footers.Select(Section)
+        ];
 
         var rows = sections
             .SelectMany(_ => _.Rows)
@@ -112,17 +114,19 @@ sealed class TableGrid
         };
     }
 
-    static TableSection Section(LayoutBox? group, IEnumerable<LayoutBox> rows) =>
+    static TableSection Section(LayoutBox? group) =>
         new()
         {
             Group = group,
             Rows =
             [
-                .. rows.Select(_ => new TableRow
-                {
-                    Box = _,
-                    Group = group
-                })
+                .. (group?.Children ?? [])
+                    .Where(_ => _.Style.Display == DisplayKind.TableRow)
+                    .Select(_ => new TableRow
+                    {
+                        Box = _,
+                        Group = group
+                    })
             ]
         };
 

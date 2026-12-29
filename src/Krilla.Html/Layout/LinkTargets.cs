@@ -116,12 +116,20 @@ sealed class LinkTargets
     /// Resolves a fragment, or returns false when nothing in the document carries that id.
     /// </summary>
     /// <remarks>
-    /// An unresolved fragment produces no annotation at all rather than one pointing at page one.
+    /// <para>
+    /// An id may be written with its other characters percent-encoded. With no such id, nothing at all
+    /// and <c>top</c> in any case are the top left corner of the first page, which is the HTML
+    /// Standard's rule and where Chromium's printer sends them.
+    /// </para>
+    /// <para>
+    /// Any other unresolved fragment produces no annotation at all rather than one pointing at page one.
     /// A link that silently goes to the wrong place is worse than one that is not there.
+    /// </para>
     /// </remarks>
     public bool TryResolve(string fragment, out int page, out Point target)
     {
-        if (targets.TryGetValue(fragment, out var found))
+        if (targets.TryGetValue(fragment, out var found) ||
+            targets.TryGetValue(Uri.UnescapeDataString(fragment), out found))
         {
             (page, target) = found;
             return true;
@@ -129,6 +137,7 @@ sealed class LinkTargets
 
         page = 0;
         target = default;
-        return false;
+        return fragment.Length == 0 ||
+               fragment.Equals("top", StringComparison.OrdinalIgnoreCase);
     }
 }

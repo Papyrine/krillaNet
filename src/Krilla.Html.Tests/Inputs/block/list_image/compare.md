@@ -26,9 +26,8 @@ The two placements differ only in the advance they take, and both numbers were m
 a square here. So the fallback is on the RESOLVED image rather than on the declaration, which is
 also what makes the counter style worth keeping in the box tree at all.
 
-An item whose entire content is a block has no line here to hang a marker from, and keeps the
-counter marker it would have had. That is a limitation rather than a rule: a browser puts the marker
-on the first line wherever it is, including inside a nested block.
+An item that starts with a block has its marker beside the first line in that block, which
+`block/marker_images` measures.
 
 **Residual**: SSIM 0.9999, and every differing pixel is a glyph edge or the antialiasing of the
 disc in `#symbol` — the marker positions and the item heights are exact.

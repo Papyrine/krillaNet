@@ -1,8 +1,8 @@
 # block/shadows
 
 `text-shadow` and `box-shadow`, both of which were reported and neither painted. Geometry is exact —
-a shadow changes no box — and the page reads SSIM 1.0000. No pixel differs by more than eight of 255,
-where a shadow is cut to a curve, or by more than one where two translucent fills are blended.
+a shadow changes no box — and the page reads SSIM 1.0000. One pixel
+differs, by one level.
 
 **Offsets only. No blur, and no spread.** Those are two different limits with two different causes,
 and the second was found here rather than reasoned about:
@@ -26,7 +26,7 @@ them overlap, which is the only time anyone writes two.
 `#translucent` is why this scenario found a second feature: `rgba()` was not honoured at all.
 `background-color` and `color` now carry their alpha, which
 `Krilla.Color` cannot hold: krilla models opacity as a fill property rather than as a fourth channel,
-so the alpha travels alongside. Every other colour property is still drawn opaque and is reported.
+so the alpha travels alongside. So does the alpha of every other colour, which `block/translucent` measures.
 
 What to look at: the green band beside `#translucent`, which should stop at the panel's edge. This
 said for a long time that it should show through the panel, and the page read 0.9985 for it. CSS clips

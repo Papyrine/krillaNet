@@ -29,8 +29,8 @@ toolchain. Zero means the box tree agrees with Chrome exactly.
 
 **Pixels** are AbsoluteError and SSIM against the printed reference.
 
-Boxes sit at zero across the whole corpus: all 249 scenarios match Chrome's geometry exactly. Pixels
-are close behind — 196 read SSIM 1.0000 and 146 are identical outright.
+Boxes sit at zero across the whole corpus: all 266 scenarios match Chrome's geometry exactly. Pixels
+are close behind — 221 read SSIM 1.0000 and 145 are identical outright.
 
 Several defects reached that state rather than starting there, each found by the scenario named for
 it: `block/anonymous` hoisted trailing inline content above a block sibling, `position/fixed`
@@ -42,19 +42,18 @@ long word to a fresh line and then never offered it for splitting, and `position
 absolute box inside a stacking context twice. Each scenario's `notes.md` records what it found and
 what changed.
 
-The fifty-three below 1.0000 come down to named causes. Four of them are the BROWSER's:
-`table/cell_baseline` (0.9926), where Chromium's printer reserves the taller row that cell baseline
-alignment demands and then leaves the content against the top of it; `page/tall_image` (0.9750),
-where it drops the margin above the paragraph after an overflowing picture;
-`block/background_repeat` (0.9842), where it draws a spaced background through a filtered shader and
-smears every tile edge across two pixels; and
-`block/translucent`'s high `AE`, which is a one-unit rounding difference in alpha compositing. In
-all four the box comparison is exact, which is what says the disagreement is with the printer
-rather than with the layout. The rest are sub-pixel glyph positioning, which `text/kerning` exists
-to measure, box edges landing on fractional pixels, which `position/absolute` and
-`image/inline_flow` measure, and a vertical dotted border edge in `block/border_styles`. SSIM
-1.0000 is not quite the same as pixel-identical, which is what the `AE` column is there to show.
-Each scenario's `notes.md` names its own residual.
+The forty-five below 1.0000 come down to named causes. Some of them are the BROWSER's: `table/cell_baseline`
+(0.9926), where Chromium's printer reserves the taller row that cell baseline alignment demands and then
+leaves the content against the top of it; `page/tall_image` (0.9750), where it drops the margin above the
+paragraph after an overflowing picture; and `block/background_repeat` (0.9842), where it draws a spaced
+background through a filtered shader and smears every tile edge across two pixels. In all three the box
+comparison is exact, which is what says the disagreement is with the printer rather than with the layout.
+Most of the rest are PDFium cutting the glyph widths in the PDF written here down to whole numbers, which
+moves a letter by a hundredth of a pixel and is drawn as a third of one; `text/kerning` measures it. Then
+there are box edges landing on fractional pixels, which `position/absolute` and `image/inline_flow` measure,
+the mitre between two border colours, and a vertical dotted border edge in `block/border_styles`. SSIM
+1.0000 is not quite the same as pixel-identical. The `AE` column shows most of the difference, and is
+rounded. Each scenario's `notes.md` names its own residual.
 
 The pixels reach *exactly* identical because the reference is printed rather than screenshotted, so
 both sides are rasterised by PDFium. A screenshot would put Skia on one side and PDFium on the

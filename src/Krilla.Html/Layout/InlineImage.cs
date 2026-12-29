@@ -32,4 +32,13 @@ readonly record struct InlineImage(
     string? Selector,
     ComputedStyle Style,
     bool Decorated,
-    int Order);
+    int Order)
+{
+    /// <summary>The image moved by the given offset.</summary>
+    public InlineImage Offset(float dx, float dy) =>
+        this with
+        {
+            Bounds = Bounds.Offset(dx, dy),
+            Content = Content.Offset(dx, dy)
+        };
+}

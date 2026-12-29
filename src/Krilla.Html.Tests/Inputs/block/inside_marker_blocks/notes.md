@@ -12,5 +12,4 @@ there is no such line, so the marker gets one of its own, above. It was drawn be
   there like any other at the end of a line.
 - **`#emptyright` to `#emptybdec`** have nothing in them.
 
-The pixels that differ are the edges of bullets, by up to 4 levels. In `#justifytwo` and `#justifytwodec`
-the words are 1/64 of a pixel out.
+The pixels that differ are the edges of bullets, by up to 4 levels.

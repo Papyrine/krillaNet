@@ -60,6 +60,10 @@
 /// Set for an inline element with nothing in it. It takes no room and makes no line, and is carried
 /// because a browser says where it is.
 /// </param>
+/// <param name="Apart">
+/// The innermost inline element round this that is painted apart, or null. It is this one for an image
+/// that is.
+/// </param>
 /// <param name="Order">
 /// Where this item comes in the document, on the count <see cref="LayoutBox.Order"/> is on. Taken for
 /// text and pictures, which are what a structure tree holds, and zero for everything else.
@@ -80,4 +84,5 @@ sealed record InlineItem(
     ListMarker? ListMarker = null,
     bool Generated = false,
     bool IsEmpty = false,
+    LayoutBox? Apart = null,
     int Order = 0);

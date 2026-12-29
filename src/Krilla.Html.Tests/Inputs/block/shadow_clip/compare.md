@@ -20,12 +20,12 @@ background, or a translucent one, the shadow showed through. CSS clips it to out
   is snapped before the shadow is moved.
 
 Geometry is exact. What is left of the pixels is antialiasing along the curves and the rotated edge,
-at most 16 of 255, and one unit of alpha rounding under the translucent boxes.
+at most 7 of 255.
 
 **Boxes**: 65 matched, worst offset 0.00px, worst size 0.00px.
 
 | Reference (Chrome) | Krilla.Html |
 | --- | --- |
-| **Page 1** | **Page 1. AE 0.0072 · SSIM 1.0000** |
+| **Page 1** | **Page 1. AE 0.0002 · SSIM 1.0000** |
 | <img src="reference_0001.png" width="480"> | <img src="result%23page_0001.verified.png" width="480"> |
 

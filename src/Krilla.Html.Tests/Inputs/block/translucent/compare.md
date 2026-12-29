@@ -40,17 +40,16 @@ this it is a different colour entirely, so a property that lost its alpha is unm
   side of them and are painted from a list of their own. They needed the alpha carried through that
   list as well as through the cells' styles.
 
-**Residual**: SSIM 1.0000, and the `AE` is high and means nothing — the same situation
-`block/gradients` records. Almost every pixel in the scenario is a translucent colour composited
-over a backdrop, and this engine and the browser round that composite differently by ONE of 255
-across large flat areas. `AE` counts any nonzero difference, so a scenario that is visually exact
-reports a large one.
+**Residual**: SSIM 1.0000. Three things are left. The top and the right of `#sides` are out by one level:
+Chromium paints a border of several alphas as groups inside groups, which rounds more than once. On its
+corner diagonals two antialiased trapezia meet and composite to more than either alpha, the same shortfall
+`block/bevelled_borders` records. And in the junctions of the table's grid lines the crossing lines
+deliberately overlap, so that no corner is left unpainted.
 
-Two places differ by more than that, both of them constructions rather than colours: twenty-four
-pixels on `#sides`' corner diagonals, where two antialiased trapezia meet and composite to more
-than either alpha — the same shortfall `block/bevelled_borders` records — and the junctions of the
-table's grid lines, where the crossing lines deliberately overlap so that no corner is left
-unpainted.
+Every translucent pixel here used to be out by one of 255, which was put down to the two engines rounding a
+composite differently. They do not. Chromium keeps an alpha as one of 255 steps and writes it to three
+decimals, so `0.5` is written as `.502`, and PDFium cuts what it reads down to a step. Written as `0.5`
+it came out one step lower.
 
 What to look at: whether each row's colour is the browser's colour at all. A row that comes out
 saturated is its alpha being dropped; a row that comes out too dark is an alpha applied twice.
@@ -59,6 +58,6 @@ saturated is its alpha being dropped; a row that comes out too dark is an alpha 
 
 | Reference (Chrome) | Krilla.Html |
 | --- | --- |
-| **Page 1** | **Page 1. AE 0.0112 · SSIM 1.0000** |
+| **Page 1** | **Page 1. AE 0.0027 · SSIM 1.0000** |
 | <img src="reference_0001.png" width="480"> | <img src="result%23page_0001.verified.png" width="480"> |
 

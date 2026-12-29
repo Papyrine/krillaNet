@@ -432,7 +432,7 @@ static class PdfPainter
     /// Carried because the painting is not nested the way the boxes are. A clip pushed around a
     /// box's own phases reaches what is painted in them, and a float or a positioned box is not.
     /// </remarks>
-    sealed record ClipChain(LayoutBox Box, ClipChain? Outer)
+    public sealed record ClipChain(LayoutBox Box, ClipChain? Outer)
     {
         /// <summary>What clips the contents of <paramref name="box"/>, itself included.</summary>
         public static ClipChain? Inside(LayoutBox box, ClipChain? outer)
@@ -593,14 +593,22 @@ static class PdfPainter
             anchored = clips;
         }
 
-        foreach (var child in box.Children)
+        foreach (var inline in box.Apart)
+        {
+            Visit(inline, clips);
+        }
+
+        foreach (var child in box.Children.Where(box.Paints))
         {
             Visit(child, clips);
         }
 
         foreach (var floated in box.Floats)
         {
-            Visit(floated.Box, clips);
+            if (box.Paints(floated.Box))
+            {
+                Visit(floated.Box, clips);
+            }
         }
 
         // An inline-block hangs off a line rather than off Children.
@@ -616,7 +624,10 @@ static class PdfPainter
         // them is met.
         foreach (var entry in box.Positioned)
         {
-            Visit(entry.Box, entry.Box.Style.Position == PositionKind.Fixed ? null : anchored);
+            if (box.Paints(entry.Box))
+            {
+                Visit(entry.Box, entry.Box.Style.Position == PositionKind.Fixed ? null : anchored);
+            }
         }
 
         void Visit(LayoutBox inner, ClipChain? around)
@@ -731,36 +742,55 @@ static class PdfPainter
 
         Inlines(surface, root, page, owner);
 
-        var outlined = new List<HoistedBox>();
-        Outlined(root, null, outlined);
+        var outlines = new List<Outline>();
+        Outlined(root, null, page, outlines);
 
-        foreach (var (box, clips) in outlined)
+        foreach (var outline in outlines)
         {
-            Clipped(surface, clips, () => PaintOutline(surface, box, page));
+            Clipped(surface, outline.Clips, () => PaintOutline(surface, outline, page));
         }
     }
 
     /// <summary>
-    /// The boxes of a layer that have an outline, those inside another before it.
+    /// The outlines of a layer that are on a page, those inside another before it.
     /// </summary>
     /// <remarks>
     /// Painted after everything else in the layer, which is step 10 of Appendix E. So an outline is
     /// over the background of whatever comes after its box, and over its text. What is positioned
     /// still covers it.
     /// </remarks>
-    static void Outlined(LayoutBox box, ClipChain? clips, List<HoistedBox> into)
+    static void Outlined(LayoutBox box, ClipChain? clips, PageSlice page, List<Outline> into)
     {
         var inside = ClipChain.Inside(box, clips);
 
         foreach (var child in InFlow(box))
         {
-            Outlined(child, inside, into);
+            Outlined(child, inside, page, into);
         }
 
-        // Its own clip is for what is in it, and the outline goes round it.
-        if (box.Style is {OutlineWidth: > 0, Visibility: VisibilityKind.Visible})
+        if (box.Lines.Count > 0 &&
+            !page.Skip(box))
         {
-            into.Add(new(box, clips));
+            var lines = box.Lines.Where(_ => IsOn(page, _)).ToList();
+
+            foreach (var (style, rects) in InlineOutlines.On(box, lines))
+            {
+                into.Add(new(style, rects, box, lines[0].Bounds, inside));
+            }
+        }
+
+        if (box.IsInline)
+        {
+            return;
+        }
+
+        var reach = Reach(box);
+
+        // Its own clip is for what is in it, and the outline goes round it.
+        if (box.Style is {OutlineWidth: > 0, Visibility: VisibilityKind.Visible} &&
+            IsOn(page, box, reach))
+        {
+            into.Add(new(box.Style, [box.BorderBox], box, reach, clips));
         }
     }
 
@@ -811,6 +841,12 @@ static class PdfPainter
     /// </summary>
     static void Decorate(Surface surface, LayoutBox box, PageSlice page)
     {
+        // An inline element's go behind its text, line by line.
+        if (box.IsInline)
+        {
+            return;
+        }
+
         var visible = box.Style.Visibility == VisibilityKind.Visible;
         var reach = Reach(box);
 
@@ -830,7 +866,7 @@ static class PdfPainter
         // among the rules, and in any other CSS 2.1 §17.6 says they are ignored.
         if (visible && !IsRow(box))
         {
-            PaintBorders(surface, box);
+            PaintBorders(surface, box.Style, box.Frame);
         }
     }
 
@@ -856,6 +892,19 @@ static class PdfPainter
         !page.Ended(reach) &&
         reach.Y < page.End &&
         !Suppressed(box);
+
+    /// <summary>
+    /// Whether a line is on a page.
+    /// </summary>
+    /// <remarks>
+    /// Bounded by where the next page starts, not by the paper. A line at or past the break belongs
+    /// overleaf and must not be drawn here even though it overlaps this sheet. Nor, under a repeated
+    /// header, must the last line of the page before, which ends exactly where this one begins.
+    /// </remarks>
+    static bool IsOn(PageSlice page, LineBox line) =>
+        line.Bounds.Bottom >= page.Top &&
+        !page.Ended(line.Bounds) &&
+        line.Bounds.Y < page.End;
 
     /// <summary>
     /// Draws a collapsed table's grid lines, which belong to the table rather than to its cells.
@@ -990,213 +1039,117 @@ static class PdfPainter
     /// antialiased edges meeting on a mitre diagonal do not composite to full coverage, and an
     /// outline is uniform by construction — it has one width and one colour on all four sides.
     /// </para>
+    /// <para>
+    /// Round several rectangles it is as many rings as there are pieces once each has been grown, so two
+    /// lines a few pixels apart are joined by an outline wide enough to close the gap.
+    /// </para>
     /// </remarks>
-    static void PaintOutline(Surface surface, LayoutBox box, PageSlice page)
+    static void PaintOutline(Surface surface, Outline outline, PageSlice page)
     {
-        var style = box.Style;
-        var reach = Reach(box);
+        var style = outline.Style;
+        var width = style.OutlineWidth;
 
-        if (style.OutlineColor is not {} color ||
-            !IsOn(page, box, reach))
+        if (style.OutlineColor is not {} color)
         {
             return;
         }
 
-        using var resumed = Resume(surface, box, reach, page);
+        using var resumed = Resume(surface, outline.Box, outline.Reach, page);
         using var _ = Artifact(surface, page);
 
-        var edge = Pixels(box.BorderBox);
-        var radii = RoundedBox.Resolve(style, edge);
+        var edges = outline.Rects.Select(Pixels).ToArray();
+        var radii = RoundedBox.Resolve(style, edges[0]);
 
-        // An offset inwards goes no further than the middle, on each axis by itself.
-        var offsetX = Math.Max(style.OutlineOffset, -edge.Width / 2);
-        var offsetY = Math.Max(style.OutlineOffset, -edge.Height / 2);
+        if (edges is [var edge])
+        {
+            var (x, y) = Offset(edge);
+
+            PaintRing(
+                surface,
+                radii.Grow(x + width, y + width),
+                Grown(edge, width),
+                radii.Grow(x, y),
+                Grown(edge, 0),
+                color,
+                style.OutlineAlpha);
+
+            return;
+        }
+
+        var radius = radii.TopLeft.X;
+        var offset = style.OutlineOffset;
+        var bounds = edges.Select(_ => Grown(_, width)).Aggregate(Rect.Union);
+
+        using var outside = new PathBuilder();
+        using var inside = new PathBuilder();
+
+        AddRectangle(inside, bounds.X, bounds.Y, bounds.Right, bounds.Bottom, clockwise: true);
+
+        foreach (var contour in Contour.Round(edges.Select(_ => Grown(_, width)).ToArray()))
+        {
+            contour.Trace(outside, forwards: true, Corner(offset + width), Corner(offset));
+            contour.Shrink(width).Trace(inside, forwards: false, Corner(offset), Corner(offset + width));
+        }
+
+        // One clip for each edge and a fill of the lot, which is how a browser does it. Filled as a
+        // ring instead, a pixel both edges cross comes out a little lighter.
+        using var outsidePath = outside.Build();
+        using var insidePath = inside.Build();
+        using var _1 = surface.PushClip(outsidePath);
+        using var _2 = surface.PushClip(insidePath);
 
         using var builder = new PathBuilder();
-
-        Trace(offsetX + style.OutlineWidth, offsetY + style.OutlineWidth, clockwise: true);
-        Trace(offsetX, offsetY, clockwise: false);
+        AddRectangle(builder, bounds.X, bounds.Y, bounds.Right, bounds.Bottom, clockwise: true);
 
         using var path = builder.Build();
         using var paint = Krilla.Paint.Solid(color);
         surface.SetFill(new Fill(paint, style.OutlineAlpha)).DrawPath(path);
 
-        void Trace(float x, float y, bool clockwise)
+        // Rounded by as much more on the outside of the bend as the outline is wide, which at a corner
+        // that goes in is the inside of the ring.
+        float Corner(float by)
         {
-            var rect = edge.Deflate(-y, -x, -y, -x);
-            radii.Grow(x, y).Trace(builder, rect, clockwise);
+            if (radius <= 0)
+            {
+                return 0;
+            }
+
+            return Math.Max(0, radius + by);
         }
+
+        Rect Grown(Rect rect, float by)
+        {
+            var (x, y) = Offset(rect);
+
+            return rect.Deflate(-y - by, -x - by, -y - by, -x - by);
+        }
+
+        // An offset inwards goes no further than the last whole pixel before the middle, on each axis by
+        // itself.
+        (float X, float Y) Offset(Rect rect) =>
+            (
+                Math.Max(style.OutlineOffset, -MathF.Floor(rect.Width / 2)),
+                Math.Max(style.OutlineOffset, -MathF.Floor(rect.Height / 2)));
     }
 
     /// <summary>
-    /// Draws the backgrounds of the inline ELEMENTS this run sits inside.
+    /// Paints what one inline element has on one line: its background and its border.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// An inline element generates no box, so there is nothing for the background phase to paint —
-    /// its background belongs to step 7 with the inline content, one rectangle per line fragment.
-    /// A single rectangle round the whole element would be wrong the moment it wrapped: it would
-    /// colour the blank space at the end of one line and the indent at the start of the next.
+    /// An inline element generates no box, so there is nothing for the background phase to paint.
+    /// Its background belongs to step 7 with the inline content, a rectangle per line. One round the
+    /// whole element would be wrong the moment it wrapped, colouring the blank space at the end of one
+    /// line and the indent at the start of the next.
     /// </para>
     /// <para>
-    /// The rectangle is the run's baseline less the font's whole-pixel ascent, as tall as that
-    /// ascent plus the whole-pixel descent — which is the same box the browser reports for the
-    /// element and, measured, the same box it fills. Not the line box: two spans on a line with a
-    /// generous <c>line-height</c> are backed to their text, with the leading left uncoloured.
-    /// </para>
-    /// <para>
-    /// Ancestors first and innermost last, so a highlight nested inside another comes out on top.
-    /// Each is measured against its OWN font rather than the run's, which is what backs a small
-    /// nested element to the height of the large one containing it.
-    /// </para>
-    /// <para>
-    /// Padding and border on an inline element are NOT drawn, and are reported instead. They are
-    /// not a painting question: horizontal padding advances the text after it, so honouring them
-    /// means changing where the words go.
-    /// </para>
-    /// </remarks>
-    static void PaintInlineBackground(
-        Surface surface,
-        TextRun run,
-        IReadOnlyList<InlineFragment>? fragments)
-    {
-        foreach (var (identity, style, face, _, offset) in InlineFragments.Enclosing(run.Selector, run.Backdrops))
-        {
-            Owner(surface, style, face, run, offset, identity, fragments);
-        }
-
-        // A run with neither a selector nor a generated flag is the block's OWN text, whose
-        // background the block already painted. Filling it again is invisible while the colour is
-        // opaque and doubles the coverage the moment it is not.
-        //
-        // The flag is needed because generated content has no element and so no selector, and a
-        // `::before { background: … }` painted nothing at all without it. Testing the style INSTANCE
-        // against the block's instead — which would identify the block's own text by the same
-        // reference identity `InlineLayout.IsElement` starts from — is wrong for a run inside an
-        // ANONYMOUS block: that block's style is a fresh instance while the text keeps its parent's,
-        // so every anonymous run would paint its parent's background a second time.
-        if (run.Selector is not null || run.Generated)
-        {
-            Owner(surface, run.Style, run.Face, run, 0, (object?) run.Selector ?? run.Style, fragments);
-        }
-
-        // A grouped element — one that is rounded, or carries a gradient — is painted as a whole
-        // fragment instead, at the first run inside it. That is exactly where this fill would have
-        // happened, so grouping does not move the element in the paint order.
-        static void Owner(
-            Surface surface,
-            ComputedStyle style,
-            FontFace face,
-            TextRun run,
-            float offset,
-            object identity,
-            IReadOnlyList<InlineFragment>? fragments)
-        {
-            if (Grouped(fragments, identity) is {} fragment)
-            {
-                if (fragment.First is {} first &&
-                    first.X == run.X &&
-                    first.Y == run.Y)
-                {
-                    PaintInlineFragment(surface, fragment);
-                }
-
-                return;
-            }
-
-            FillInline(surface, style, face, run.X, run.X + run.Width, run.Y + offset);
-        }
-    }
-
-    /// <summary>
-    /// Paints the backgrounds of the inline elements round an image or an inline-block, which are
-    /// behind it as they are behind text, and any grouped element with no text in it on this line.
-    /// </summary>
-    /// <remarks>
-    /// The same height as behind the text, so an image taller than that stands out of the top.
-    /// </remarks>
-    static void PaintMarks(Surface surface, LineBox line, IReadOnlyList<InlineFragment>? fragments)
-    {
-        foreach (var mark in line.Marks)
-        {
-            foreach (var (identity, style, face, _, offset) in InlineFragments.Enclosing(mark.Selector, mark.Ancestors))
-            {
-                if (style.Visibility == VisibilityKind.Visible &&
-                    Grouped(fragments, identity) is null)
-                {
-                    FillInline(surface, style, face, mark.Bounds.X, mark.Bounds.Right, mark.Baseline + offset);
-                }
-            }
-        }
-
-        foreach (var fragment in fragments ?? [])
-        {
-            if (fragment.First is null &&
-                fragment.Style.Visibility == VisibilityKind.Visible)
-            {
-                PaintInlineFragment(surface, fragment);
-            }
-        }
-    }
-
-    static void FillInline(
-        Surface surface,
-        ComputedStyle style,
-        FontFace face,
-        float from,
-        float to,
-        float baseline)
-    {
-        if (to <= from)
-        {
-            return;
-        }
-
-        // Snapped to whole pixels, because that is what the browser fills. A run starting at
-        // 49.81 and ending at 127.21 is painted over columns 50 to 126 with hard edges rather
-        // than with a fifth of a pixel of coverage at each end — and the rasteriser reading our
-        // PDF snaps too, upward at both edges, so leaving the fractional rectangle in place
-        // puts one whole extra column of colour at the right of every fragment. Rounding here
-        // makes the two agree by construction instead of by luck.
-        var (top, bottom) = InlineMetrics.Extent(style, face, baseline);
-
-        PaintInlineSurface(surface, style, new(from, top, to - from, bottom - top), InlineEdgeKind.None);
-    }
-
-    /// <summary>The rounded fragment for <paramref name="identity"/> on this line, if any.</summary>
-    static InlineFragment? Grouped(IReadOnlyList<InlineFragment>? fragments, object identity)
-    {
-        if (fragments is null)
-        {
-            return null;
-        }
-
-        foreach (var fragment in fragments)
-        {
-            if (Equals(fragment.Identity, identity))
-            {
-                return fragment;
-            }
-        }
-
-        return null;
-    }
-
-    /// <summary>
-    /// Paints one line's worth of a rounded inline element as a single box.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// A radius is what forces the grouping: the ordinary path fills a background per RUN, and
-    /// three abutting rounded rectangles are not one rounded rectangle. Everything else here is the
-    /// block path applied to a rectangle that is not a box — the same <see cref="RoundedBox"/>
-    /// outline, and the same ring cut out of it.
+    /// It is painted whole, ahead of the first words in it. Painted a piece at a time with the words
+    /// each piece is behind, a piece covers what the letter before it hangs over by.
     /// </para>
     /// <para>
     /// A fragment that does not carry the element's opening edge loses its two LEFT corners and its
-    /// left border, and one that does not carry the closing edge loses the two on the right. That
-    /// is what a browser draws, and it is the same rule the square path already followed for the
-    /// side borders: the element did not end where the line did, so nothing is drawn there.
+    /// left border, and one that does not carry the closing edge loses the two on the right. The element
+    /// did not end where the line did, so nothing is drawn there.
     /// </para>
     /// </remarks>
     static void PaintInlineFragment(Surface surface, InlineFragment fragment)
@@ -1332,8 +1285,21 @@ static class PdfPainter
     /// </remarks>
     static void PaintInlineBorder(Surface surface, ComputedStyle style, Rect rect)
     {
+        static bool IsSolid(BorderStyleKind kind, float width) =>
+            width <= 0 ||
+            kind == BorderStyleKind.Solid;
+
         if (!style.HasBorder)
         {
+            return;
+        }
+
+        if (!IsSolid(style.BorderTopStyle, style.BorderTop) ||
+            !IsSolid(style.BorderRightStyle, style.BorderRight) ||
+            !IsSolid(style.BorderBottomStyle, style.BorderBottom) ||
+            !IsSolid(style.BorderLeftStyle, style.BorderLeft))
+        {
+            PaintBorders(surface, style, rect);
             return;
         }
 
@@ -1540,100 +1506,6 @@ static class PdfPainter
     }
 
     /// <summary>
-    /// Paints one fragment of an inline element: its background, then the border edges this
-    /// fragment owns.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// The top and bottom borders run the whole length of every fragment; the left is drawn only on
-    /// the fragment holding the element's opening edge and the right only on its closing one. That
-    /// is what makes a padded inline that wraps come out open at the break — a browser draws no
-    /// vertical rule where a line ended, because the element did not end there.
-    /// </para>
-    /// <para>
-    /// Four rectangles rather than the mitred path a block border takes. An inline border is a
-    /// strip a couple of pixels thick around text, so the mitre is at most a pixel of a corner, and
-    /// the fragment boundaries would break the path anyway.
-    /// </para>
-    /// </remarks>
-    static void PaintInlineSurface(
-        Surface surface,
-        ComputedStyle style,
-        Rect bounds,
-        InlineEdgeKind kind)
-    {
-        bounds = Pixels(bounds);
-
-        if (bounds.Width <= 0 || bounds.Height <= 0)
-        {
-            return;
-        }
-
-        if (style.BackgroundColor is {} background)
-        {
-            using var path = PdfPath.Rectangle(
-                Rectangle.FromSize(bounds.X, bounds.Y, bounds.Width, bounds.Height));
-
-            using var inline = Krilla.Paint.Solid(background);
-            surface.SetFill(new Fill(inline, style.BackgroundAlpha)).DrawPath(path);
-        }
-
-        Edge(
-            style.BorderTopColor,
-            style.BorderTopAlpha,
-            style.BorderTop,
-            bounds.X,
-            bounds.Y,
-            bounds.Width,
-            style.BorderTop);
-
-        Edge(
-            style.BorderBottomColor,
-            style.BorderBottomAlpha,
-            style.BorderBottom,
-            bounds.X,
-            bounds.Bottom - style.BorderBottom,
-            bounds.Width,
-            style.BorderBottom);
-
-        if (kind == InlineEdgeKind.Leading)
-        {
-            Edge(
-                style.BorderLeftColor,
-                style.BorderLeftAlpha,
-                style.BorderLeft,
-                bounds.X,
-                bounds.Y,
-                style.BorderLeft,
-                bounds.Height);
-        }
-
-        if (kind == InlineEdgeKind.Trailing)
-        {
-            Edge(
-                style.BorderRightColor,
-                style.BorderRightAlpha,
-                style.BorderRight,
-                bounds.Right - style.BorderRight,
-                bounds.Y,
-                style.BorderRight,
-                bounds.Height);
-        }
-
-        void Edge(Color? color, float alpha, float width, float x, float y, float w, float h)
-        {
-            if (color is not {} painted || width <= 0 || w <= 0 || h <= 0)
-            {
-                return;
-            }
-
-            using var path = PdfPath.Rectangle(Rectangle.FromSize(x, y, w, h));
-            using var paint = Krilla.Paint.Solid(painted);
-            surface.SetFill(new Fill(paint, alpha)).DrawPath(path);
-        }
-    }
-
-    /// <summary>
     /// Opens a marked-content span for <paramref name="selector"/>, to be closed by disposing the
     /// result.
     /// </summary>
@@ -1754,7 +1626,7 @@ static class PdfPainter
     /// banker's rounding — which would send exactly one edge in a thousand the other way from the
     /// browser and leave a column of colour nobody could account for.
     /// </remarks>
-    static float Snap(float value) =>
+    public static float Snap(float value) =>
         MathF.Floor(value + 0.5f);
 
     /// <summary>The same rectangle with each of its edges on a whole pixel.</summary>
@@ -1881,45 +1753,46 @@ static class PdfPainter
         // answers are properties of a whole element rather than of a run: where a rounded corner
         // goes, and how far along a gradient's ramp a fragment sits. The painter reaches the lines
         // one page at a time, so a fragment on the second page of a long paragraph still has to
-        // know what stood before it on the first. Null for a box whose inline content declares
-        // neither, which is almost every box.
+        // know what stood before it on the first. Null for a box with no inline element that paints
+        // anything, which is almost every box.
         var grouped = InlineFragments.For(box);
 
         foreach (var line in box.Lines)
         {
-            // Bounded by where the next page starts, not by the paper. A line at or past the break
-            // belongs overleaf and must not be drawn here even though it overlaps this sheet. Nor,
-            // under a repeated header, must the last line of the page before, which ends exactly
-            // where this one begins.
-            if (line.Bounds.Bottom < page.Top ||
-                page.Ended(line.Bounds) ||
-                line.Bounds.Y >= page.End)
+            if (!IsOn(page, line))
             {
                 continue;
             }
 
             using var resumed = Resume(surface, box, line.Bounds, page);
 
-            var fragments = grouped?.On(line);
+            var fragments = grouped?.On(line) ?? [];
 
-            using (Artifact(surface, page))
-            {
-                PaintMarks(surface, line, fragments);
-            }
+            // Those round nothing but an image or an inline-block, which are painted after the words.
+            PaintFragments(null);
 
-            foreach (var run in line.Runs)
+            // The piece of text that a run is in, which has one rule under or through all of it.
+            var piece = default(TextRun);
+            var pieceEnd = -1;
+
+            for (var index = 0; index < line.Runs.Count; index++)
             {
+                var run = line.Runs[index];
+                PaintFragments(run);
+
+                var startsPiece = index > pieceEnd;
+
+                if (startsPiece)
+                {
+                    (piece, pieceEnd) = DecorationPainter.Piece(line.Runs, index);
+                }
+
                 // Per RUN rather than per box, because `visibility` inherits and a descendant can
                 // set it back to `visible` — so one line can hold hidden and visible text at once.
                 // A link annotation is still queued for a hidden run: it carries no appearance, so
                 // hiding the text does not hide the rectangle in a browser either.
                 if (run.Style.Visibility == VisibilityKind.Visible)
                 {
-                    using (Artifact(surface, page))
-                    {
-                        PaintInlineBackground(surface, run, fragments);
-                    }
-
                     var drawn = run with {Y = Baseline(line, run)};
 
                     // Behind the text and in front of its background, which is where CSS puts a
@@ -1939,8 +1812,7 @@ static class PdfPainter
                                     Style = run.Style with
                                     {
                                         Color = shadow.Color,
-                                        TextShadows = [],
-                                        Decorations = TextDecorations.None
+                                        TextShadows = []
                                     }
                                 });
                         }
@@ -1948,38 +1820,22 @@ static class PdfPainter
 
                     using (Mark(surface, page, run.Selector ?? owner, run.Order, text: true))
                     {
+                        if (startsPiece)
+                        {
+                            DecorationPainter.Under(surface, line, piece);
+                        }
+
                         PaintRun(surface, drawn);
+
+                        if (index == pieceEnd)
+                        {
+                            DecorationPainter.Over(surface, line, piece);
+                        }
                     }
                 }
 
 
                 PaintLink(surface, run, page, page.ToPage);
-            }
-
-            // Ahead of the images and the atomic inlines, and after the runs, because an edge is
-            // part of the same inline content step and nothing on a line overlaps it.
-            using (Artifact(surface, page))
-            {
-                foreach (var edge in line.Edges)
-                {
-                    if (edge.Style.Visibility != VisibilityKind.Visible)
-                    {
-                        continue;
-                    }
-
-                    // Drawn with the runs it encloses, so it lands where the per-run fill it
-                    // replaces would have, or ahead of them all where it encloses none.
-                    if (Grouped(fragments, (object?) edge.Selector ?? edge.Style) is not null)
-                    {
-                        continue;
-                    }
-
-                    PaintInlineSurface(
-                        surface,
-                        edge.Style,
-                        edge.Bounds with {X = Snap(edge.Bounds.X), Width = Snap(edge.Bounds.Width)},
-                        edge.Kind);
-                }
             }
 
             foreach (var image in line.Images)
@@ -1991,6 +1847,16 @@ static class PdfPainter
                     : Artifact(surface, page);
 
                 PaintInlineImage(surface, image);
+            }
+
+            // With the image rather than at the end of the layer, for the same reason an inline-block's
+            // is: the two are painted whole.
+            foreach (var image in line.Images)
+            {
+                if (image is {Decorated: true, Style: {OutlineWidth: > 0, Visibility: VisibilityKind.Visible}})
+                {
+                    PaintOutline(surface, new(image.Style, [image.Bounds], box, line.Bounds, null), page);
+                }
             }
 
             // Appendix E step 7.2.1: an inline-block paints as though it established a stacking
@@ -2005,6 +1871,31 @@ static class PdfPainter
                 }
 
                 PaintLayer(surface, atomic, page);
+            }
+
+            // Outermost first, so a highlight inside another comes out on top.
+            void PaintFragments(TextRun? before)
+            {
+                foreach (var fragment in fragments)
+                {
+                    // Text can be visible inside an element that is not, and the background is the
+                    // element's.
+                    if ((fragment.First?.X, fragment.First?.Y) == (before?.X, before?.Y) &&
+                        fragment.Style.Visibility == VisibilityKind.Visible)
+                    {
+                        using var _ = Artifact(surface, page);
+
+                        PaintInlineFragment(surface, fragment);
+                    }
+                }
+            }
+        }
+
+        if (box is {MarkerImage: {} marker, Style.Visibility: VisibilityKind.Visible})
+        {
+            using (Artifact(surface, page))
+            {
+                PaintInlineImage(surface, marker);
             }
         }
 
@@ -2074,7 +1965,7 @@ static class PdfPainter
             return [];
         }
 
-        return box.Children.Where(_ => !_.Style.PaintsApart);
+        return box.Children.Where(_ => !_.Style.PaintsApart && box.Paints(_));
     }
 
     /// <summary>
@@ -2107,7 +1998,10 @@ static class PdfPainter
 
         foreach (var floated in box.Floats)
         {
-            yield return new(floated.Box, clips);
+            if (box.Paints(floated.Box))
+            {
+                yield return new(floated.Box, clips);
+            }
         }
     }
 
@@ -2996,9 +2890,8 @@ static class PdfPainter
     /// the un-mitred version drew.
     /// </para>
     /// </remarks>
-    static void PaintBorders(Surface surface, LayoutBox box)
+    static void PaintBorders(Surface surface, ComputedStyle style, Rect frame)
     {
-        var style = box.Style;
         if (!style.HasBorder)
         {
             return;
@@ -3008,9 +2901,7 @@ static class PdfPainter
         // trapezia and the patterned edges all measure from this rectangle, and snapping only the
         // inner one would leave a uniform border a fraction of a pixel wider on one side than the
         // other.
-        var left = Snap(box.Frame.X);
-        var top = Snap(box.Frame.Y);
-        var outer = new Rect(left, top, Snap(box.Frame.Right) - left, Snap(box.Frame.Bottom) - top);
+        var outer = Pixels(frame);
 
         // The padding box, which is where all four mitres converge. Clamped so that a border
         // thicker than the box it surrounds collapses to a degenerate inner rectangle rather than
@@ -3230,14 +3121,6 @@ static class PdfPainter
     }
 
     /// <summary>
-    /// Whether the style is drawn as a mitred trapezium rather than as a stroked line.
-    /// </summary>
-    /// <remarks>
-    /// The two groups are exactly the ones whose ends have to meet a neighbour cleanly. A solid or
-    /// bevelled edge does; a dash, a dot or a double band runs past the corner instead, which is
-    /// what <see cref="PaintPatternedEdges"/> draws.
-    /// </remarks>
-    /// <summary>
     /// The widest dot Chromium draws as a crisp square rather than as an antialiased circle.
     /// </summary>
     /// <remarks>
@@ -3246,8 +3129,42 @@ static class PdfPainter
     /// upward are genuine antialiased circles. Where between three and four the switch is made is
     /// not measurable, since a browser rounds a border's width to whole pixels first.
     /// </remarks>
-    const float squareDot = 3;
+    public const float SquareDot = 3;
 
+    /// <summary>
+    /// How much nearer to the last one Chromium puts each round dot than the pattern comes to, which it
+    /// does so that the last of them is not lost to rounding.
+    /// </summary>
+    public const float DotSlack = 0.01f;
+
+    /// <summary>
+    /// Adds a round dot.
+    /// </summary>
+    /// <remarks>
+    /// Not a line of dashes with no length and a round cap, which is the usual way to ask for dots.
+    /// PDFium makes such a dash a tenth of a pixel long, and each dot is that much further out than the
+    /// one before.
+    /// </remarks>
+    public static void AddDot(PathBuilder builder, float x, float y, float radius)
+    {
+        var (left, top, right, bottom) = (x - radius, y - radius, x + radius, y + radius);
+
+        builder.MoveTo(right, y);
+        CornerCurve.Add(builder, (right, y), (right, bottom), (x, bottom), CornerCurve.Drawn);
+        CornerCurve.Add(builder, (x, bottom), (left, bottom), (left, y), CornerCurve.Drawn);
+        CornerCurve.Add(builder, (left, y), (left, top), (x, top), CornerCurve.Drawn);
+        CornerCurve.Add(builder, (x, top), (right, top), (right, y), CornerCurve.Drawn);
+        builder.Close();
+    }
+
+    /// <summary>
+    /// Whether the style is drawn as a mitred trapezium rather than as a stroked line.
+    /// </summary>
+    /// <remarks>
+    /// The two groups are exactly the ones whose ends have to meet a neighbour cleanly. A solid or
+    /// bevelled edge does; a dash, a dot or a double band runs past the corner instead, which is
+    /// what <see cref="PaintPatternedEdges"/> draws.
+    /// </remarks>
     static bool Mitred(BorderStyleKind kind) =>
         kind is BorderStyleKind.Solid
             or BorderStyleKind.Inset
@@ -3263,11 +3180,12 @@ static class PdfPainter
     /// The geometry was measured out of Chrome, which is the only way to get it: CSS says a dashed
     /// border is "a series of square-ended dashes" and leaves every length to the user agent. A
     /// dash is twice the border's width with a gap of its width, so the period is three times the
-    /// width — an 8px border repeats every 24 pixels, 16 on and 8 off, and a 3px border every 9.
+    /// width — an 8px border repeats every 24 pixels, 16 on and 8 off, and a 3px border every 9. One
+    /// thinner than 3px has a dash of three widths and a gap of two.
     /// </para>
     /// <para>
     /// A dot is the border's width across and repeats at twice it, and its SHAPE depends on how
-    /// big it is: at or below <see cref="squareDot"/> pixels Chromium draws a crisp square snapped
+    /// big it is: at or below <see cref="SquareDot"/> pixels Chromium draws a crisp square snapped
     /// to the pixel grid, and above it an antialiased circle. Both are drawn here, because neither
     /// approximates the other — a circle at 3px is a soft blob where the browser has three solid
     /// pixels, and a square at 12px is a visibly different shape.
@@ -3282,12 +3200,6 @@ static class PdfPainter
     /// <see cref="FlushPattern"/> does: the dash keeps its length and the gap gives, because a side is
     /// almost never a whole number of periods long. Left unadjusted, every side ended on a partial
     /// dash and the corners disagreed with the browser by up to a whole period.
-    /// </para>
-    /// <para>
-    /// A DOT is positioned by its centre rather than by its leading edge, since a zero-length dash
-    /// under a round cap paints a circle around the point the pattern puts it at. So the line is
-    /// pulled in half a width at each end — without that the first dot is centred on the corner and
-    /// half of it falls outside the box.
     /// </para>
     /// </remarks>
     static void PaintPatternedEdges(Surface surface, ComputedStyle style, Rect outer)
@@ -3309,8 +3221,8 @@ static class PdfPainter
                 // Outer band then inner, each a third of the width and each centred within its own
                 // third — which puts a third-width gap between them.
                 var band = width / 3;
-                Line(band, band / 2, paint, null, round: false);
-                Line(band, width - band / 2, paint, null, round: false);
+                Line(band, band / 2, paint, null);
+                Line(band, width - band / 2, paint, null);
                 return;
             }
 
@@ -3320,31 +3232,46 @@ static class PdfPainter
 
             if (kind == BorderStyleKind.Dashed)
             {
-                var dash = width * 2;
-                Line(width, width / 2, paint, [dash, FlushPattern(side, dash, width).Gap], round: false);
+                Line(width, width / 2, paint, Dashes(side, width));
                 return;
             }
 
+            // A dot is the border's width across and repeats at twice it.
             var dots = FlushPattern(side, width, width);
 
             // A SMALL dot is a snapped square rather than a circle, which is what Chromium draws
             // and is not something either shape can approximate: at three pixels it comes out of
             // the browser with no antialiased pixel anywhere in it.
-            if (width <= squareDot)
+            if (width <= SquareDot)
             {
                 Squares(paint, dots.Count, width + dots.Gap);
                 return;
             }
 
-            // A dot is the border's width across and repeats at twice it, and the pattern places
-            // its CENTRE — hence the inset of half a width at each end.
-            Line(
-                width,
-                width / 2,
-                paint,
-                [0, width + dots.Gap],
-                round: true,
-                inset: width / 2);
+            using var builder = new PathBuilder();
+            AddDots(builder, dots.Count, width + dots.Gap);
+            using var round = builder.Build();
+            using var ink = Krilla.Paint.Solid(paint);
+            surface.SetFill(new Fill(ink, alpha)).DrawPath(round);
+
+            void AddDots(PathBuilder builder, int count, float pitch)
+            {
+                var radius = width / 2;
+
+                for (var index = 0; index < count; index++)
+                {
+                    var along = radius + index * (pitch - DotSlack);
+
+                    if (horizontal)
+                    {
+                        AddDot(builder, outer.X + along, near ? outer.Y + radius : outer.Bottom - radius, radius);
+                    }
+                    else
+                    {
+                        AddDot(builder, near ? outer.X + radius : outer.Right - radius, outer.Y + along, radius);
+                    }
+                }
+            }
 
             void Squares(Color line, int count, float pitch)
             {
@@ -3373,7 +3300,7 @@ static class PdfPainter
                 }
             }
 
-            void Line(float thickness, float offset, Color line, float[]? dashes, bool round, float inset = 0)
+            void Line(float thickness, float offset, Color line, float[]? dashes)
             {
                 var along = near ? offset : -offset;
 
@@ -3382,12 +3309,12 @@ static class PdfPainter
                 if (horizontal)
                 {
                     var y = (near ? outer.Y : outer.Bottom) + along;
-                    builder.MoveTo(outer.X + inset, y).LineTo(outer.Right - inset, y);
+                    builder.MoveTo(outer.X, y).LineTo(outer.Right, y);
                 }
                 else
                 {
                     var x = (near ? outer.X : outer.Right) + along;
-                    builder.MoveTo(x, outer.Y + inset).LineTo(x, outer.Bottom - inset);
+                    builder.MoveTo(x, outer.Y).LineTo(x, outer.Bottom);
                 }
 
                 using var path = builder.Build();
@@ -3403,7 +3330,7 @@ static class PdfPainter
                     paint,
                     thickness,
                     alpha,
-                    round ? LineCap.Round : LineCap.Butt,
+                    LineCap.Butt,
                     DashArray: dashes));
 
                 surface.DrawPath(path);
@@ -3467,42 +3394,115 @@ static class PdfPainter
         float innerRight,
         float innerBottom)
     {
-        using var builder = new PathBuilder();
-
         var radii = RoundedBox.Resolve(style, outer);
-        var inner = new Rect(innerLeft, innerTop, innerRight - innerLeft, innerBottom - innerTop);
 
-        if (radii.IsRounded)
+        // Each inner radius is the outer one less the edge it runs along, floored at zero, so a corner
+        // rounded less than its border is thick comes to a square inner corner.
+        PaintRing(
+            surface,
+            radii,
+            outer,
+            radii.Deflate(style.BorderTop, style.BorderRight, style.BorderBottom, style.BorderLeft),
+            new(innerLeft, innerTop, innerRight - innerLeft, innerBottom - innerTop),
+            color,
+            alpha);
+    }
+
+    /// <summary>
+    /// Fills what lies between two rounded rectangles.
+    /// </summary>
+    /// <remarks>
+    /// One of the same width all the way round is STROKED along its middle, which is what a browser
+    /// puts in its PDF, and the two come out a few shades apart at a rounded corner.
+    /// </remarks>
+    static void PaintRing(
+        Surface surface,
+        RoundedBox outside,
+        Rect outer,
+        RoundedBox inside,
+        Rect inner,
+        Color color,
+        float alpha)
+    {
+        using var builder = new PathBuilder();
+        using var paint = Krilla.Paint.Solid(color);
+
+        if (outside.IsRounded &&
+            Thickness() is {} thickness)
         {
-            radii.Trace(builder, outer, clockwise: true);
-        }
-        else
-        {
-            AddRectangle(builder, outer.X, outer.Y, outer.Right, outer.Bottom, clockwise: true);
+            var half = thickness / 2;
+
+            outside
+                .Deflate(half, half, half, half)
+                .Trace(builder, outer.Deflate(half, half, half, half), clockwise: true);
+
+            using var middle = builder.Build();
+
+            surface
+                .SetFill(null)
+                .SetStroke(new Stroke(paint, thickness, alpha))
+                .DrawPath(middle)
+                .SetStroke(null);
+
+            return;
         }
 
-        // Wound the other way, so the non-zero rule cuts it out. Skipped when the border has
-        // swallowed the box whole and there is nothing left to cut.
-        if (innerRight > innerLeft &&
-            innerBottom > innerTop)
+        Add(outside, outer, clockwise: true);
+
+        // Wound the other way, so the non-zero rule cuts it out. Skipped when the ring has swallowed
+        // the box whole and there is nothing left to cut.
+        if (inner is {Width: > 0, Height: > 0})
         {
-            if (radii.IsRounded)
-            {
-                // Each inner radius is the outer one less the edge it runs along, floored at zero,
-                // so a corner rounded less than its border is thick comes to a square inner corner.
-                radii
-                    .Deflate(style.BorderTop, style.BorderRight, style.BorderBottom, style.BorderLeft)
-                    .Trace(builder, inner, clockwise: false);
-            }
-            else
-            {
-                AddRectangle(builder, innerLeft, innerTop, innerRight, innerBottom, clockwise: false);
-            }
+            Add(inside, inner, clockwise: false);
         }
 
         using var path = builder.Build();
-        using var paint = Krilla.Paint.Solid(color);
         surface.SetFill(new Fill(paint, alpha)).DrawPath(path);
+
+        void Add(RoundedBox radii, Rect rect, bool clockwise)
+        {
+            if (radii.IsRounded)
+            {
+                radii.Trace(builder, rect, clockwise);
+                return;
+            }
+
+            AddRectangle(builder, rect.X, rect.Y, rect.Right, rect.Bottom, clockwise);
+        }
+
+        // The width of the ring, or null where it is not the same all round, corners included.
+        float? Thickness()
+        {
+            var width = inner.X - outer.X;
+
+            if (width <= 0 ||
+                inner is not {Width: > 0, Height: > 0} ||
+                inner.Y - outer.Y != width ||
+                outer.Right - inner.Right != width ||
+                outer.Bottom - inner.Bottom != width ||
+                !Follows(outside.TopLeft, inside.TopLeft) ||
+                !Follows(outside.TopRight, inside.TopRight) ||
+                !Follows(outside.BottomRight, inside.BottomRight) ||
+                !Follows(outside.BottomLeft, inside.BottomLeft))
+            {
+                return null;
+            }
+
+            return width;
+
+            bool Follows((float X, float Y) large, (float X, float Y) small)
+            {
+                if (large == (0, 0) &&
+                    small == (0, 0))
+                {
+                    return true;
+                }
+
+                return Math.Abs(large.X - large.Y) < .01f &&
+                       Math.Abs(small.X - small.Y) < .01f &&
+                       Math.Abs(large.X - small.X - width) < .01f;
+            }
+        }
     }
 
     /// <summary>Adds a rectangular contour wound in the given direction.</summary>
@@ -3557,14 +3557,15 @@ static class PdfPainter
     /// corner and looks like a phase error rather than a counting one.
     /// </para>
     /// </remarks>
-    static (int Count, float Gap) FlushPattern(float length, float dash, float wanted)
+    public static (int Count, float Gap) FlushPattern(float length, float dash, float wanted)
     {
         if (length <= 0 || dash <= 0 || wanted <= 0)
         {
             return (0, wanted);
         }
 
-        var fewer = MathF.Floor(length / (dash + wanted));
+        // The last dash has no gap after it to fit.
+        var fewer = MathF.Floor((length + wanted) / (dash + wanted));
 
         if (fewer < 1)
         {
@@ -3572,26 +3573,48 @@ static class PdfPainter
         }
 
         var narrow = Spread(fewer + 1);
-        var wide = Spread(fewer);
 
-        if (MathF.Abs(narrow - wanted) < MathF.Abs(wide - wanted))
+        // A single dash has no gap to give, so it keeps the one asked for.
+        var wide = fewer > 1 ? Spread(fewer) : wanted;
+
+        if (narrow > 0 &&
+            (fewer < 2 || MathF.Abs(narrow - wanted) <= MathF.Abs(wide - wanted)))
         {
             return ((int) fewer + 1, narrow);
         }
 
         return ((int) fewer, wide);
 
-        // One dash at each end and the rest shared out between them. A single dash has no gap to
-        // give, so it keeps the requested one and loses the comparison above to the two-dash case.
-        float Spread(float count)
-        {
-            if (count <= 1)
-            {
-                return wanted;
-            }
+        // One dash at each end and the rest shared out between them.
+        float Spread(float count) =>
+            (length - count * dash) / (count - 1);
+    }
 
-            return MathF.Max(0, (length - count * dash) / (count - 1));
+    /// <summary>
+    /// The dash and the gap of a dashed side, or null where it is too short for two dashes and is drawn
+    /// without a gap.
+    /// </summary>
+    /// <remarks>
+    /// Measured. A side with room for two dashes and less than a whole gap between them has both drawn
+    /// smaller, in proportion.
+    /// </remarks>
+    public static float[]? Dashes(float side, float width)
+    {
+        var (dash, gap) = width < 3 ? (width * 3, width * 2) : (width * 2, width);
+
+        if (side <= 2 * dash)
+        {
+            return null;
         }
+
+        var pair = 2 * dash + gap;
+
+        if (side <= pair)
+        {
+            return [dash * side / pair, gap * side / pair];
+        }
+
+        return [dash, FlushPattern(side, dash, gap).Gap];
     }
 
     static void FillPolygon(Surface surface, Color color, float alpha, params ReadOnlySpan<Point> points)
@@ -3644,11 +3667,31 @@ static class PdfPainter
         {
             using var label = Label(surface, page, box.Selector, box.Order);
 
-            PaintRun(
-                surface,
-                ListMarkers.FirstLine(box) is {} line
-                    ? run with {Y = Baseline(line, run)}
-                    : run);
+            if (ListMarkers.FirstLine(box) is not {} line)
+            {
+                PaintRun(surface, run);
+                return;
+            }
+
+            if (box.Style.ListStylePosition != ListStylePositionKind.Inside)
+            {
+                PaintRun(surface, run with {Y = Baseline(line, run)});
+                return;
+            }
+
+            // One inside is part of the text, and underlined with it. The space after it is dropped where
+            // nothing else is on the line.
+            var words = run;
+
+            if (line is {Runs.Count: 0, Images.Count: 0, Boxes.Count: 0} &&
+                ListMarkers.Advance(box.Style, run.Face, marker).Space is {} space)
+            {
+                words = run with {Width = run.Width - space};
+            }
+
+            DecorationPainter.Under(surface, line, words);
+            PaintRun(surface, run with {Y = Baseline(line, run)});
+            DecorationPainter.Over(surface, line, words);
             return;
         }
 
@@ -3854,9 +3897,7 @@ static class PdfPainter
         }
 
         var href = anchor.Href;
-        var ascent = run.Face.Ascent(run.Style.FontSize);
-        var descent = run.Face.Descent(run.Style.FontSize);
-        var area = toPage(new(run.X, run.Y - ascent, run.Width, ascent + descent));
+        var area = toPage(InlineMetrics.Bounds(run));
         var bounds = Rectangle.FromSize(area.X, area.Y, area.Width, area.Height);
 
         if (!href.StartsWith('#'))
@@ -3886,57 +3927,27 @@ static class PdfPainter
     }
 
     /// <summary>
-    /// The thickness every text decoration is drawn at, in CSS pixels.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <c>max(1, floor(size / 10))</c>, which does NOT read the font — measured out of Chrome across
-    /// nineteen sizes from 10px to 60px and exact at every one. The font's own
-    /// <c>post.underlineThickness</c> gives 0.8px at 16px, and both rules round to 1 there, which is
-    /// why reading the face agreed with the browser for as long as the corpus only asked at 16px.
-    /// They part company at 20px, where the font gives 1 and Chrome draws 2.
-    /// </para>
-    /// <para>
-    /// The floor is the whole of it: 19px is one pixel thick and 20px is two, and no rounded
-    /// expression reproduces that step. The same shape as the list-marker arithmetic, and for the
-    /// same reason — CSS leaves the value to the user agent, so there is no correct number to
-    /// compute and agreeing with the reference browser is the useful target.
-    /// </para>
-    /// </remarks>
-    static float ResolvedThickness(float size) =>
-        MathF.Max(1, MathF.Floor(size / 10));
-
-    /// <summary>
-    /// How far below the baseline an underline sits, in CSS pixels.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <c>ceil(size / 20)</c>, also measured rather than read from the face, and also exact across
-    /// the same nineteen sizes: one pixel up to 20px, two from 21px to 40px, three from 44px. The
-    /// CEILING is what puts the step at 21 rather than at 20, and it is what a font-derived position
-    /// cannot produce — the offset is flat from 24px to 40px, where anything linear in the size
-    /// would keep climbing.
-    /// </para>
-    /// <para>
-    /// It is also held clear of the baseline by half the rule's own THICKNESS, which only shows once
-    /// the thickness is overridden: a 4px rule on 20px text sits two pixels down rather than one,
-    /// where the size alone would say one. Both halves are needed — the size term alone is a pixel
-    /// short for a thick rule, and the thickness term alone is a pixel short at 44px.
-    /// </para>
-    /// </remarks>
-    static float UnderlinePosition(float size, float thickness) =>
-        MathF.Max(MathF.Ceiling(size / 20), MathF.Floor(thickness / 2));
-
-    /// <summary>
     /// The baseline a run is drawn from: the top of its line on a whole pixel, and how far down the
     /// line it is on another.
     /// </summary>
     /// <remarks>
     /// Measured. Rounding the two together puts the text of every other line with a <c>&lt;sup&gt;</c>
-    /// in it a pixel low, such a line being a third of a pixel taller than a whole number.
+    /// in it a pixel low, such a line being a third of a pixel taller than a whole number. In an inline
+    /// element it is the outermost one that goes on a whole pixel, and what is in it moves along, so
+    /// text raised by half a pixel comes out a row lower there than it does beside that element.
     /// </remarks>
-    static float Baseline(LineBox line, TextRun run) =>
-        Snap(line.Bounds.Y) + Snap(run.Y - line.Bounds.Y);
+    static float Baseline(LineBox line, TextRun run)
+    {
+        var baseline = run.Y - line.Bounds.Y;
+
+        if (run.Backdrops is {Count: > 0} backdrops)
+        {
+            var outer = baseline + backdrops[^1].Offset;
+            baseline += Snap(outer) - outer;
+        }
+
+        return Snap(line.Bounds.Y) + Snap(baseline);
+    }
 
     static void PaintRun(Surface surface, TextRun run)
     {
@@ -3961,145 +3972,5 @@ static class PdfPainter
             run.Style.FontSize,
             run.Text,
             glyphs);
-
-        PaintDecorations(surface, run);
-    }
-
-    /// <summary>
-    /// Draws whichever of the three rules <paramref name="run"/> asks for.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// Every position and thickness comes from the font's own tables rather than from a fraction
-    /// of the size, which is what puts the underline clear of the descenders in one face and tight
-    /// under the baseline in another. Each is rounded to a whole pixel, and each was checked
-    /// against Chrome's own render: at 16px Liberation Sans the underline lands one pixel below
-    /// the baseline, the strike five above it and the overline fifteen above it, and all three
-    /// agree.
-    /// </para>
-    /// <para>
-    /// The overline is the one with no metric of its own. It sits on the top of the em box — the
-    /// rounded ASCENT above the baseline — with the underline's thickness, since no table carries
-    /// an overline geometry and that is where a browser puts it.
-    /// </para>
-    /// <para>
-    /// All three take <see cref="ComputedStyle.DecorationColor"/>, which inherits alongside the
-    /// decoration itself and falls back to the run's own colour when nobody named one. The
-    /// remaining difference from a browser is narrower than it was and still there:
-    /// <c>text/decorations</c> measures it — decorations are inherited here rather than propagated,
-    /// so a nested span that names its own COLOUR and no decoration keeps the ancestor's rule and
-    /// the ancestor's colour, which is right, while one that names its own <c>color</c> alone draws
-    /// the rule in the child's colour where a browser keeps the declaring element's.
-    /// </para>
-    /// <para>
-    /// The four rule styles are measured rather than derived, and none of the numbers is obvious.
-    /// See <c>text/decoration_style</c>'s notes: a double rule is two lines separated by twice their
-    /// thickness, and a patterned rule is drawn at TWICE the solid thickness, centred on it.
-    /// </para>
-    /// </remarks>
-    static void PaintDecorations(Surface surface, TextRun run)
-    {
-        var decorations = run.Style.Decorations;
-
-        if (decorations == TextDecorations.None)
-        {
-            return;
-        }
-
-        var size = run.Style.FontSize;
-        var face = run.Face;
-
-        // `text-decoration-thickness` replaces the resolved thickness for every one of the three
-        // rules, and `text-underline-offset` moves only the underline — which is what the property
-        // is named after and is the whole of its scope.
-        var thickness = run.Style.DecorationThickness ?? ResolvedThickness(size);
-
-        if (decorations.HasFlag(TextDecorations.Underline))
-        {
-            // A declared `text-underline-offset` REPLACES the resolved position rather than adding
-            // to it. Measured: at 20px the resolved position is one pixel below the baseline, and
-            // `text-underline-offset: 6px` puts the rule six below rather than seven. CSS describes
-            // the property as an offset from the initial position, which reads as additive and is
-            // not what the browser draws.
-            Rule(
-                run.Y + (run.Style.UnderlineOffset ?? UnderlinePosition(size, thickness)),
-                thickness);
-        }
-
-        if (decorations.HasFlag(TextDecorations.Overline))
-        {
-            Rule(run.Y - MathF.Round(face.Ascent(size)) - thickness, thickness);
-        }
-
-        if (decorations.HasFlag(TextDecorations.LineThrough))
-        {
-            // Its POSITION is the font's — `OS/2.yStrikeoutPosition` — and its thickness is the
-            // same resolved one the other two use. Only the position is a property of the face: a
-            // strike has to cross the glyphs at the height that face was designed for, where a
-            // thickness is the browser's choice.
-            Rule(run.Y - face.StrikeoutOffset(size) - thickness, thickness);
-        }
-
-        void Rule(float top, float thickness)
-        {
-            var color = run.Style.DecorationColor ?? run.Style.Color;
-
-            switch (run.Style.DecorationStyle)
-            {
-                case BorderStyleKind.Double:
-                    // Two rules of the drawn thickness, separated by twice it — so a 1px underline
-                    // at baseline+1 puts its second line at baseline+4. Measured; the arithmetic
-                    // that puts them 2px apart is a rule thinner than the gap, which is not what
-                    // Chrome draws.
-                    Band(run.X, top, run.Width, thickness, color);
-                    Band(run.X, top + 3 * thickness, run.Width, thickness, color);
-                    return;
-
-                case BorderStyleKind.Dashed:
-                case BorderStyleKind.Dotted:
-                    Patterned(top, thickness, color, run.Style.DecorationStyle);
-                    return;
-
-                default:
-                    Band(run.X, top, run.Width, thickness, color);
-                    return;
-            }
-        }
-
-        // Every piece of every rule goes through here, so the decoration's own alpha is applied in
-        // one place. It is the decoration's rather than the text's: an element that declares a
-        // translucent underline and then a different `color` for its words draws the rule at the
-        // opacity the rule was given.
-        void Band(float x, float top, float width, float thickness, Color color)
-        {
-            using var paint = Krilla.Paint.Solid(color);
-
-            using var path = PdfPath.Rectangle(Rectangle.FromSize(x, top, width, thickness));
-            surface.SetFill(new Fill(paint, run.Style.DecorationAlpha)).DrawPath(path);
-        }
-
-        // A patterned rule is drawn at TWICE the thickness a solid one gets, which is measured
-        // rather than derived: Chrome's dashes are six pixels long with four-pixel gaps under a
-        // 1px underline, and both numbers are multiples of two rather than of one. Blink's own
-        // pattern is three widths on and two off for a dash, and one width on and one off for a
-        // dot, which those numbers satisfy exactly at a width of two.
-        void Patterned(float top, float thickness, Color color, BorderStyleKind kind)
-        {
-            var width = thickness * 2;
-            var dash = kind == BorderStyleKind.Dashed ? width * 3 : width;
-            var gap = kind == BorderStyleKind.Dashed ? width * 2 : width;
-
-            // Centred on the solid rule's position rather than hanging below it, so the extra
-            // thickness is taken half from each side. Floored onto a whole row, because the browser
-            // is drawing on the pixel grid and a rule half a row down is two rows of grey where it
-            // should be one of black.
-            var band = MathF.Floor(top - (width - thickness) / 2);
-
-            for (var x = run.X; x < run.X + run.Width; x += dash + gap)
-            {
-                var length = MathF.Min(dash, run.X + run.Width - x);
-                Band(x, band, length, width, color);
-            }
-        }
     }
 }

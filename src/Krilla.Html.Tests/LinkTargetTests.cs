@@ -59,6 +59,29 @@ public class LinkTargetTests
             .That(await Target("<div style='height: 1040px'></div><p>text <span id=t>target</span></p>"))
             .IsEqualTo((1, 30, 11));
 
+    /// <summary>The corner of the paper, wherever the link is.</summary>
+    [Test]
+    [Arguments("#")]
+    [Arguments("#top")]
+    [Arguments("#TOP")]
+    public async Task TheTopOfTheDocument(string href) =>
+        await Assert
+            .That(await Target("<div style='height: 1100px'></div><p>text</p>", href))
+            .IsEqualTo((0, 0, 0));
+
+    [Test]
+    public async Task AnElementCalledTop() =>
+        await Assert
+            .That(await Target("<p>text <span id=top>target</span></p>", "#top"))
+            .IsEqualTo((0, 30, 27));
+
+    [Test]
+    public async Task AnEncodedId()
+    {
+        await Assert.That(await Target("<p>text <span id='café'>target</span></p>", "#caf%C3%A9")).IsEqualTo((0, 30, 27));
+        await Assert.That(await Target("<p>text <span id='a b'>target</span></p>", "#a%20b")).IsEqualTo((0, 30, 27));
+    }
+
     [Test]
     public async Task NothingForAnElementThatIsNotThere()
     {
@@ -67,7 +90,7 @@ public class LinkTargetTests
     }
 
     /// <summary>Page, and the point on it in CSS pixels from the top left.</summary>
-    static async Task<(int Page, int X, int Y)?> Target(string body)
+    static async Task<(int Page, int X, int Y)?> Target(string body, string href = "#t")
     {
         var pdf = await HtmlConverter.ConvertAsync(
             $$"""
@@ -76,7 +99,7 @@ public class LinkTargetTests
                 html, body, p { margin: 0; padding: 0; }
                 p, div { font: 16px/24px "Liberation Sans"; }
               </style></head>
-              <body><p><a href="#t">link</a></p>{{body}}</body></html>
+              <body><p><a href="{{href}}">link</a></p>{{body}}</body></html>
               """,
             CorpusRunner.Options());
 

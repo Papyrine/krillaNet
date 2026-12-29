@@ -53,7 +53,7 @@ What each row is for:
 
 611 pixels differ and none of them is this feature: one or two on each corner of the bevelled
 rules, a few on the list markers' antialiased circles, and the rest glyph edges among the corpus's
-unattributed residuals — most of them in the first `<font>` paragraph, which carries six sizes on
+residuals `text/kerning` measures — most of them in the first `<font>` paragraph, which carries six sizes on
 three lines.
 
 ## What to look at when it moves
@@ -68,6 +68,6 @@ bullet where a letter belongs is `type` losing to the user agent's own `list-sty
 
 | Reference (Chrome) | Krilla.Html |
 | --- | --- |
-| **Page 1** | **Page 1. AE 0.0007 · SSIM 0.9999** |
+| **Page 1** | **Page 1. AE 0.0002 · SSIM 1.0000** |
 | <img src="reference_0001.png" width="480"> | <img src="result%23page_0001.verified.png" width="480"> |
 

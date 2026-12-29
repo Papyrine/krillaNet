@@ -14,13 +14,12 @@ background of the next one covered it.
 - **`#fract` and `#fractoff`** have a width and an offset with a fraction, which are rounded down.
 - **`#inner`, `#text` and `#big`** are inside the box. One gets no further than the middle.
 
-The pixels that differ are the edges of the rounded corners, by up to 14 levels, the bullets in `#li`,
-and the ring in `#trans`, by 1.
+The pixels that differ are the bullets in `#li`, by up to 4 levels, and the rounded corners, by 1.
 
 **Boxes**: 221 matched, worst offset 0.00px, worst size 0.00px.
 
 | Reference (Chrome) | Krilla.Html |
 | --- | --- |
-| **Page 1** | **Page 1. AE 0.0012 · SSIM 1.0000** |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
 | <img src="reference_0001.png" width="480"> | <img src="result%23page_0001.verified.png" width="480"> |
 

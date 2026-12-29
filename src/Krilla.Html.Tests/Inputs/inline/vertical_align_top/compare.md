@@ -11,12 +11,10 @@ They are aligned after everything else, with whatever height that has come to.
   and the first of two that are equal.
 - **`#tsup` and `#tsupbox`** are in a raised element, which makes no difference.
 
-In `#tboxline` and `#bboxline` the text after the box is 1/64 of a pixel out.
-
 **Boxes**: 202 matched, worst offset 0.00px, worst size 0.00px.
 
 | Reference (Chrome) | Krilla.Html |
 | --- | --- |
-| **Page 1** | **Page 1. AE 0.0002 · SSIM 1.0000** |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
 | <img src="reference_0001.png" width="480"> | <img src="result%23page_0001.verified.png" width="480"> |
 

@@ -48,6 +48,43 @@ sealed class LayoutBox
     public bool IsAnonymous { get; init; }
 
     /// <summary>
+    /// Whether this stands for an inline element, or an image on a line, that is painted apart from the
+    /// text around it.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// An inline element has no box, only what it puts on the lines of the block it is in. One that is
+    /// positioned or faded has to be moved, faded and stacked as a whole, and this is that whole. It is
+    /// not in <see cref="Children"/>, which describe the flow. The block has it in
+    /// <see cref="Apart"/>, and <see cref="AbsoluteLayout"/> fills it in once flow has finished: its
+    /// share of each line in <see cref="Lines"/>, and the blocks, floats and absolute boxes declared in
+    /// it, which the block still has as well.
+    /// </para>
+    /// <para>
+    /// <see cref="BorderBox"/> goes round all of it, and <see cref="ContentBox"/> is what an absolute
+    /// box in it is placed against.
+    /// </para>
+    /// </remarks>
+    public bool IsInline { get; init; }
+
+    /// <summary>
+    /// The innermost inline element painted apart that this box is in, short of the block round both.
+    /// </summary>
+    public LayoutBox? Within { get; init; }
+
+    /// <summary>
+    /// The inline elements painted apart in this box, except those inside another of them.
+    /// </summary>
+    public List<LayoutBox> Apart { get; } = [];
+
+    /// <summary>
+    /// Whether a child, a float or an absolute box of this one is painted with it, rather than with an
+    /// inline element between the two.
+    /// </summary>
+    public bool Paints(LayoutBox inner) =>
+        ReferenceEquals(inner.Within, IsInline ? this : null);
+
+    /// <summary>
     /// Whether this is the root element's box.
     /// </summary>
     /// <remarks>
@@ -162,6 +199,12 @@ sealed class LayoutBox
     /// geometry the corpus compares against.
     /// </remarks>
     public ListMarker? Marker { get; init; }
+
+    /// <summary>
+    /// The image an item has for a marker, where layout put it, when it is <c>outside</c>. An
+    /// <c>inside</c> one is on the item's first line.
+    /// </summary>
+    public InlineImage? MarkerImage { get; set; }
 
     /// <summary>
     /// The grid lines a collapsed table paints, or null for every other box.
@@ -379,7 +422,7 @@ sealed class LayoutBox
 
         foreach (var line in Lines)
         {
-            foreach (var atomic in line.Boxes)
+            foreach (var atomic in line.AllBoxes())
             {
                 foreach (var descendant in atomic.Descendants())
                 {
@@ -413,6 +456,7 @@ sealed class LayoutBox
         ContentBox = ContentBox.Offset(dx, dy);
 
         Marker?.Translate(dx, dy);
+        MarkerImage = MarkerImage?.Offset(dx, dy);
 
         // Neither of these is a box, so nothing below reaches them. A collapsed table's rules
         // belong to the table rather than to its cells, and left behind they are drawn wherever

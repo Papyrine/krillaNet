@@ -357,7 +357,11 @@ static class PresentationalHints
     /// </remarks>
     static void Rule(Hints hints)
     {
-        hints.Colour("color", "color", "background-color");
+        // The rule is grey already, so it is the background that shows whether anything read the value.
+        if (hints.Colour("color", "background-color") is {} colour)
+        {
+            hints.Set("color", colour, replacing: gray);
+        }
 
         if (hints.Raw("size") is not {} declared)
         {
@@ -788,29 +792,31 @@ static class PresentationalHints
         /// the legacy reading of its hex digits where it did not, and a report where only the
         /// legacy parse's reading of other characters would name one.
         /// </summary>
-        public void Colour(string attribute, params string[] properties)
+        /// <returns>The legacy reading, where that is what was applied.</returns>
+        public string? Colour(string attribute, string property)
         {
             if (Raw(attribute) is not {} raw)
             {
-                return;
+                return null;
             }
 
-            if (Legacy(raw) is {} legacy)
+            var legacy = Legacy(raw);
+
+            if (legacy is not null)
             {
-                foreach (var property in properties)
-                {
-                    Set(property, legacy);
-                }
+                Set(property, legacy);
             }
 
             // Still empty is a value nothing here could read. An author rule winning leaves it
             // non-empty, so the two cases stay apart without either being tested for.
             if (Reporting &&
                 LegacyOnly(raw) &&
-                Declared(properties[0]).Length == 0)
+                Declared(property).Length == 0)
             {
                 Report(attribute, raw);
             }
+
+            return legacy;
         }
 
         public void Report(string attribute, string value) =>

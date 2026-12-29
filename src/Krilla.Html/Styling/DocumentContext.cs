@@ -72,6 +72,25 @@ sealed class DocumentContext :
         ++boxes;
 
     /// <summary>
+    /// The box whose content is being collected, or the inline element painted apart whose is.
+    /// </summary>
+    public LayoutBox? Holder { get; set; }
+
+    /// <summary>The second of those, or null.</summary>
+    public LayoutBox? Within
+    {
+        get
+        {
+            if (Holder is {IsInline: true})
+            {
+                return Holder;
+            }
+
+            return null;
+        }
+    }
+
+    /// <summary>
     /// The column widths collected while one table's children are being walked, and the definitions
     /// they came from.
     /// </summary>

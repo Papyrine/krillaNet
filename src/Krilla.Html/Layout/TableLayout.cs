@@ -461,10 +461,9 @@ static class TableLayout
     /// Decides how tall each row is.
     /// </summary>
     /// <remarks>
-    /// Cells spanning one row settle it; a cell spanning several can only widen the rows it covers
-    /// if they cannot already hold it, and the shortfall is then shared equally between them.
-    /// Equally rather than proportionally, which is the opposite of the column rule and is what
-    /// Chrome does — measured, not assumed.
+    /// Cells spanning one row settle it. A cell spanning several makes the rows it covers taller only
+    /// where they cannot already hold it, which <see cref="StretchSpanned"/> does. Of two such cells one
+    /// inside the other goes first, and otherwise the higher.
     /// </remarks>
     static void SetRowHeights(TableGrid grid, CellHeight[] natural, float spacingY)
     {
@@ -527,28 +526,23 @@ static class TableLayout
             }
         }
 
-        for (var index = 0; index < grid.Cells.Count; index++)
+        var spanning = grid.Cells
+            .Select((cell, index) => (Cell: cell, Height: natural[index]))
+            .Where(_ => _.Cell.RowSpan > 1)
+            .OrderBy(_ => _.Cell.Row + _.Cell.RowSpan)
+            .ThenByDescending(_ => _.Cell.Row)
+            .ToList();
+
+        var starting = spanning
+            .Select(_ => grid.Rows[_.Cell.Row])
+            .ToHashSet();
+
+        foreach (var (cell, height) in spanning)
         {
-            var cell = grid.Cells[index];
-            if (cell.RowSpan == 1)
-            {
-                continue;
-            }
-
-            var available = SpannedHeight(grid, cell, spacingY);
-            var wanted = natural[index].Used + Offset(grid, cell, natural[index]);
-
-            if (wanted <= available)
-            {
-                continue;
-            }
-
-            var extra = (wanted - available) / cell.RowSpan;
-
-            for (var row = cell.Row; row < cell.Row + cell.RowSpan; row++)
-            {
-                grid.Rows[row].Height += extra;
-            }
+            StretchSpanned(
+                grid.Rows.GetRange(cell.Row, cell.RowSpan),
+                height.Used + Offset(grid, cell, height) - SpannedHeight(grid, cell, spacingY),
+                starting);
         }
 
         // A group's own height is the least it may be, like a row's. A percentage waits for
@@ -560,6 +554,53 @@ static class TableLayout
                 Stretch(section, section.Group!.Style.Height.Value - SectionHeight(section, spacingY), spacingY);
             }
         }
+    }
+
+    /// <summary>
+    /// Shares what a cell spanning several rows needs beyond their height among them.
+    /// </summary>
+    /// <remarks>
+    /// Measured, and <c>table/rowspan_heights</c> keeps it. It all goes to the rows another spanning
+    /// cell starts in, the first of these rows apart. With none of those it goes to the rows with some
+    /// height, in proportion to it, and only to those that declared none where there are any. Rows
+    /// with nothing in them get nothing, unless they all are, and then the last has it.
+    /// </remarks>
+    /// <param name="rows">The rows the cell covers.</param>
+    /// <param name="extra">What they are short of.</param>
+    /// <param name="starting">Every row a spanning cell starts in.</param>
+    static void StretchSpanned(List<TableRow> rows, float extra, HashSet<TableRow> starting)
+    {
+        if (extra <= 0)
+        {
+            return;
+        }
+
+        var starts = rows
+            .Skip(1)
+            .Where(starting.Contains)
+            .ToList();
+
+        if (starts.Count > 0)
+        {
+            Grow(starts, extra, starts.ConvertAll(_ => 1f));
+            return;
+        }
+
+        var growing = rows.FindAll(_ => _.Height > 0);
+
+        if (growing.Count == 0)
+        {
+            rows[^1].Height += extra;
+            return;
+        }
+
+        // There is nothing yet for a percentage to be of, so a row with one has declared nothing.
+        if (growing.Exists(_ => _ is {IsFixed: false} or {Percentage: > 0}))
+        {
+            growing = growing.FindAll(_ => _ is {IsFixed: false} or {Percentage: > 0});
+        }
+
+        Grow(growing, extra, growing.ConvertAll(_ => _.Height));
     }
 
     /// <summary>
@@ -766,6 +807,12 @@ static class TableLayout
     /// </remarks>
     static bool Aligns(TableCell cell) =>
         cell.Box.Style.VerticalAlign == VerticalAlignKind.Baseline;
+
+    /// <summary>Whether a box holds anything that is not absolutely positioned.</summary>
+    static bool HasFlow(LayoutBox box) =>
+        box.Inlines.Count > 0 ||
+        box.Floats.Count > 0 ||
+        box.Children.Exists(_ => !_.IsAnonymous || _.Empties.Count > 0 || HasFlow(_));
 
     /// <summary>How far down a cell's content is moved inside the space its row gives it.</summary>
     static float Offset(TableGrid grid, TableCell cell, CellHeight height)
@@ -1020,7 +1067,9 @@ static class TableLayout
                 // Against the ROW's baseline rather than against its edges, and the quantity is
                 // the whole border-box top of the cell rather than the room its padding leaves —
                 // which is why this one does not go through `room` at all.
-                VerticalAlignKind.Baseline => Offset(grid, cell, natural[index]),
+                // A cell with nothing in flow has nothing to align, which shows where an absolute
+                // box in it is.
+                VerticalAlignKind.Baseline when HasFlow(cell.Box) => Offset(grid, cell, natural[index]),
                 _ => 0
             };
 
