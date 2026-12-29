@@ -20,8 +20,46 @@ static class SelectorPath
         }
 
         segments.Reverse();
-        return string.Join(" > ", segments);
+        return string.Join(separator, segments);
     }
+
+    /// <summary>
+    /// The path for what one of <paramref name="element"/>'s pseudo-elements generates, which is one
+    /// step further on and names no element.
+    /// </summary>
+    public static string For(IElement element, string pseudo) =>
+        $"{For(element)}{separator}::{pseudo}";
+
+    /// <summary>Whether a path is an element's, rather than that of something made up inside one.</summary>
+    public static bool IsElement(string path) =>
+        !path.EndsWith(separator, StringComparison.Ordinal) &&
+        !path.Contains($"{separator}::", StringComparison.Ordinal);
+
+    /// <summary>The path of the element that something on a line belongs to.</summary>
+    public static string Owner(string path)
+    {
+        if (IsElement(path))
+        {
+            return path;
+        }
+
+        return Parent(path)!;
+    }
+
+    /// <summary>The path one step out, or null at the root.</summary>
+    public static string? Parent(string path)
+    {
+        var cut = path.LastIndexOf(separator, StringComparison.Ordinal);
+
+        if (cut < 0)
+        {
+            return null;
+        }
+
+        return path[..cut];
+    }
+
+    const string separator = " > ";
 
     static string Segment(IElement element)
     {

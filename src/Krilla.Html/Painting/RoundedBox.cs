@@ -107,6 +107,25 @@ readonly record struct RoundedBox(
             (MathF.Max(0, BottomRight.X - right), MathF.Max(0, BottomRight.Y - bottom)),
             (MathF.Max(0, BottomLeft.X - left), MathF.Max(0, BottomLeft.Y - bottom)));
 
+    /// <summary>
+    /// This shape moved outwards by the same distance all round, which is an edge of an outline. A
+    /// square corner stays square.
+    /// </summary>
+    public RoundedBox Grow(float x, float y)
+    {
+        return new(Corner(TopLeft), Corner(TopRight), Corner(BottomRight), Corner(BottomLeft));
+
+        (float X, float Y) Corner((float X, float Y) radius)
+        {
+            if (radius.X <= 0 || radius.Y <= 0)
+            {
+                return (0, 0);
+            }
+
+            return (MathF.Max(0, radius.X + x), MathF.Max(0, radius.Y + y));
+        }
+    }
+
     RoundedBox Scaled(float factor) =>
         new(
             (TopLeft.X * factor, TopLeft.Y * factor),

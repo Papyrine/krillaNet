@@ -1,0 +1,11 @@
+.f { width: 190px; height: 64px; margin: 0 0 6px; background: #eeeeee; overflow: hidden; }
+.f:nth-child(4n+2) { margin: -70px 0 6px 196px; }
+.f:nth-child(4n+3) { margin: -70px 0 6px 392px; }
+.f:nth-child(4n) { margin: -70px 0 6px 588px; }
+p, table { margin: 0; background: #ccddcc; }
+b, i { font-style: normal; font-weight: 400; background: #cc6677; }
+mark { background: #ffee88; }
+.g::before { content: "a"; }
+.h::before { content: "a"; vertical-align: super; font-size: 10px; }
+.k { background: #cc6677; }
+#tbare b, #tel b, #toutback b, #bbare b, #bel b, #boutback b { background: none; }

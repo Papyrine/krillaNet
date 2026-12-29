@@ -20,7 +20,7 @@ sealed class ImageStore(
     FontSet? fonts = null)
     : IDisposable
 {
-    readonly Dictionary<string, ImageData?> cache = new(StringComparer.Ordinal);
+    readonly Dictionary<string, (ImageData? Image, string Reason)> cache = new(StringComparer.Ordinal);
 
     /// <summary>
     /// The drawings inline <c>&lt;svg&gt;</c> elements were read as, keyed by the element itself.
@@ -116,12 +116,7 @@ sealed class ImageStore(
                 markup = markup.Insert(4, " xmlns=\"http://www.w3.org/2000/svg\"");
             }
 
-            image = ImageData.Read(Encoding.UTF8.GetBytes(markup), inline: true);
-
-            if (image is {IsVector: true})
-            {
-                image.SvgOptions = SvgOptions;
-            }
+            image = Drawable(ImageData.Read(Encoding.UTF8.GetBytes(markup), inline: true));
         }
         catch (Exception exception) when (exception is FormatException or ArgumentException)
         {
@@ -154,20 +149,22 @@ sealed class ImageStore(
 
         if (cache.TryGetValue(source, out var cached))
         {
-            return cached;
+            reason = cached.Reason;
+            return cached.Image;
         }
 
         ImageData? image = null;
 
         try
         {
-            if (resolver(source) is {} bytes)
+            if (resolver(source) is {} bytes &&
+                ImageData.Read(bytes) is {} read)
             {
-                image = ImageData.Read(bytes);
+                image = Drawable(read);
 
-                if (image is {IsVector: true})
+                if (image is null)
                 {
-                    image.SvgOptions = SvgOptions;
+                    reason = "could not be decoded, so no box was generated";
                 }
             }
         }
@@ -183,8 +180,28 @@ sealed class ImageStore(
             image = null;
         }
 
-        cache[source] = image;
+        cache[source] = (image, reason);
         return image;
+    }
+
+    /// <summary>
+    /// The image, or null where it says it is one and what follows cannot be read.
+    /// </summary>
+    ImageData? Drawable(ImageData? image)
+    {
+        if (image is {IsVector: true})
+        {
+            image.SvgOptions = SvgOptions;
+        }
+
+        if (image is null ||
+            image.CanDraw())
+        {
+            return image;
+        }
+
+        image.Dispose();
+        return null;
     }
 
     /// <summary>
@@ -324,7 +341,7 @@ sealed class ImageStore(
     /// <inheritdoc />
     public void Dispose()
     {
-        foreach (var image in cache.Values)
+        foreach (var (image, _) in cache.Values)
         {
             image?.Dispose();
         }

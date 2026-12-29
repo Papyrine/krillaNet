@@ -22,7 +22,7 @@
 /// out of that territory until UAX #14 is worth implementing.
 /// </para>
 /// </remarks>
-static class InlineLayout
+static partial class InlineLayout
 {
     /// <summary>
     /// Lays out <paramref name="box"/>'s inline content into lines
@@ -46,7 +46,7 @@ static class InlineLayout
         var tokens = Tokenize(box.Inlines, fonts, contentWidth, containingHeight: contentHeight);
 
         // A `<wbr>` with nothing beside it makes a line, though it puts nothing on one.
-        var isBare = tokens.All(_ => _.Kind == TokenKind.Empty || Collapses(_));
+        var isBare = tokens.All(_ => TakesNoRoom(_) || Collapses(_));
 
         if (isBare &&
             !box.Inlines.Any(_ => _.SoftBreak))
@@ -58,13 +58,7 @@ static class InlineLayout
         // the band from the start edge rather than shifting it, so alignment still measures against
         // the room the line actually has. A negative value widens it the other way, hanging the
         // first line outside the content box.
-        //
-        // An `inside` list marker narrows the first line exactly as `text-indent` does, and for
-        // the same reason: it occupies the start of that line and nothing else. Adding the two
-        // rather than choosing between them is what a browser does — an indented inside list item
-        // starts its text past both.
-        var marker = ListMarkers.Reserved(box, fonts);
-        var indent = box.Style.TextIndent.Resolve(contentWidth) + marker;
+        var indent = box.Style.TextIndent.Resolve(contentWidth);
 
         var unbreakable = UnbreakableWidths(tokens);
         var y = 0f;
@@ -73,7 +67,7 @@ static class InlineLayout
         do
         {
             start = LayoutLine(start);
-            (indent, marker) = (0, 0);
+            indent = 0;
         } while (start.Index < tokens.Count);
 
         return y;
@@ -104,16 +98,8 @@ static class InlineLayout
                 var overflows = box.Style.Wraps &&
                                 line.Width > band.Width + Opening.Slop;
 
-                // An `inside` marker with no room for a word after it has the line to itself.
-                if (overflows &&
-                    marker > 0)
-                {
-                    line = new([], 0, from, false);
-                    overflows = false;
-                }
-
                 if (!opening.IsOpen &&
-                    (overflows || !opening.IsTallEnough(LineHeight(box, line.Tokens, fonts))))
+                    (overflows || !opening.IsTallEnough(LineHeight(box, line, fonts))))
                 {
                     continue;
                 }
@@ -123,7 +109,7 @@ static class InlineLayout
                     y = opening.Top - contentY;
                 }
 
-                Flush(box, line.Tokens, line.Width, band, fonts, ref y, line.Forced, line.EndedBy);
+                Flush(box, line.Tokens, line.Width, band, (contentX, contentY), fonts, ref y, line.Forced, line.EndedBy);
                 box.Lines[^1].Shift = opening.Left - contentX;
                 return line.Next;
             }
@@ -142,9 +128,16 @@ static class InlineLayout
 
             var x = band.Left + Slack(box.Style.TextAlign, band.Width);
 
-            foreach (var token in tokens.Skip(from).Where(_ => _.Kind == TokenKind.Empty))
+            foreach (var token in tokens.Skip(from))
             {
-                box.Lines[^1].Marks.Add(new(token.Selector, new(x, y, 0, 0), y, null));
+                if (token is {Kind: TokenKind.Anchor, Box: {} anchored})
+                {
+                    anchored.StaticPosition = (contentX + (anchored.Style.WasInline ? x : 0), contentY + y);
+                }
+                else if (token.Kind == TokenKind.Empty)
+                {
+                    box.Lines[^1].Marks.Add(new(token.Selector, new(x, y, 0, 0), y, token.Backdrops));
+                }
             }
         }
     }
@@ -165,6 +158,10 @@ static class InlineLayout
     static bool Collapses(Token token) =>
         token.Kind == TokenKind.Space &&
         !token.Style.PreservesSpaces;
+
+    /// <summary>Whether a token is something on the line that has no width and makes no line.</summary>
+    static bool TakesNoRoom(Token token) =>
+        token.Kind is TokenKind.Empty or TokenKind.Anchor;
 
     /// <summary>
     /// Where a line starts: a token, and what is left of it when the line before was cut inside it.
@@ -226,7 +223,7 @@ static class InlineLayout
                 return new(current, currentWidth, new(index + 1, null), true, token);
             }
 
-            if (token.Kind == TokenKind.Empty)
+            if (TakesNoRoom(token))
             {
                 (pendingSpace is null ? current : held).Add(token);
                 continue;
@@ -582,7 +579,7 @@ static class InlineLayout
                         !Offers(tokens[index + 1]);
 
             isLast |= !joins;
-            isLast &= token.Kind is TokenKind.Space or TokenKind.Edge or TokenKind.Empty;
+            isLast &= token.Kind is TokenKind.Space or TokenKind.Edge || TakesNoRoom(token);
 
             if (!isLast ||
                 !Collapses(token))
@@ -652,7 +649,7 @@ static class InlineLayout
 
         foreach (var token in Tokenize(items, fonts, 0, measuring: true, containingHeight))
         {
-            if (token.Kind == TokenKind.Empty)
+            if (TakesNoRoom(token))
             {
                 continue;
             }
@@ -792,6 +789,12 @@ static class InlineLayout
                 continue;
             }
 
+            if (item.Anchor is {} anchored)
+            {
+                tokens.Add(new(item.Style, face, 0, TokenKind.Anchor, Box: anchored));
+                continue;
+            }
+
             // An inline element's opening or closing edge. It carries no text and takes the
             // advance its padding and border ask for, which is what pushes the words after it
             // along — the whole reason this is a layout concern rather than a painting one.
@@ -845,6 +848,22 @@ static class InlineLayout
             if (item.SoftBreak)
             {
                 breakable = true;
+                continue;
+            }
+
+            if (item.ListMarker is {} counter)
+            {
+                var (width, gap) = ListMarkers.Advance(item.Style, face, counter);
+
+                tokens.Add(new(item.Style, face, width, TokenKind.Marker, BreaksBefore: true));
+
+                if (gap is {} space)
+                {
+                    tokens.Add(new(item.Style, face, space, TokenKind.Space, Marker: MarkerPlacement.Inside));
+                }
+
+                breakable = false;
+                spaced = gap is not null;
                 continue;
             }
 
@@ -1291,13 +1310,11 @@ static class InlineLayout
                 Selector: item.Selector, Link: item.Link, MinWidth: minimum + horizontal);
         }
 
-        var available = Math.Max(0, contentWidth - horizontal);
-
         // Always an assigned width, never the ordinary horizontal resolution: that path reads
         // `margin: auto` as a request to centre, which is what it means for a block in flow and
         // not what it means here — an auto margin on an inline-block is zero.
-        var assigned = BlockLayout.ShrinkToFit(box, available, fonts, containingHeight) ??
-                       Declared(style, available);
+        var assigned = BlockLayout.ShrinkToFit(box, contentWidth, fonts, containingHeight) ??
+                       Declared(style, contentWidth);
 
         // The containing height goes down with the width, so an inline-block's own percentage
         // height resolves against the block that holds the line — measured: a 50% one inside a
@@ -1306,14 +1323,10 @@ static class InlineLayout
             box,
             0,
             0,
-            available,
+            contentWidth,
             fonts,
             assigned,
             containingHeight: containingHeight);
-
-        // Again, because a percentage offset is of the containing block's whole width and the
-        // layout above was given what the margins leave of it.
-        BlockLayout.Relocate(box, contentWidth, containingHeight);
 
         box.Translate(marginLeft - box.BorderBox.X, marginTop - box.BorderBox.Y);
 
@@ -1326,63 +1339,26 @@ static class InlineLayout
             Selector: item.Selector,
             Link: item.Link,
             Box: box,
-            Baseline: LastBaseline(box) ?? height + marginTop + marginBottom,
+            Baseline: BoxBaseline.Last(box) ?? height + marginTop + marginBottom,
             MinWidth: minimum + horizontal);
     }
 
     /// <summary>
-    /// The border-box width a declared <c>width</c> asks for, or null when it is auto.
+    /// The border-box width a declared <c>width</c> asks for, or null when it is auto or on a table,
+    /// which works its own out.
     /// </summary>
-    static float? Declared(ComputedStyle style, float available)
+    static float? Declared(ComputedStyle style, float containingWidth)
     {
-        if (style.Width.ResolveOrNull(available) is { } width)
+        if (style.Display != DisplayKind.Table &&
+            style.Width.ResolveOrNull(containingWidth) is { } width)
         {
             // Under `border-box` the declaration is already the border box, and a declaration
             // narrower than the surround leaves the box as narrow as its own padding allows.
-            var surround = style.SurroundX(available);
-            return BlockLayout.Clamp(style.ContentSize(width, surround), style, available, surround) + surround;
+            var surround = style.SurroundX(containingWidth);
+            return BlockLayout.Clamp(style.ContentSize(width, surround), style, containingWidth, surround) + surround;
         }
 
         return null;
-    }
-
-    /// <summary>
-    /// The baseline an <c>inline-block</c> aligns on, measured down from its margin-box top, or
-    /// null when it has no in-flow line box to take one from.
-    /// </summary>
-    /// <remarks>
-    /// The LAST line box, not the first: a two-line inline-block sits with its second line on the
-    /// text baseline beside it, which is why one in a sentence pushes the line's top up rather
-    /// than hanging below.
-    ///
-    /// In-flow only. A float is out of flow and offers no baseline, and a nested atomic inline
-    /// sits inside a line that has already been counted, so descending into either would take a
-    /// baseline from a box that does not own one.
-    /// </remarks>
-    static float? LastBaseline(LayoutBox box)
-    {
-        float? baseline = null;
-        var lowest = float.NegativeInfinity;
-
-        Walk(box);
-        return baseline;
-
-        void Walk(LayoutBox current)
-        {
-            foreach (var line in current.Lines)
-            {
-                if (line.Bounds.Bottom >= lowest)
-                {
-                    lowest = line.Bounds.Bottom;
-                    baseline = line.Bounds.Y + line.Baseline;
-                }
-            }
-
-            foreach (var child in current.Children)
-            {
-                Walk(child);
-            }
-        }
     }
 
     /// <summary>
@@ -1394,6 +1370,7 @@ static class InlineLayout
         List<Token> tokens,
         float width,
         Band band,
+        (float X, float Y) origin,
         FontSet fonts,
         ref float y,
         bool forced,
@@ -1404,7 +1381,8 @@ static class InlineLayout
         // separation. One inside an element that ends with the line has that element's edge after it.
         for (var index = tokens.Count - 1; index >= 0; index--)
         {
-            if (tokens[index].Kind is TokenKind.Edge or TokenKind.Empty)
+            if (tokens[index].Kind == TokenKind.Edge ||
+                TakesNoRoom(tokens[index]))
             {
                 continue;
             }
@@ -1436,9 +1414,9 @@ static class InlineLayout
         }
 
         var line = new LineBox();
-        var strutFace = fonts.Resolve(box.Style.FontFamilies, box.Style.FontWeight, box.Style.Italic);
-        var (above, below, shifts) = LineExtents(box, tokens, strutFace);
-        var height = above + below;
+        var (root, levels, ended) = Align(box, tokens, endedBy, fonts);
+        var above = root.Above;
+        var height = above + root.Below;
 
         // The line box is the BAND, not the content box: beside a float a line starts where the
         // float ends and is only as wide as what is left. Alignment follows from that — a
@@ -1493,7 +1471,7 @@ static class InlineLayout
 
                 var outer = new Rect(
                     left + marginLeft,
-                    y + above + shifts[runStart] - replaced.Height + marginTop,
+                    y + above + levels[runStart].Offset - replaced.Height + marginTop,
                     ordinary ? replaced.Width - marginLeft - marginRight : marker,
                     replaced.Height - marginTop - marginBottom);
 
@@ -1515,7 +1493,7 @@ static class InlineLayout
                     ordinary,
                     replaced.Order));
 
-                Mark(replaced);
+                Mark(replaced, levels[runStart]);
                 x += replaced.Width;
                 runStart++;
                 continue;
@@ -1532,16 +1510,44 @@ static class InlineLayout
                 continue;
             }
 
+            // An `inside` marker and the space after it, which `ListMarkers` draws.
+            if (tokens[runStart] is {Kind: TokenKind.Marker} or {Kind: TokenKind.Space, Marker: MarkerPlacement.Inside})
+            {
+                x += tokens[runStart].Width;
+
+                if (tokens[runStart].Kind == TokenKind.Space)
+                {
+                    x += extra;
+                }
+
+                runStart++;
+                continue;
+            }
+
+            // One that was inline-level goes here on the line, level with the top of it. Any other goes
+            // under the line, or at the top of it with nothing before it there. Measured.
+            if (tokens[runStart] is {Kind: TokenKind.Anchor, Box: {} anchored})
+            {
+                var isUnder = tokens.Take(runStart).Any(_ => _.Kind != TokenKind.Edge && !TakesNoRoom(_));
+
+                anchored.StaticPosition = anchored.Style.WasInline
+                    ? (origin.X + x, origin.Y + y)
+                    : (origin.X, origin.Y + y + (isUnder ? height : 0));
+
+                runStart++;
+                continue;
+            }
+
             if (tokens[runStart].Kind == TokenKind.Empty)
             {
-                Mark(tokens[runStart]);
+                Mark(tokens[runStart], levels[runStart]);
                 runStart++;
                 continue;
             }
 
             if (tokens[runStart] is {Kind: TokenKind.Edge} edge)
             {
-                var baseline = y + above + shifts[runStart];
+                var baseline = y + above + levels[runStart].Offset;
                 var (top, bottom) = InlineMetrics.Extent(edge.Style, edge.Face, baseline);
 
                 // The margin is advance and nothing else: it sits outside the border box, before
@@ -1561,7 +1567,7 @@ static class InlineLayout
                     edge.Edge,
                     edge.Selector,
                     baseline,
-                    edge.Backdrops));
+                    Around(edge, levels[runStart])));
 
                 x += edge.Width;
                 runStart++;
@@ -1572,10 +1578,10 @@ static class InlineLayout
             // puts the whole tree where the line wants it: its own baseline onto the line's.
             if (tokens[runStart] is {Kind: TokenKind.Box, Box: {} inline} atomic)
             {
-                inline.Translate(x, y + above + shifts[runStart] - atomic.Baseline);
+                inline.Translate(x, y + above + levels[runStart].Offset - atomic.Baseline);
                 line.Boxes.Add(inline);
 
-                Mark(atomic);
+                Mark(atomic, levels[runStart]);
                 x += atomic.Width;
                 runStart++;
                 continue;
@@ -1628,12 +1634,12 @@ static class InlineLayout
                 tokens[runStart].Style,
                 tokens[runStart].Face,
                 x,
-                y + above + shifts[runStart],
+                y + above + levels[runStart].Offset,
                 runWidth,
                 tokens[runStart].Link,
                 glyphs,
                 tokens[runStart].Selector,
-                tokens[runStart].Backdrops,
+                Around(tokens[runStart], levels[runStart]),
                 tokens[runStart].Generated,
                 tokens[runStart].Order));
 
@@ -1643,31 +1649,37 @@ static class InlineLayout
 
         if (hyphen is {} trailing)
         {
-            line.Runs.Add(trailing with {X = x, Y = y + above + shifts[lastContent]});
+            line.Runs.Add(trailing with
+            {
+                X = x,
+                Y = y + above + levels[lastContent].Offset,
+                Backdrops = Around(tokens[lastContent], levels[lastContent])
+            });
         }
 
-        // The <br> that ended the line, where the line stopped and as tall as the block's own
-        // text. Measured: Chrome puts it at the end of the content rather than at the band's edge,
-        // so an empty line reports it at the start and a centred one at the end of the centred
+        // The <br> that ended the line, where the line stopped and as tall as the text of the element
+        // it is in. Measured: Chrome puts it at the end of the content rather than at the band's
+        // edge, so an empty line reports it at the start and a centred one at the end of the centred
         // text.
-        if (endedBy is {Selector: {} selector} ended)
+        if (endedBy is {Selector: {} selector} token)
         {
-            var size = box.Style.FontSize;
+            var size = ended.Style.FontSize;
+            var ascent = ended.Face.Ascent(size);
 
             line.Breaks.Add(new(
                 selector,
-                new(x, y + above - strutFace.Ascent(size), 0, strutFace.Ascent(size) + strutFace.Descent(size))));
+                new(x, y + above + ended.Offset - ascent, 0, ascent + ended.Face.Descent(size))));
 
-            Mark(ended);
+            Mark(token, ended);
         }
 
         box.Lines.Add(line);
         y += height;
         return;
 
-        // On the line's own baseline, wherever `vertical-align` has put the image itself, that being
-        // where the element round it is. An empty element has only itself to say where it is.
-        void Mark(Token token)
+        // At the element's own baseline, wherever `vertical-align` has put the image in it. An empty
+        // element has only itself to say where it is.
+        void Mark(Token token, InlineLevel level)
         {
             var isEmpty = token.Kind == TokenKind.Empty;
 
@@ -1677,241 +1689,22 @@ static class InlineLayout
                 return;
             }
 
-            var baseline = line.Bounds.Y + above + (isEmpty ? shifts[runStart] : 0);
+            var baseline = line.Bounds.Y + above + level.Offset;
 
             line.Marks.Add(new(
                 token.Selector,
                 InlineMetrics.Reframe(new(x, 0, token.Width, 0), token.Style, token.Face, baseline),
                 baseline,
-                token.Backdrops));
+                Around(token, level)));
         }
     }
 
-    /// <summary>How tall the line box holding <paramref name="tokens"/> comes out.</summary>
-    static float LineHeight(LayoutBox box, List<Token> tokens, FontSet fonts)
+    /// <summary>How tall the line box holding <paramref name="line"/> comes out.</summary>
+    static float LineHeight(LayoutBox box, FilledLine line, FontSet fonts)
     {
-        var strutFace = fonts.Resolve(box.Style.FontFamilies, box.Style.FontWeight, box.Style.Italic);
-        var (above, below, _) = LineExtents(box, tokens, strutFace);
+        var root = Align(box, line.Tokens, line.EndedBy, fonts).Root;
 
-        return above + below;
-    }
-
-    /// <summary>
-    /// How far a line reaches above and below its baseline, and how far each token on it is moved
-    /// off that baseline by <c>vertical-align</c>, down-positive.
-    /// </summary>
-    static (float Above, float Below, float[] Shifts) LineExtents(
-        LayoutBox box,
-        List<Token> tokens,
-        FontFace strutFace)
-    {
-        // Every line starts from the strut: the zero-width inline box the block's own font and
-        // line-height would produce. It is why an empty line still has height, and why a line
-        // holding only small text is not shorter than the block's line-height.
-        var (above, below) = Extents(box.Style, strutFace);
-
-        // Held per token rather than folded into the extents, because it is needed twice: once to
-        // size the line and again to place the token in it.
-        var shifts = new float[tokens.Count];
-
-        // `top` and `bottom` measure against the LINE BOX, which is not known until every other
-        // token has been counted — so they are set aside and resolved below.
-        var deferred = new List<int>();
-
-        for (var index = 0; index < tokens.Count; index++)
-        {
-            var (tokenAbove, tokenBelow) = BaseExtents(tokens[index]);
-            var align = InlineAlign(tokens[index], box.Style);
-
-            if (align is VerticalAlignKind.Top or VerticalAlignKind.Bottom)
-            {
-                deferred.Add(index);
-                continue;
-            }
-
-            var shift = Shift(align, tokens[index], tokenAbove, tokenBelow, box.Style, strutFace);
-            shifts[index] = shift;
-
-            above = Math.Max(above, tokenAbove - shift);
-            below = Math.Max(below, tokenBelow + shift);
-        }
-
-        foreach (var index in deferred)
-        {
-            var (tokenAbove, tokenBelow) = BaseExtents(tokens[index]);
-
-            // Against the line as the rest of it settled. A box taller than that grows the line
-            // away from the edge it is pinned to — downward for `top`, upward for `bottom` — which
-            // leaves its own offset unchanged and so needs no second pass.
-            if (InlineAlign(tokens[index], box.Style) == VerticalAlignKind.Top)
-            {
-                shifts[index] = tokenAbove - above;
-                below = Math.Max(below, tokenBelow + shifts[index]);
-            }
-            else
-            {
-                shifts[index] = below - tokenBelow;
-                above = Math.Max(above, tokenAbove - shifts[index]);
-            }
-        }
-
-        return (above, below, shifts);
-    }
-
-    /// <summary>
-    /// How far a token reaches above and below its own alignment point, before
-    /// <c>vertical-align</c> moves it.
-    /// </summary>
-    /// <remarks>
-    /// A replaced inline sits its bottom margin edge on the baseline, which is what
-    /// <c>vertical-align: baseline</c> means for one. So it reaches its whole height above the
-    /// baseline and nothing below — and a tall image consequently pushes the line's top up rather
-    /// than growing it downward.
-    ///
-    /// An inline-block is the case that shows why that is a special rule rather than the general
-    /// one: it has a baseline of its own, taken from its last line, so part of it sits BELOW the
-    /// line's baseline and the text beside it lines up with its text.
-    /// </remarks>
-    static (float Above, float Below) BaseExtents(Token token) =>
-        token.Kind switch
-        {
-            TokenKind.Replaced => (token.Height, 0f),
-            TokenKind.Box => (token.Baseline, token.Height - token.Baseline),
-            _ => Extents(token.Style, token.Face)
-        };
-
-    /// <summary>
-    /// The alignment that applies to <paramref name="token"/> as an inline-level box.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// Three guards, and all are needed. A token sharing the block's own style is the block's own
-    /// text rather than an inline-level box of its own, and <c>vertical-align</c> does not apply
-    /// to a block. Text naming no element is a block's own too, where an anonymous box has come
-    /// between the two. And a value that was INHERITED rather than declared does not apply either —
-    /// which is what keeps a table cell's <c>middle</c>, handed down so the cell can read it, from
-    /// shifting every run of text inside the cell by half an x-height.
-    /// </para>
-    /// <para>
-    /// Together they leave exactly the intended case: an element that asked for an alignment,
-    /// including <c>&lt;sub&gt;</c> and <c>&lt;sup&gt;</c>, whose values come from the default
-    /// stylesheet and are therefore declared.
-    /// </para>
-    /// </remarks>
-    static VerticalAlignKind InlineAlign(Token token, ComputedStyle block)
-    {
-        if (token is {Kind: TokenKind.Word or TokenKind.Space, Selector: null, Generated: false})
-        {
-            return VerticalAlignKind.Baseline;
-        }
-
-        if (!ReferenceEquals(token.Style, block) &&
-            token.Style.VerticalAlignDeclared)
-        {
-            return token.Style.VerticalAlign;
-        }
-
-        return VerticalAlignKind.Baseline;
-    }
-
-    /// <summary>
-    /// How far <c>vertical-align</c> moves a token off the baseline, down-positive.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// Every keyword measures against the PARENT's font rather than the aligned box's own, which
-    /// is what CSS says for <c>middle</c> and what measurement confirms for the rest: giving the
-    /// aligned box its own <c>font-size: 10px</c> inside a 32px paragraph moves it not at all.
-    /// </para>
-    /// <para>
-    /// The superscript and subscript offsets are user-agent defined, so — as with list markers and
-    /// <c>line-height: normal</c> — there is no correct value to compute and agreeing with the
-    /// reference browser is the useful target. Measured across three sizes: the offset is linear
-    /// in the font size with an intercept of exactly one pixel, giving <c>size / 3 + 1</c> for
-    /// <c>super</c> and <c>size / 5 + 1</c> for <c>sub</c>. Neither is a font metric — the OS/2
-    /// table's own superscript offset for this face is 7.63px at 16px where the browser uses 6.33.
-    /// </para>
-    /// <para>
-    /// <c>middle</c> is the only one that reads a metric, and it reads the x-height unrounded:
-    /// the ratio holds at 0.5283 of the size at 16, 24 and 32 pixels, which is this face's
-    /// <c>sxHeight</c> over its em.
-    /// </para>
-    /// </remarks>
-    static float Shift(
-        VerticalAlignKind align,
-        Token token,
-        float tokenAbove,
-        float tokenBelow,
-        ComputedStyle block,
-        FontFace strut)
-    {
-        var size = block.FontSize;
-
-        return align switch
-        {
-            VerticalAlignKind.Super => -Quantise(size / 3 + 1),
-            VerticalAlignKind.Sub => Quantise(size / 5 + 1),
-            VerticalAlignKind.TextTop => tokenAbove - strut.Ascent(size),
-            VerticalAlignKind.TextBottom => strut.Descent(size) - tokenBelow,
-            VerticalAlignKind.Middle =>
-                tokenAbove - (tokenAbove + tokenBelow) / 2 - strut.XHeight(size) / 2,
-            VerticalAlignKind.BaselineMiddle =>
-                tokenAbove - (tokenAbove + tokenBelow) / 2,
-            // The exception to the paragraph above: a length is the box's OWN, because `em` and a
-            // percentage are ordinary CSS value resolution against the element that declared them
-            // rather than the user-agent arithmetic the keywords are. Negated because a positive
-            // `vertical-align` raises and this is down-positive.
-            VerticalAlignKind.Length => -Quantise(
-                token.Style.VerticalAlignOffset.Resolve(token.Style.ResolveLineHeight(token.Face))),
-            _ => 0
-        };
-    }
-
-    /// <summary>
-    /// Snaps a length onto the 1/64 pixel grid a browser lays out on, rounding down.
-    /// </summary>
-    /// <remarks>
-    /// Blink holds every layout length as a fixed-point <c>LayoutUnit</c> of 1/64 pixel and
-    /// truncates toward it, so a superscript offset of 16/3 + 1 is stored as 6.328125 rather than
-    /// 6.3333. That is a fortieth of a pixel and it is still visible: the line box it sizes ends
-    /// on a fractional row, and the paragraph background painted to that row comes out a different
-    /// shade from the browser's. Applied only where a browser's own arithmetic lands off the grid
-    /// — everything else here is already whole pixels or comes from the font.
-    /// </remarks>
-    static float Quantise(float value) =>
-        MathF.Floor(value * 64) / 64;
-
-    /// <summary>
-    /// How far an inline box reaches above and below the baseline.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// Half-leading: the gap between the declared line height and the font's own content height is
-    /// split evenly above and below. That is what centres a generous <c>line-height</c> around the
-    /// text rather than letting it hang underneath, and it is also why a line-height smaller than
-    /// the font's natural height makes lines overlap rather than clip.
-    /// </para>
-    /// <para>
-    /// The half is FLOORED, which matters more than it looks. With integer ascent and descent an
-    /// exact half regularly lands on .5 — 16px text in a 24px line gives 3.5 — and a baseline at
-    /// 17.5 rasterises a whole pixel lower than one at 17. Browsers floor, so text sits a pixel
-    /// higher than the arithmetic alone suggests; measured against Chrome, flooring here is the
-    /// difference between a page of text matching to a handful of pixels and matching exactly.
-    /// </para>
-    /// <para>
-    /// <c>Below</c> is then derived by subtraction rather than computed symmetrically, so the two
-    /// still sum to exactly the line height. Flooring both would lose a pixel per line, and a
-    /// pixel per line compounds into a wrong page count.
-    /// </para>
-    /// </remarks>
-    static (float Above, float Below) Extents(ComputedStyle style, FontFace face)
-    {
-        var lineHeight = style.ResolveLineHeight(face);
-        var ascent = face.Ascent(style.FontSize);
-        var descent = face.Descent(style.FontSize);
-
-        var above = MathF.Floor((lineHeight - (ascent + descent)) / 2) + ascent;
-        return (above, lineHeight - above);
+        return root.Above + root.Below;
     }
 
     /// <summary>
@@ -1958,7 +1751,13 @@ static class InlineLayout
         /// A preserved tab, whose width is the distance to the next tab stop and so is not known
         /// until the line it sits on is being filled.
         /// </summary>
-        Tab
+        Tab,
+
+        /// <summary>Where an absolutely positioned box was written, which takes no room.</summary>
+        Anchor,
+
+        /// <summary>An <c>inside</c> list marker, which is drawn from somewhere else.</summary>
+        Marker
     }
 
     /// <summary>

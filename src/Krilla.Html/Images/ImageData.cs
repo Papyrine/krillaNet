@@ -10,7 +10,9 @@
 /// a header is read, so the cost is a few dozen bytes rather than a decode.
 /// </para>
 /// <para>
-/// The krilla image is created on first paint, and krilla does the real decoding.
+/// krilla does the real decoding, which <see cref="ImageStore"/> asks for once before layout. An
+/// image cut short has a header like any other, and is otherwise found out only when the finished
+/// PDF is written.
 /// </para>
 /// <para>
 /// An SVG is carried here too, and the same rule applies to it: its intrinsic size is read out
@@ -190,6 +192,47 @@ sealed class ImageData :
             data);
 
     /// <summary>
+    /// Whether krilla can draw it, found out by drawing it into a document nobody sees.
+    /// </summary>
+    /// <remarks>
+    /// Not a second decode. krilla keeps what it decoded with the image, so the document this is
+    /// drawn into afterwards starts from there. A file with nothing wrong but its end missing is
+    /// refused with the rest, except a JPEG, which goes into the PDF as it came.
+    /// </remarks>
+    public bool CanDraw()
+    {
+        try
+        {
+            using var document = new KrillaDocument();
+
+            using (var page = document.StartPage(100, 100))
+            {
+                var bounds = Rectangle.FromSize(0, 0, 100, 100);
+
+                if (IsVector)
+                {
+                    // One that says it is nothing wide may still be given a size by its box.
+                    var width = Width > 0 ? Width : 100;
+                    var height = Height > 0 ? Height : 100;
+
+                    page.Surface.DrawSvg(SvgFor(width, height), bounds);
+                }
+                else
+                {
+                    page.Surface.DrawImage(Image, bounds);
+                }
+            }
+
+            document.Finish();
+            return true;
+        }
+        catch (KrillaException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
     /// The fonts text inside this SVG is shaped against, supplied by <see cref="ImageStore"/>.
     /// </summary>
     /// <remarks>
@@ -223,7 +266,7 @@ sealed class ImageData :
 
         // An image with no `viewBox` is stretched along whichever side it has a size on, and only there.
         var key = root.ViewBox is null && !IsInline
-            ? (root.Width ?? width, root.Height ?? height)
+            ? (Positive(root.Width) ?? width, Positive(root.Height) ?? height)
             : (width, height);
 
         if (!sized.TryGetValue(key, out var parsed))
@@ -233,6 +276,16 @@ sealed class ImageData :
         }
 
         return parsed;
+
+        static float? Positive(float? size)
+        {
+            if (size > 0)
+            {
+                return size;
+            }
+
+            return null;
+        }
     }
 
     /// <summary>

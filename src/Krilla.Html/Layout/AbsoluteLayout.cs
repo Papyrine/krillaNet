@@ -313,10 +313,11 @@ static class AbsoluteLayout
     /// </summary>
     /// <remarks>
     /// A replaced box always does — its intrinsic size or its aspect ratio supplies one even where
-    /// nothing is declared — which is why the image is tested rather than the declaration alone.
+    /// nothing is declared — which is why the image is tested rather than the declaration alone. So
+    /// does a table, which is as large as its rows and columns come to and is not stretched. Measured.
     /// </remarks>
     static bool Definite(LayoutBox box, CssLength size) =>
-        box.Image is not null || !size.IsAuto;
+        box.Image is not null || box.Style.Display == DisplayKind.Table || !size.IsAuto;
 
     /// <summary>
     /// Shares <paramref name="slack"/> between the two margins on one axis.
@@ -406,12 +407,9 @@ static class AbsoluteLayout
     {
         var style = box.Style;
 
-        // Nor is a table stretched. Measured: with both offsets it keeps the height its rows come to
-        // and stays against the top one.
         if (top is null ||
             bottom is null ||
-            Definite(box, style.Height) ||
-            style.Display == DisplayKind.Table)
+            Definite(box, style.Height))
         {
             return null;
         }
@@ -459,15 +457,35 @@ static class AbsoluteLayout
         // shrink-to-fit minimum is taken, so a box at `left: 50%` may wrap where the same content
         // at `left: 0` would not. Passing the full width instead makes every offset box one line
         // too short and as much too wide.
-        var available = Math.Max(0, containing.Width - (left ?? 0) - (right ?? 0) - marginLeft - marginRight);
+        //
+        // With neither offset it is what there is on the side of the static position the box goes, or
+        // twice the lesser of the two where a flex container centres it there. Measured.
+        var available = containing.Width - (left ?? 0) - (right ?? 0);
 
-        if (left is not null &&
-            right is not null)
+        if (left is null &&
+            right is null &&
+            box.StaticPosition is {} at)
         {
-            return BlockLayout.Fill(box, available, containing.Width, containing.Height, fonts);
+            var before = at.X - containing.X;
+            var after = containing.Right - at.X;
+
+            available = box.StaticShare.X switch
+            {
+                0 => after,
+                1 => before,
+                _ => 2 * Math.Min(before, after)
+            };
         }
 
-        return BlockLayout.ShrinkToFit(box, available, fonts, containing.Height, height);
+        if (left is not null &&
+            right is not null &&
+            box.Style.Display != DisplayKind.Table)
+        {
+            var filled = Math.Max(0, available - marginLeft - marginRight);
+            return BlockLayout.Fill(box, filled, containing.Width, containing.Height, fonts);
+        }
+
+        return BlockLayout.ShrinkToFit(box, containing.Width, fonts, containing.Height, height, available);
     }
 
     /// <summary>

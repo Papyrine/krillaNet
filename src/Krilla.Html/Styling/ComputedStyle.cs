@@ -34,6 +34,15 @@ enum DisplayKind
     ListItem,
 
     /// <summary>
+    /// A table that joins a line the way an <c>inline-block</c> does.
+    /// </summary>
+    /// <remarks>
+    /// Told apart from <see cref="Table"/> only while the box tree is built, which puts it on a line
+    /// or, where it floats or is positioned, does not. Its box is a <see cref="Table"/> either way.
+    /// </remarks>
+    InlineTable,
+
+    /// <summary>
     /// A table wrapper, which lays out its descendants itself rather than as blocks.
     /// </summary>
     /// <remarks>
@@ -1401,26 +1410,6 @@ sealed record ComputedStyle
     /// <summary>How a cell's content sits within a taller row, or a box sits on its line.</summary>
     public VerticalAlignKind VerticalAlign { get; init; } = VerticalAlignKind.Baseline;
 
-    /// <summary>
-    /// Whether the cascade actually carried <c>vertical-align</c> for this element.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// Needed because this engine INHERITS the property, which CSS does not. The inheritance is
-    /// deliberate and load-bearing for tables: the user-agent sheet puts <c>middle</c> on the table
-    /// and <c>inherit</c> on the cells, so a cell can only read its value by having it handed down.
-    /// </para>
-    /// <para>
-    /// The cost is that every run of text inside a cell also arrives carrying <c>middle</c>, and
-    /// line layout must not act on it — a text token shifted half an x-height would move every
-    /// cell's text and break every table scenario at once. So inline alignment applies only where
-    /// the value was declared rather than inherited, which is true of <c>&lt;sub&gt;</c> and
-    /// <c>&lt;sup&gt;</c> (the default stylesheet declares theirs) and false of a bare
-    /// <c>&lt;span&gt;</c> in a cell.
-    /// </para>
-    /// </remarks>
-    public bool VerticalAlignDeclared { get; init; }
-
     /// <summary>How lines are aligned.</summary>
     public TextAlignKind TextAlign { get; init; } = TextAlignKind.Left;
 
@@ -1655,6 +1644,12 @@ sealed record ComputedStyle
     /// of what this property is asked.
     /// </remarks>
     public bool IsAtomicInline => Display is DisplayKind.InlineBlock or DisplayKind.InlineFlex;
+
+    /// <summary>
+    /// Whether an absolutely positioned box was inline-level before that made it a block, which
+    /// decides where on a line it goes when it has no offsets.
+    /// </summary>
+    public bool WasInline { get; init; }
 
     /// <summary>Whether this box arranges its children by the flex algorithm.</summary>
     public bool IsFlexContainer => Display is DisplayKind.Flex or DisplayKind.InlineFlex;

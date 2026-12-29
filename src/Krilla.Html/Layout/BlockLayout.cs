@@ -102,7 +102,7 @@ static class BlockLayout
         // here rather than being a block with unusual children.
         if (style.Display == DisplayKind.Table)
         {
-            var tableHeight = TableLayout.Layout(box, x, y, containingWidth, fonts, align, containingHeight, assignedHeight);
+            var tableHeight = TableLayout.Layout(box, x, y, containingWidth, fonts, align, containingHeight, assignedWidth, assignedHeight);
 
             // The one step of what follows that a table shares: it is moved after it is laid out
             // like any other box, and returning without this left it where flow had put it.
@@ -252,7 +252,7 @@ static class BlockLayout
             // a float written between two words belongs on the line carrying those words, and this
             // box has not flowed any lines yet to know where that is.
             PlaceFloats(box, 0, box.Floats.Count, contentX, contentY, contentWidth, fonts, floats, inner);
-            NoteStatic(box, 0, box.Positioned.Count, contentX, contentY);
+            NoteStatic(box, 0, box.Positioned.Count, contentX, contentY, contentWidth, floats);
 
             contentHeight = InlineLayout.Layout(box, contentX, contentY, contentWidth, fonts, floats, inner);
 
@@ -362,7 +362,7 @@ static class BlockLayout
             // The same position, recorded rather than used. An absolutely positioned box takes no
             // space, so this is the only moment where "the place flow would have given it" exists —
             // and that is where it goes when its offsets are auto.
-            noted = NoteStatic(parent, noted, index, contentX, reached);
+            noted = NoteStatic(parent, noted, index, contentX, reached, contentWidth, floats);
 
             // The guard is only needed while the margin is still escaping through the parent's top
             // edge, because that is the only case where the same question was already asked, by
@@ -497,7 +497,7 @@ static class BlockLayout
         var end = contentY + y + pending.Value;
 
         PlaceFloats(parent, placed, parent.Children.Count, contentX, end, contentWidth, fonts, floats, contentHeight);
-        NoteStatic(parent, noted, parent.Children.Count, contentX, end);
+        NoteStatic(parent, noted, parent.Children.Count, contentX, end, contentWidth, floats);
 
         // A trailing margin escapes downward only when nothing stops it: no formatting context, no
         // bottom border, no bottom padding, and an auto height. Otherwise it is trapped inside and
@@ -728,12 +728,35 @@ static class BlockLayout
     /// Records the static position of the absolutely positioned boxes declared between two in-flow
     /// positions, and returns how many have now been recorded.
     /// </summary>
-    static int NoteStatic(LayoutBox parent, int from, int until, float x, float y)
+    /// <remarks>
+    /// One that was inline-level goes where a line with nothing on it would start, so an alignment,
+    /// an indent and a float all move it. <see cref="InlineLayout"/> says where one on a line goes,
+    /// after this has.
+    /// </remarks>
+    static int NoteStatic(
+        LayoutBox parent,
+        int from,
+        int until,
+        float x,
+        float y,
+        float width,
+        FloatContext floats)
     {
         while (from < parent.Positioned.Count &&
                parent.Positioned[from].Index <= until)
         {
-            parent.Positioned[from].Box.StaticPosition = (x, y);
+            var box = parent.Positioned[from].Box;
+            box.StaticPosition = (x, y);
+
+            if (box.Style.WasInline)
+            {
+                var opening = floats.Openings(y, x, x + width).First();
+                var indent = parent.Style.TextIndent.Resolve(width);
+                var left = opening.Left + indent + InlineLayout.Slack(parent.Style.TextAlign, opening.Width - indent);
+
+                box.StaticPosition = (left, y);
+            }
+
             from++;
         }
 
@@ -847,28 +870,45 @@ static class BlockLayout
     /// its longest unbreakable word, which is why a narrow container leaves a float overflowing
     /// rather than mangled.
     /// </remarks>
+    /// <param name="box">The box to size.</param>
+    /// <param name="contentWidth">The width of the containing block, which percentages are of.</param>
+    /// <param name="fonts">The fonts to measure with.</param>
+    /// <param name="contentHeight">The height of the containing block, where it has one.</param>
+    /// <param name="height">The height the box is given, where its own style does not say.</param>
+    /// <param name="room">What the box may take, where that is not the whole containing block.</param>
     public static float? ShrinkToFit(
         LayoutBox box,
         float contentWidth,
         FontSet fonts,
         float? contentHeight,
-        float? height = null)
+        float? height = null,
+        float? room = null)
     {
         // A replaced float sizes from its image, and a declared width needs no help. Both are
-        // handled by the ordinary path, which also applies the aspect ratio.
-        if (box.Image is not null || box.Style.Width.Kind != LengthKind.Auto)
+        // handled by the ordinary path, which also applies the aspect ratio. A table works its own
+        // width out, unless the room for it is not what it would take it to be.
+        if (box.Image is not null ||
+            box.Style.Width.Kind != LengthKind.Auto ||
+            (box.Style.Display == DisplayKind.Table && room is null))
         {
             return null;
         }
 
         var available = Math.Max(
             0,
-            contentWidth -
+            (room ?? contentWidth) -
             box.Style.MarginLeft.Resolve(contentWidth) -
             box.Style.MarginRight.Resolve(contentWidth));
 
         var (min, max) = IntrinsicWidths.Measure(box, fonts, contentHeight, height, contentWidth);
-        return Math.Min(Math.Max(min, available), max);
+        var surround = box.Style.SurroundX(contentWidth);
+
+        // Again, for the limits that are percentages, which measuring took no notice of.
+        return surround + Clamp(
+            Math.Min(Math.Max(min, available), max) - surround,
+            box.Style,
+            contentWidth,
+            surround);
     }
 
     /// <summary>
@@ -883,7 +923,9 @@ static class BlockLayout
         var height = Definite(style.Height, contentHeight, style, surroundY);
         var (least, most) = RatioSizing.Widths(box, fonts, height, contentHeight, surround, surroundY);
 
-        return Math.Clamp(Math.Max(0, room), least + surround, most + surround);
+        var width = Math.Clamp(Math.Max(0, room), least + surround, most + surround);
+
+        return surround + Clamp(width - surround, style, contentWidth, surround);
     }
 
     /// <summary>

@@ -1,5 +1,7 @@
+using Krilla.Html.Diagnostics;
+
 /// <summary>
-/// Where each <c>id</c> in the document ended up, so a <c>#fragment</c> link can point at it.
+/// Where each <c>id</c> and named anchor in the document ended up, so a <c>#fragment</c> link can point at it.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -21,13 +23,21 @@ sealed class LinkTargets
     }
 
     /// <summary>
-    /// Maps every element carrying an <c>id</c> to the page it landed on.
+    /// Maps every element a fragment can name to the page it landed on.
     /// </summary>
+    /// <remarks>
+    /// By its <c>id</c>, or by the <c>name</c> of an <c>&lt;a&gt;</c> where nothing has that id. An
+    /// inline element has no box, so where it is comes from the geometry a browser would report for
+    /// it, which is also where Chromium's printer sends the link. That is only gathered for a document
+    /// that needs it.
+    /// </remarks>
+    /// <param name="document">The document the tree was built from.</param>
     /// <param name="root">The laid-out tree.</param>
     /// <param name="pages">Where each page's content starts, in layout units.</param>
     /// <param name="content">The page content box, in layout units.</param>
     /// <param name="scale">Points per layout unit.</param>
     public static LinkTargets Build(
+        IDocument document,
         LayoutBox root,
         List<PageStart> pages,
         Rect content,
@@ -37,21 +47,58 @@ sealed class LinkTargets
 
         foreach (var box in root.Descendants())
         {
-            if (box.Element?.Id is not {Length: > 0} id || targets.targets.ContainsKey(id))
+            if (box.Element?.Id is {Length: > 0} id)
             {
-                continue;
+                Add(id, box.BorderBox.X, box.BorderBox.Y);
             }
+        }
 
-            var (page, offset) = PageStart.Locate(pages, box.BorderBox.Y);
+        Dictionary<string, BoxGeometry>? places = null;
 
-            targets.targets[id] = (
-                page,
-                new(
-                    (content.X + box.BorderBox.X) * scale,
-                    (content.Y + offset) * scale));
+        foreach (var element in document.All)
+        {
+            if (element.Id is {Length: > 0} id)
+            {
+                Find(id, element);
+            }
+        }
+
+        foreach (var anchor in document.QuerySelectorAll("a[name]"))
+        {
+            if (anchor.GetAttribute("name") is {Length: > 0} name)
+            {
+                Find(name, anchor);
+            }
         }
 
         return targets;
+
+        void Find(string name, IElement element)
+        {
+            if (targets.targets.ContainsKey(name))
+            {
+                return;
+            }
+
+            places ??= BoxDump
+                .Collect(root)
+                .DistinctBy(_ => _.Selector)
+                .ToDictionary(_ => _.Selector);
+
+            if (places.TryGetValue(SelectorPath.For(element), out var place))
+            {
+                Add(name, place.X, place.Y);
+            }
+        }
+
+        void Add(string name, float x, float y)
+        {
+            var (page, offset) = PageStart.Locate(pages, y);
+
+            targets.targets.TryAdd(
+                name,
+                (page, new((content.X + x) * scale, (content.Y + offset) * scale)));
+        }
     }
 
     /// <summary>

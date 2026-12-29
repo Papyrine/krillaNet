@@ -54,6 +54,10 @@ static class TableLayout
     /// <param name="containingHeight">
     /// The containing block's content height when that is definite, for a percentage height.
     /// </param>
+    /// <param name="assignedWidth">
+    /// The width of the border box, where the container settled it: for a flex item, and for a table
+    /// that is absolutely positioned.
+    /// </param>
     /// <param name="assignedHeight">
     /// A content height the container decided on, caption included, for a table with none of its
     /// own. A stretched flex item has one.
@@ -70,6 +74,7 @@ static class TableLayout
         FontSet fonts,
         TextAlignKind? align = null,
         float? containingHeight = null,
+        float? assignedWidth = null,
         float? assignedHeight = null,
         float? room = null)
     {
@@ -90,7 +95,7 @@ static class TableLayout
         // empty table is empty rather than two pixels square.
         var gaps = grid.ColumnCount == 0 ? 0 : (grid.ColumnCount + 1) * spacingX;
 
-        var columns = MeasureColumns(grid, fonts, spacingX, style);
+        var columns = TableColumns.Measure(grid, fonts, spacingX);
         var contentWidth = ResolveWidth(
             style,
             columns,
@@ -98,10 +103,13 @@ static class TableLayout
             CaptionMinimum(grid, fonts),
             containingWidth,
             surround,
+            assignedWidth,
             room);
-        var widths = Distribute(columns, contentWidth - gaps);
+        var widths = columns.Share(contentWidth - gaps);
 
-        var marginLeft = ResolveMargin(style, containingWidth, surround, contentWidth, align);
+        var marginLeft = assignedWidth is null
+            ? ResolveMargin(style, containingWidth, surround, contentWidth, align)
+            : 0;
 
         if (room is {} beside)
         {
@@ -173,10 +181,39 @@ static class TableLayout
         table.GridBox = new(borderBoxX, gridY, borderBoxWidth, gridHeight);
         table.ContentBox = new(contentX, contentY, contentWidth, contentHeight);
 
+        if (grid.Rows.Count > 0)
+        {
+            table.RowBaseline = FirstRowBaseline(grid, contentY) - y;
+        }
+
         // After placement, since every line is centred on a boundary two placed cells share.
         table.CollapsedLines = table.CollapsedBorders?.Lines(grid);
 
         return borderBoxHeight;
+    }
+
+    /// <summary>
+    /// Where the baseline of the first row is, which is the table's own.
+    /// </summary>
+    /// <remarks>
+    /// With no cell aligned on it by its text, CSS 2.1 §17.5.4 has it at the bottom of the lowest
+    /// cell's content box. A cell that goes on into the next row is not one of those.
+    /// </remarks>
+    static float FirstRowBaseline(TableGrid grid, float contentY)
+    {
+        var top = contentY + grid.Rows[0].Y;
+        var cells = grid.Cells.Where(_ => _.Row == 0).ToList();
+
+        if (cells.Any(_ => Aligns(_) && BoxBaseline.First(_.Box) is not null))
+        {
+            return top + grid.Rows[0].Baseline;
+        }
+
+        return cells
+            .Where(_ => _.RowSpan == 1)
+            .Select(_ => _.Box.ContentBox.Bottom)
+            .DefaultIfEmpty(top)
+            .Max();
     }
 
     /// <summary>The gaps between cells, along each axis.</summary>
@@ -213,265 +250,12 @@ static class TableLayout
     {
         var grid = TableGrid.Build(table);
         var (spacingX, _) = Spacing(table);
-        var columns = MeasureColumns(grid, fonts, spacingX, table.Style);
+        var columns = TableColumns.Measure(grid, fonts, spacingX);
 
         var gaps = grid.ColumnCount == 0 ? 0 : (grid.ColumnCount + 1) * spacingX;
-        var minimum = Math.Max(columns.MinTotal + gaps, CaptionMinimum(grid, fonts));
+        var minimum = Math.Max(columns.Least + gaps, CaptionMinimum(grid, fonts));
 
-        return (minimum, Math.Max(minimum, columns.MaxTotal + gaps));
-    }
-
-    /// <summary>
-    /// What each column can be, before any width has been chosen.
-    /// </summary>
-    /// <param name="Min">Narrowest each column can be without its content overflowing.</param>
-    /// <param name="Max">Width each column would take given unlimited room.</param>
-    /// <param name="Fixed">
-    /// A width a cell declared outright, which pins the column rather than letting it share.
-    /// </param>
-    /// <param name="Percent">A width declared as a fraction of the space available to columns.</param>
-    /// <param name="PercentSurround">
-    /// Border and padding to add on top of a resolved percentage, which fixed layout needs and
-    /// automatic layout does not. See <see cref="MeasureFirstRow"/>.
-    /// </param>
-    sealed record ColumnSizes(
-        float[] Min,
-        float[] Max,
-        float?[] Fixed,
-        float?[] Percent,
-        float[] PercentSurround)
-    {
-        /// <summary>Narrowest the columns can be in total, declared widths included.</summary>
-        /// <remarks>
-        /// What a table SHRINK-WRAPS to, so a declared column width counts: a table with no width of
-        /// its own is at least as wide as its columns asked to be.
-        /// </remarks>
-        public float MinTotal => Min.Zip(Fixed, (min, pinned) => Math.Max(min, pinned ?? 0)).Sum();
-
-        /// <summary>Narrowest the columns can be on their CONTENT alone.</summary>
-        /// <remarks>
-        /// The floor under a table that declares its own width, where a declared column width does
-        /// NOT raise it — measured: three columns declaring 220, 220 and 60 in a table declaring 480
-        /// come out 207.5, 207.5 and 57.0, so the table keeps the width it asked for and the columns
-        /// shrink to fit it. Using the pinned total here instead grew the table to 500 and left
-        /// nothing to distribute; using the content total for the shrink-wrap case instead let a
-        /// table collapse below the widths its columns declared, which is what
-        /// <c>table/spans</c> caught.
-        /// </remarks>
-        public float ContentMinTotal => Min.Sum();
-
-        /// <summary>Widest the columns want to be in total.</summary>
-        public float MaxTotal => Max.Zip(Fixed, (max, pinned) => Math.Max(max, pinned ?? 0)).Sum();
-    }
-
-    /// <summary>
-    /// Measures every column from the cells in it.
-    /// </summary>
-    /// <remarks>
-    /// Cells spanning one column are taken first, and spanning cells afterwards, because a
-    /// spanning cell can only be shared out once the columns it covers have a size to share it in
-    /// proportion to. Spans are handled narrowest first for the same reason.
-    /// </remarks>
-    static ColumnSizes MeasureColumns(
-        TableGrid grid,
-        FontSet fonts,
-        float spacingX,
-        ComputedStyle table)
-    {
-        var count = grid.ColumnCount;
-        var sizes = new ColumnSizes(
-            new float[count],
-            new float[count],
-            new float?[count],
-            new float?[count],
-            new float[count]);
-
-        if (count == 0)
-        {
-            return sizes;
-        }
-
-        // Fixed layout reads the first row and stops. That is the whole point of it: the columns
-        // can be settled without measuring any content, so a long table lays out in one pass and
-        // its columns do not shift as more rows arrive. It needs a declared table width to divide
-        // up, and falls back to the automatic algorithm without one.
-        if (table is {TableLayout: TableLayoutKind.Fixed, Width.IsAuto: false})
-        {
-            MeasureFirstRow(grid, sizes);
-            return sizes;
-        }
-
-        // A <col> width applies to the whole column before any cell is consulted, and a cell's own
-        // declared width then competes with it on the same terms — which is what makes a table with
-        // both behave as though the column definition were a cell in every row.
-        Declared(grid, sizes);
-
-        foreach (var cell in grid.Cells.Where(_ => _.ColumnSpan == 1))
-        {
-            var (min, max) = IntrinsicWidths.Measure(cell.Box, fonts);
-            var column = cell.Column;
-            var width = cell.Box.Style.Width;
-
-            // A declared width pins the column and does NOT raise its minimum, which is what lets
-            // a table squeeze it: measured, a cell asking for 700px in a table declaring 300px
-            // comes out at 232. `Measure` returns the declaration for both, so the minimum has to
-            // be asked for separately — otherwise the declaration reaches `ContentMinTotal`, and
-            // that total is precisely the floor a declared width is not.
-            sizes.Min[column] = Math.Max(
-                sizes.Min[column],
-                width.Kind == LengthKind.Absolute ? IntrinsicWidths.ContentMinimum(cell.Box, fonts) : min);
-
-            sizes.Max[column] = Math.Max(sizes.Max[column], max);
-
-            if (width.Kind == LengthKind.Absolute)
-            {
-                sizes.Fixed[column] = Math.Max(sizes.Fixed[column] ?? 0, max);
-            }
-            else if (width.Kind == LengthKind.Percent)
-            {
-                sizes.Percent[column] = Math.Max(sizes.Percent[column] ?? 0, width.Value / 100f);
-            }
-        }
-
-        foreach (var cell in grid.Cells.Where(_ => _.ColumnSpan > 1).OrderBy(_ => _.ColumnSpan))
-        {
-            var (min, max) = IntrinsicWidths.Measure(cell.Box, fonts);
-            var inner = (cell.ColumnSpan - 1) * spacingX;
-
-            Spread(sizes.Min, cell.Column, cell.ColumnSpan, min - inner);
-            Spread(sizes.Max, cell.Column, cell.ColumnSpan, max - inner);
-        }
-
-        return sizes;
-    }
-
-    /// <summary>
-    /// Folds the table's <c>&lt;col&gt;</c> widths into the column sizes.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// A column definition contributes a width and nothing else — no content, so no minimum and no
-    /// maximum of its own. An absolute width becomes the column's fixed width and a percentage its
-    /// percentage, exactly as a cell's declared width does; a column with more definitions than the
-    /// grid has columns ignores the extras, which is what a browser does with a <c>&lt;colgroup&gt;</c>
-    /// that over-counts.
-    /// </para>
-    /// <para>
-    /// Read for BOTH algorithms. Fixed layout is where <c>&lt;col&gt;</c> is most often used and
-    /// automatic layout is where it is most often written by accident, and the specification gives
-    /// the width to the column either way.
-    /// </para>
-    /// </remarks>
-    static void Declared(TableGrid grid, ColumnSizes sizes)
-    {
-        var columns = grid.Table.Columns;
-
-        for (var index = 0; index < columns.Count && index < sizes.Min.Length; index++)
-        {
-            if (columns[index].Kind == LengthKind.Absolute)
-            {
-                sizes.Fixed[index] = Math.Max(sizes.Fixed[index] ?? 0, columns[index].Value);
-            }
-            else if (columns[index].Kind == LengthKind.Percent)
-            {
-                sizes.Percent[index] = Math.Max(sizes.Percent[index] ?? 0, columns[index].Value / 100f);
-            }
-        }
-    }
-
-    /// <summary>
-    /// Sizes the columns from the first row alone, for fixed layout.
-    /// </summary>
-    /// <remarks>
-    /// A column whose first-row cell declares no width is left wanting nothing at all, rather than
-    /// wanting its content. That is what makes the leftover space divide equally between the auto
-    /// columns instead of in proportion to what is in them, and it is the visible difference
-    /// between the two algorithms.
-    /// </remarks>
-    static void MeasureFirstRow(TableGrid grid, ColumnSizes sizes)
-    {
-        Declared(grid, sizes);
-
-        foreach (var cell in grid.Cells.Where(_ => _.Row == 0))
-        {
-            var width = cell.Box.Style.Width;
-
-            // A spanning cell in the first row declares a width for the columns together, and
-            // splitting it between them needs a rule that only matters for a construct the corpus
-            // does not cover. Leaving them auto shares the space evenly, which is at least stable.
-            if (cell.ColumnSpan != 1)
-            {
-                continue;
-            }
-
-            if (width.Kind == LengthKind.Absolute)
-            {
-                var style = cell.Box.Style;
-                var surround = style.SurroundX(0);
-                var declared = style.ContentSize(width.Value, surround);
-
-                // Its `max-width` counts and its `min-width` does not, which is measured in
-                // `block/limited_widths`. Automatic layout takes both.
-                if (style.MaxWidth.Kind == LengthKind.Absolute)
-                {
-                    declared = Math.Min(declared, style.ContentSize(style.MaxWidth.Value, surround));
-                }
-
-                sizes.Fixed[cell.Column] = declared + surround;
-            }
-            else if (width.Kind == LengthKind.Percent)
-            {
-                sizes.Percent[cell.Column] = width.Value / 100f;
-
-                // The one place the two algorithms read a percentage differently, and it was
-                // measured rather than reasoned about. Automatic layout treats the percentage as
-                // the whole column — border, padding and all — because it has to compete with
-                // content widths, which are border-box. Fixed layout has no content to compete
-                // with, so the percentage is the cell's `width` under ordinary content-box sizing
-                // and the padding is added on top. The difference is exactly the cell's padding,
-                // which is small enough to look like a rounding error and is not one.
-                sizes.PercentSurround[cell.Column] = cell.Box.Style.SurroundX(0);
-            }
-        }
-    }
-
-    /// <summary>
-    /// Widens the columns a spanning cell covers until they can hold it.
-    /// </summary>
-    /// <remarks>
-    /// The shortfall is shared in proportion to what the columns already want, which is what
-    /// Chrome does and is not the obvious choice — sharing it equally is, and it puts a wide
-    /// spanning cell's extra width into a column that had nothing in it. Columns that all want
-    /// nothing are the one case where equal shares are right, because there is no proportion to
-    /// go by.
-    /// </remarks>
-    static void Spread(float[] sizes, int start, int span, float required)
-    {
-        var current = 0f;
-
-        for (var index = start; index < start + span; index++)
-        {
-            current += sizes[index];
-        }
-
-        if (required <= current)
-        {
-            return;
-        }
-
-        var extra = required - current;
-
-        for (var index = start; index < start + span; index++)
-        {
-            if (current > 0)
-            {
-                sizes[index] += extra * sizes[index] / current;
-            }
-            else
-            {
-                sizes[index] += extra / span;
-            }
-        }
+        return (minimum, Math.Max(minimum, columns.Most(widens: !table.IsNested) + gaps));
     }
 
     /// <summary>
@@ -490,21 +274,27 @@ static class TableLayout
     /// </remarks>
     static float ResolveWidth(
         ComputedStyle style,
-        ColumnSizes columns,
+        TableColumns columns,
         float gaps,
         float captionMinimum,
         float containingWidth,
         float surround,
+        float? assignedWidth,
         float? room)
     {
+        var minimum = Math.Max(columns.Least + gaps, captionMinimum);
+
+        if (assignedWidth is {} given)
+        {
+            return Math.Max(given - surround, minimum);
+        }
+
         if (style.Width.ResolveOrNull(containingWidth) is {} declared)
         {
             return Math.Max(
                 BlockLayout.Clamp(style.ContentSize(declared, surround), style, containingWidth, surround),
-                Math.Max(columns.ContentMinTotal + gaps, captionMinimum));
+                minimum);
         }
-
-        var minimum = Math.Max(columns.MinTotal + gaps, captionMinimum);
 
         room ??= containingWidth -
                  style.MarginLeft.Resolve(containingWidth) -
@@ -514,80 +304,9 @@ static class TableLayout
 
         // Shrink to fit: as wide as the content wants, but not wider than there is room for, and
         // never narrower than the content can survive.
-        var wanted = Math.Clamp(available, minimum, Math.Max(minimum, columns.MaxTotal + gaps));
+        var wanted = Math.Clamp(available, minimum, Math.Max(minimum, columns.Most(widens: true) + gaps));
 
         return Math.Max(minimum, BlockLayout.Clamp(wanted, style, containingWidth, surround));
-    }
-
-    /// <summary>
-    /// Shares a surplus or a shortfall among columns that are all pinned.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// TWO RULES, which is the same shape the column algorithm already has and was measured the same
-    /// way. A SURPLUS is shared in proportion to the widths themselves: three columns wanting 220,
-    /// 60 and 60 with 132 left over come out 305.4, 83.3 and 83.3, each grown by its own share. A
-    /// SHORTFALL is shared in proportion to what each column can GIVE UP — its width less its
-    /// min-content width — so three wanting 220, 220 and 60 with 28 too many come out 207.5, 207.5
-    /// and 57.0 rather than the 207.7, 207.7 and 56.6 that shrinking by width gives.
-    /// </para>
-    /// <para>
-    /// The difference is four tenths of a pixel on this arrangement and it is the whole of what
-    /// separates the two readings, which is why it took a scenario to find: the wide columns give up
-    /// nearly all of the shortfall either way, and only the narrow one moves.
-    /// </para>
-    /// <para>
-    /// Unreachable until <c>&lt;col&gt;</c> arrived. A table whose columns are ALL pinned needs every
-    /// one of them declared, and a cell declaring a width in every column of every row is rare
-    /// enough that no scenario had it.
-    /// </para>
-    /// </remarks>
-    static void Reconcile(ColumnSizes columns, float[] widths, float remaining)
-    {
-        if (Math.Abs(remaining) <= 0.001f)
-        {
-            return;
-        }
-
-        var shares = new float[widths.Length];
-
-        for (var index = 0; index < widths.Length; index++)
-        {
-            shares[index] = remaining > 0
-                ? widths[index]
-                : Math.Max(0, widths[index] - columns.Min[index]);
-        }
-
-        var total = shares.Sum();
-
-        if (total <= 0)
-        {
-            return;
-        }
-
-        // Allocated on Chrome's 1/64 pixel grid, with the LAST column taking whatever is left over.
-        // Sharing the remainder evenly instead leaves two identical columns identical, and the
-        // browser does not: two columns both wanting 60 come out 83.28 and 83.31, three hundredths
-        // apart, because the second is handed the residue. That is small enough to look like noise
-        // and is the difference between a scenario that is exact and one that is nearly exact.
-        const float grid = 64;
-
-        var target = (long) MathF.Round((widths.Sum() + remaining) * grid);
-        var assigned = 0L;
-
-        for (var index = 0; index < widths.Length - 1; index++)
-        {
-            var wanted = Math.Max(
-                columns.Min[index],
-                widths[index] + remaining * shares[index] / total);
-
-            var units = (long) MathF.Floor(wanted * grid);
-
-            widths[index] = units / grid;
-            assigned += units;
-        }
-
-        widths[^1] = Math.Max(columns.Min[^1], (target - assigned) / grid);
     }
 
     /// <summary>
@@ -640,120 +359,6 @@ static class TableLayout
             IntrinsicWidths.Measure(_, fonts).Min +
             _.Style.MarginLeft.Resolve(0) +
             _.Style.MarginRight.Resolve(0)) - grid.Table.Style.SurroundX(0);
-    }
-
-    /// <summary>
-    /// Shares <paramref name="available"/> among the columns.
-    /// </summary>
-    static float[] Distribute(ColumnSizes columns, float available)
-    {
-        var count = columns.Min.Length;
-        var widths = new float[count];
-        var free = new List<int>();
-        var held = new List<int>();
-        var remaining = available;
-
-        for (var index = 0; index < count; index++)
-        {
-            var pinned = columns.Percent[index] is {} percent
-                ? percent * available + columns.PercentSurround[index]
-                : columns.Fixed[index];
-
-            if (pinned is {} width)
-            {
-                widths[index] = Math.Max(width, columns.Min[index]);
-                remaining -= widths[index];
-                held.Add(index);
-                continue;
-            }
-
-            free.Add(index);
-        }
-
-        // Every column pinned, and the pinned widths do not add up to the table. The surplus or the
-        // shortfall is shared in PROPORTION to the widths themselves, which is measured rather than
-        // reasoned: three columns wanting 220, 60 and 60 in a 480px table come out 305.4, 83.3 and
-        // 83.3 — each grown by its own share of the 140 left over — and three wanting 220, 220 and
-        // 60 in the same table come out 207.5, 207.5 and 57.0, each shrunk by its share of the 20 too
-        // many.
-        //
-        // Unreachable until <col> arrived: a table whose columns are all pinned needs every one of
-        // them declared, and a cell declaring a width in every column of every row is rare enough
-        // that no scenario had it. `table/columns` has three.
-        if (free.Count == 0)
-        {
-            Reconcile(columns, widths, remaining);
-            return widths;
-        }
-
-        var minTotal = free.Sum(_ => columns.Min[_]);
-        var maxTotal = free.Sum(_ => columns.Max[_]);
-
-        // A declared width is a PREFERENCE rather than a floor, so a table with no room for it
-        // takes the shortfall out of the pinned columns before it lets anything overflow — in
-        // proportion to what each can give up, which is the same rule `Reconcile` follows when
-        // every column is pinned. Measured: a cell asking for 700px in a table declaring 300px
-        // comes out at 232, with the column beside it at its own min-content and the table exactly
-        // as wide as it asked to be.
-        if (remaining < minTotal &&
-            held.Count > 0)
-        {
-            var shortfall = minTotal - remaining;
-            var room = held.Sum(_ => widths[_] - columns.Min[_]);
-
-            foreach (var index in held)
-            {
-                var given = room > 0 ? shortfall * (widths[index] - columns.Min[index]) / room : 0;
-                widths[index] = Math.Max(columns.Min[index], widths[index] - given);
-            }
-
-            remaining = available - held.Sum(_ => widths[_]);
-        }
-
-        if (remaining <= minTotal)
-        {
-            // Nothing to share, and the table is already as narrow as it can be. The columns take
-            // their minimums and the table overflows, which is what a browser does rather than
-            // shrinking text below what fits.
-            foreach (var index in free)
-            {
-                widths[index] = columns.Min[index];
-            }
-
-            return widths;
-        }
-
-        if (remaining >= maxTotal)
-        {
-            // Wider than the content wants: every column gets a share proportional to what it
-            // wanted. Handing each its maximum and dumping the surplus on the last column would
-            // also fill the row, and looks nothing like a browser.
-            //
-            // Never below the column's own maximum, which the arithmetic already guarantees and
-            // the arithmetic in floating point does not. A shrink-to-fit table lands on exactly
-            // this branch with nothing to spare, and the multiply-then-divide round trip loses a
-            // hundredth of a pixel — enough for the last word in the widest cell to stop fitting,
-            // which wraps it and makes the table a whole line taller.
-            foreach (var index in free)
-            {
-                widths[index] = maxTotal > 0
-                    ? Math.Max(columns.Max[index], remaining * columns.Max[index] / maxTotal)
-                    : remaining / free.Count;
-            }
-
-            return widths;
-        }
-
-        var slack = remaining - minTotal;
-        var growth = maxTotal - minTotal;
-
-        foreach (var index in free)
-        {
-            var room = columns.Max[index] - columns.Min[index];
-            widths[index] = columns.Min[index] + (growth > 0 ? slack * room / growth : 0);
-        }
-
-        return widths;
     }
 
     /// <summary>
@@ -828,27 +433,16 @@ static class TableLayout
     /// <remarks>
     /// <para>
     /// Cells are laid out at the origin, so the line's own position is already relative to the
-    /// border box. A pre-order walk, so a cell whose first line is inside a nested block still
-    /// finds it — which is what CSS 2.1 §17.5.4 means by the cell's first in-flow line box.
+    /// border box.
     /// </para>
     /// <para>
     /// With no line at all it is the bottom of what is in the cell. The padding and border under
     /// that are below the baseline, and so is the rest of a height the cell declared.
     /// </para>
     /// </remarks>
-    static float FirstBaseline(LayoutBox box, float containingWidth)
-    {
-        foreach (var descendant in box.Descendants())
-        {
-            if (descendant.Lines.Count > 0)
-            {
-                var line = descendant.Lines[0];
-                return line.Bounds.Y + line.Baseline;
-            }
-        }
-
-        return box.Style.BorderTop + box.Style.PaddingTop.Resolve(containingWidth) + box.FlowHeight;
-    }
+    static float FirstBaseline(LayoutBox box, float containingWidth) =>
+        BoxBaseline.First(box) ??
+        box.Style.BorderTop + box.Style.PaddingTop.Resolve(containingWidth) + box.FlowHeight;
 
     /// <summary>The border-box width a cell gets: its columns, and the gaps it spans across.</summary>
     static float CellWidth(TableCell cell, float[] widths, float spacingX)
@@ -1146,7 +740,7 @@ static class TableLayout
     /// leaves over given to the last. The shares then add up to exactly what there was, where a
     /// rounding error in the last row's bottom edge would draw a rule a pixel out.
     /// </remarks>
-    static List<float> Split(float amount, List<float> weights)
+    public static List<float> Split(float amount, List<float> weights)
     {
         var total = weights.Sum();
         var left = amount;

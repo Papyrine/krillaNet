@@ -8,4 +8,9 @@
 /// ANCESTOR's font box rather than the run's: a small nested element inside a large one is backed
 /// to the large one's height, and a browser reports it at that height too.
 /// </remarks>
-readonly record struct InlineBackdrop(ComputedStyle Style, FontFace Face);
+/// <param name="Style">The element's style.</param>
+/// <param name="Face">Its resolved face.</param>
+/// <param name="Offset">
+/// How far its baseline is below that of what it encloses, which <c>vertical-align</c> may have moved.
+/// </param>
+readonly record struct InlineBackdrop(ComputedStyle Style, FontFace Face, float Offset = 0);

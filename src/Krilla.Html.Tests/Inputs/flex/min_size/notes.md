@@ -27,6 +27,6 @@ default disturbed nothing.
   is short, so this row shrinks to its share and wraps and the floor never fires — which is what
   says the rule is about unbreakable content rather than about text in general.
 
-**Residual**: SSIM 0.9994 on 993 pixels, all of them inside the two overflowing words in `#floored`
-and `#released`. Sub-pixel glyph positioning, the same cause as `text/kerning`, and not a geometry
-difference: all 17 boxes are exact.
+It was at SSIM 0.9994, on 993 pixels inside the two overflowing words in `#floored` and `#released`, and
+that was put down to sub-pixel glyph positioning. It was paint order: an item is painted whole, so the
+background of the next one goes over the word. `flex/paint_order` measures that, and this is identical.

@@ -943,32 +943,11 @@ static class FlexLayout
                 continue;
             }
 
-            item.Baseline = item.CrossStart + (FirstBaseline(item.Box) ?? item.Box.BorderBox.Height);
+            item.Baseline = item.CrossStart + (BoxBaseline.First(item.Box) - item.Box.BorderBox.Y ?? item.Box.BorderBox.Height);
             deepest = Math.Max(deepest, item.Baseline);
         }
 
         return deepest;
-    }
-
-    /// <summary>
-    /// Where a box's FIRST line puts its baseline, measured from its border-box top, or null when
-    /// it has no line to take one from.
-    /// </summary>
-    /// <remarks>
-    /// The same walk <see cref="TableLayout"/> makes for a cell, and for the same reason: an item
-    /// whose first line is several blocks down still aligns on it.
-    /// </remarks>
-    static float? FirstBaseline(LayoutBox box)
-    {
-        foreach (var descendant in box.Descendants())
-        {
-            if (descendant.Lines.Count > 0)
-            {
-                return descendant.Lines[0].Bounds.Y + descendant.Lines[0].Baseline - box.BorderBox.Y;
-            }
-        }
-
-        return null;
     }
 
     /// <summary>

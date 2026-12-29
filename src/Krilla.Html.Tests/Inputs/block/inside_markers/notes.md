@@ -13,5 +13,4 @@ At the start of the line's content, wherever that is. It was always drawn at the
 - **`#emptycentre` and `#emptyfloat`** have no content.
 - **`#outcentre` and `#outfloat`** are `outside` markers. A float moves one and an alignment does not.
 
-The pixels that differ are the edges of bullets, by up to 4 levels, or more in `#centre` and
-`#right`, where the bullet starts at a fraction of a pixel.
+The pixels that differ are the edges of bullets, by up to 4 levels.

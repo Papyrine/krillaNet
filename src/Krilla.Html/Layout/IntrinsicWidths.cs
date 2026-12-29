@@ -278,10 +278,7 @@ static class IntrinsicWidths
                 : 0;
 
             min = Math.Max(min, textMin + indent);
-
-            // An `inside` marker as well, but only for the most. A line may break after one, so it
-            // takes nothing from the least.
-            max = Math.Max(max, textMax + indent + ListMarkers.Reserved(of, fonts));
+            max = Math.Max(max, textMax + indent);
             left = 0;
             right = 0;
         }

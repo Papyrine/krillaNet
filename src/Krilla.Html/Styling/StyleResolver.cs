@@ -131,7 +131,7 @@ static class StyleResolver
             return null;
         }
 
-        var style = Resolve(element, Own(element, declaration, host), parent, context, pseudo: true);
+        var style = Resolve(element, Own(element, pseudo, declaration, host, context), parent, context, pseudo: true);
 
         // A pseudo-element's display defaults to `inline`, not to whatever the host's element name
         // defaults to: a ::before on a div is inline.
@@ -180,21 +180,24 @@ static class StyleResolver
     /// </remarks>
     static ICssStyleDeclaration Own(
         IElement element,
-        ICssStyleDeclaration pseudo,
-        ICssStyleDeclaration host)
+        string pseudo,
+        ICssStyleDeclaration declaration,
+        ICssStyleDeclaration host,
+        DocumentContext context)
     {
         if (element.Owner is not {} document)
         {
-            return pseudo;
+            return declaration;
         }
 
         var text = new StringBuilder();
 
-        for (var index = 0; index < pseudo.Length; index++)
+        for (var index = 0; index < declaration.Length; index++)
         {
-            var property = pseudo[index];
+            var property = declaration[index];
 
-            if (Own(pseudo, host, property) is {} value)
+            if (Own(declaration, host, property) is {} value &&
+                !context.IsHandedDown(element, pseudo, property, value))
             {
                 text.Append(property).Append(':').Append(value).Append(';');
             }
@@ -253,11 +256,11 @@ static class StyleResolver
 
         var weight = ParseWeight(
             declaration.GetPropertyValue("font-weight"),
-            UserAgentStyles.IsBold(element.LocalName) ? 700 : parent.FontWeight);
+            !pseudo && UserAgentStyles.IsBold(element.LocalName) ? 700 : parent.FontWeight);
 
         var italic = ParseItalic(
             declaration.GetPropertyValue("font-style"),
-            UserAgentStyles.IsItalic(element.LocalName) || parent.Italic);
+            !pseudo && UserAgentStyles.IsItalic(element.LocalName) || parent.Italic);
 
         // Everything below resolves its lengths against this rather than against the size alone,
         // which is what `ex` and `ch` need — and it is why the family, the weight and the slope are
@@ -317,7 +320,7 @@ static class StyleResolver
             PageName = pseudo ? null : context.Declared(element, "page"),
             OutlineColor = CssValues.ParseColor(declaration.GetPropertyValue("outline-color")) ?? color,
             OutlineAlpha = ColorAlpha(declaration, "outline-color", alpha),
-            OutlineOffset = Length(declaration, "outline-offset", font, root).Resolve(0),
+            OutlineOffset = MathF.Truncate(Length(declaration, "outline-offset", font, root).Resolve(0)),
             BorderCollapse = declaration.GetPropertyValue("border-collapse")
                 .Trim()
                 .Equals("collapse", StringComparison.OrdinalIgnoreCase)
@@ -419,7 +422,7 @@ static class StyleResolver
             TableLayout = ParseTableLayout(declaration.GetPropertyValue("table-layout")),
             VerticalAlign = ParseVerticalAlign(
                 declaration.GetPropertyValue("vertical-align"),
-                UserAgentStyles.DefaultVerticalAlign(element.LocalName) ?? parent.VerticalAlign,
+                parent.VerticalAlign,
                 font,
                 root),
             VerticalAlignOffset = CssValues.ParseLength(
@@ -427,8 +430,6 @@ static class StyleResolver
                 font,
                 root,
                 CssLength.Zero),
-            VerticalAlignDeclared =
-                !string.IsNullOrWhiteSpace(declaration.GetPropertyValue("vertical-align")),
             TextAlign = textAlign.Lines,
             BlockAlign = textAlign.Blocks,
             TextAlignLast = ParseTextAlignLast(
@@ -853,7 +854,8 @@ static class StyleResolver
             "inline-block" => DisplayKind.InlineBlock,
             "block" => DisplayKind.Block,
             "list-item" => DisplayKind.ListItem,
-            "table" or "inline-table" => DisplayKind.Table,
+            "table" => DisplayKind.Table,
+            "inline-table" => DisplayKind.InlineTable,
             "table-caption" => DisplayKind.TableCaption,
             "table-header-group" => DisplayKind.TableHeaderGroup,
             "table-row-group" => DisplayKind.TableRowGroup,
@@ -1499,13 +1501,21 @@ static class StyleResolver
 
         var value = declaration.GetPropertyValue("outline-width").Trim().ToLowerInvariant();
 
-        return value switch
+        var width = value switch
         {
             "" or "medium" => 3,
             "thin" => 1,
             "thick" => 5,
             _ => CssValues.ParseLength(value, fontSize, root, CssLength.Zero).Resolve(0)
         };
+
+        // Whole pixels, and at least one of them.
+        if (width is > 0 and < 1)
+        {
+            return 1;
+        }
+
+        return MathF.Floor(width);
     }
 
     /// <summary>
@@ -1826,14 +1836,12 @@ static class StyleResolver
     }
 
     /// <summary>
-    /// How a cell's content sits in a taller row.
+    /// How a cell's content sits in a taller row, or a box on its line.
     /// </summary>
     /// <remarks>
-    /// Treated as inherited, which <c>vertical-align</c> is not. The reason is the user-agent
-    /// stylesheet: it gives cells <c>vertical-align: inherit</c> so that a value set on a
-    /// <c>tr</c> or on the table reaches them, and inheriting here is what reproduces that without
-    /// implementing <c>inherit</c> as a general keyword. It is only ever read on a cell, so the
-    /// difference does not reach anything else.
+    /// Not inherited. A <c>td</c> has its row's because the user-agent stylesheet declares
+    /// <c>vertical-align: inherit</c> on it, and the row has its group's the same way. A
+    /// <c>display: table-cell</c> on anything else starts at the baseline.
     /// </remarks>
     static VerticalAlignKind ParseVerticalAlign(
         string value,
@@ -1845,8 +1853,10 @@ static class StyleResolver
 
         switch (text)
         {
-            case null or "" or "inherit":
+            case "inherit":
                 return inherited;
+            case null or "":
+                return VerticalAlignKind.Baseline;
             case "top":
                 return VerticalAlignKind.Top;
             case "middle":

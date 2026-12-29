@@ -15,7 +15,7 @@ sealed class DocumentContext :
     readonly IStyleCollection styles;
     readonly IDocument document;
 
-    List<((string Prefix, string Pseudo) Selector, DisplayKind Display)>? displays;
+    List<((string Prefix, string Pseudo) Selector, ICssStyleDeclaration Style)>? pseudos;
 
     readonly Dictionary<string, List<(string Selector, string Value)>> dropped =
         new(StringComparer.OrdinalIgnoreCase);
@@ -228,20 +228,56 @@ sealed class DocumentContext :
     {
         DisplayKind? found = null;
 
-        foreach (var (selector, display) in Displays())
+        foreach (var display in PseudoValues(element, pseudo, "display"))
         {
-            if (!selector.Pseudo.Equals(pseudo, StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            if (Matches(element, selector.Prefix))
-            {
-                found = display;
-            }
+            found = StyleResolver.PseudoDisplay(display);
         }
 
         return found;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="value"/>, which one of <paramref name="element"/>'s pseudo-elements
+    /// came back with, was handed down from above the element rather than declared.
+    /// </summary>
+    /// <remarks>
+    /// AngleSharp has a pseudo-element inherit from its host's PARENT, passing over what the host
+    /// says itself: the arrow after a blue link in a grey paragraph comes back grey. So a value that
+    /// is what the nearest ancestor with one has, and that no rule for the pseudo-element declares,
+    /// is left out, and the host's own is then inherited in the ordinary way. Declaring
+    /// <c>inherit</c> asks for no more than that.
+    /// </remarks>
+    public bool IsHandedDown(IElement element, string pseudo, string property, string value)
+    {
+        for (var ancestor = element.ParentElement; ancestor is not null; ancestor = ancestor.ParentElement)
+        {
+            var inherited = Cascade(ancestor).GetPropertyValue(property);
+
+            if (!string.IsNullOrWhiteSpace(inherited))
+            {
+                return inherited == value &&
+                       PseudoValues(element, pseudo, property).LastOrDefault() is null or "inherit";
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// What the document's rules for a pseudo-element give one property, in document order.
+    /// </summary>
+    IEnumerable<string> PseudoValues(IElement element, string pseudo, string property)
+    {
+        foreach (var (selector, style) in Pseudos())
+        {
+            if (selector.Pseudo.Equals(pseudo, StringComparison.OrdinalIgnoreCase) &&
+                style.GetPropertyValue(property) is {} value &&
+                !string.IsNullOrWhiteSpace(value) &&
+                Matches(element, selector.Prefix))
+            {
+                yield return value;
+            }
+        }
     }
 
     /// <summary>
@@ -316,40 +352,33 @@ sealed class DocumentContext :
     }
 
     /// <summary>
-    /// Every <c>display</c> declared on a pseudo-element rule, in document order.
+    /// Every pseudo-element rule, in document order.
     /// </summary>
     /// <remarks>
     /// Built once and cached, because the scan walks every rule in every stylesheet and a document
     /// with generated content asks this question once per host element.
     /// </remarks>
-    List<((string Prefix, string Pseudo) Selector, DisplayKind Display)> Displays()
+    List<((string Prefix, string Pseudo) Selector, ICssStyleDeclaration Style)> Pseudos()
     {
-        if (displays is not null)
+        if (pseudos is not null)
         {
-            return displays;
+            return pseudos;
         }
 
-        displays = [];
+        pseudos = [];
 
         Walk(rule =>
         {
-            var declared = rule.Style.GetPropertyValue("display");
-
-            if (string.IsNullOrWhiteSpace(declared))
-            {
-                return;
-            }
-
             foreach (var selector in rule.SelectorText.Split(','))
             {
                 if (Split(selector) is {} split)
                 {
-                    displays.Add((split, StyleResolver.PseudoDisplay(declared)));
+                    pseudos.Add((split, rule.Style));
                 }
             }
         });
 
-        return displays;
+        return pseudos;
     }
 
     /// <summary>

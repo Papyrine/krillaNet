@@ -43,6 +43,14 @@
 /// measured: a 32px image marker grows a 24px item to 39px, exactly as an atomic inline of that
 /// height would. The two placements differ in the advance they take.
 /// </param>
+/// <param name="ListMarker">
+/// The marker of a list item under <c>list-style-position: inside</c>, which is the first thing on
+/// the item's first line and takes room on it.
+/// </param>
+/// <param name="Anchor">
+/// An absolutely positioned box written among the content, which takes no room and makes no line. The
+/// line it is on is where it goes when it has no offsets.
+/// </param>
 /// <param name="Edge">
 /// Set when this item is not content at all but the opening or closing edge of an inline element
 /// carrying padding or a border. Emitted only for an element that has one, so a document full of
@@ -65,9 +73,11 @@ sealed record InlineItem(
     ImageData? Image = null,
     AnchorLink? Link = null,
     LayoutBox? Box = null,
+    LayoutBox? Anchor = null,
     IReadOnlyList<ComputedStyle>? Backdrops = null,
     InlineEdgeKind Edge = InlineEdgeKind.None,
     MarkerPlacement Marker = MarkerPlacement.None,
+    ListMarker? ListMarker = null,
     bool Generated = false,
     bool IsEmpty = false,
     int Order = 0);

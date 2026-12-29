@@ -3,6 +3,7 @@ agrees with Chrome exactly. `unmatched` counts elements the browser laid out tha
 engine generates no box for.
 
 block/anonymous                  matched  4  offset    0.00  size    0.00  differing  0  unmatched 0
+block/anonymous_inherit          matched 31  offset    0.00  size    0.00  differing  0  unmatched 0
 block/aspect_ratio               matched  8  offset    0.00  size    0.00  differing  0  unmatched 0
 block/aspect_ratio_content       matched 191  offset    0.00  size    0.00  differing  0  unmatched 0
 block/aspect_ratio_limits        matched 133  offset    0.00  size    0.00  differing  0  unmatched 0
@@ -29,6 +30,8 @@ block/gradients                  matched 11  offset    0.00  size    0.00  diffe
 block/individual_transforms      matched 24  offset    0.00  size    0.00  differing  0  unmatched 0
 block/inset_shadow               matched  8  offset    0.00  size    0.00  differing  0  unmatched 0
 block/inside_markers             matched 103  offset    0.00  size    0.00  differing  0  unmatched 0
+block/inside_marker_blocks       matched 240  offset    0.00  size    0.00  differing  0  unmatched 0
+block/inside_marker_text         matched 236  offset    0.00  size    0.00  differing  0  unmatched 0
 block/limited_height_margins     matched 113  offset    0.00  size    0.00  differing  0  unmatched 0
 block/limited_widths             matched 120  offset    0.00  size    0.00  differing  0  unmatched 0
 block/list_image                 matched 11  offset    0.00  size    0.00  differing  0  unmatched 0
@@ -43,12 +46,14 @@ block/min_width                  matched  8  offset    0.00  size    0.00  diffe
 block/nested_blocks              matched  5  offset    0.00  size    0.00  differing  0  unmatched 0
 block/opacity                    matched 12  offset    0.00  size    0.00  differing  0  unmatched 0
 block/outline                    matched  6  offset    0.00  size    0.00  differing  0  unmatched 0
+block/outline_order              matched 221  offset    0.00  size    0.00  differing  0  unmatched 0
 block/overflow_hidden            matched  8  offset    0.00  size    0.00  differing  0  unmatched 0
 block/overflow_paint             matched  8  offset    0.00  size    0.00  differing  0  unmatched 0
 block/overflow_positioned        matched 39  offset    0.00  size    0.00  differing  0  unmatched 0
 block/percentage_width           matched  5  offset    0.00  size    0.00  differing  0  unmatched 0
 block/percent_height             matched 32  offset    0.00  size    0.00  differing  0  unmatched 0
 block/percent_height_flow        matched 71  offset    0.00  size    0.00  differing  0  unmatched 0
+block/percent_limits             matched 128  offset    0.00  size    0.00  differing  0  unmatched 0
 block/pseudo_block               matched 14  offset    0.00  size    0.00  differing  0  unmatched 0
 block/shadows                    matched  8  offset    0.00  size    0.00  differing  0  unmatched 0
 block/shadow_clip                matched 65  offset    0.00  size    0.00  differing  0  unmatched 0
@@ -70,7 +75,9 @@ flex/justify                     matched 38  offset    0.00  size    0.00  diffe
 flex/min_height                  matched 158  offset    0.00  size    0.00  differing  0  unmatched 0
 flex/min_size                    matched 17  offset    0.00  size    0.00  differing  0  unmatched 0
 flex/nested                      matched 27  offset    0.00  size    0.00  differing  0  unmatched 0
+flex/paint_order                 matched 66  offset    0.00  size    0.00  differing  0  unmatched 0
 flex/ratio_basis                 matched 87  offset    0.00  size    0.00  differing  0  unmatched 0
+flex/table_items                 matched 240  offset    0.00  size    0.00  differing  0  unmatched 0
 flex/wrap                        matched 26  offset    0.00  size    0.00  differing  0  unmatched 0
 float/basic                      matched 12  offset    0.00  size    0.00  differing  0  unmatched 0
 float/beside                     matched 243  offset    0.00  size    0.00  differing  0  unmatched 0
@@ -112,10 +119,13 @@ inline/enclosing                 matched 110  offset    0.00  size    0.00  diff
 inline/font_size_em              matched  5  offset    0.00  size    0.00  differing  0  unmatched 0
 inline/font_style                matched  4  offset    0.00  size    0.00  differing  0  unmatched 0
 inline/font_weight               matched  4  offset    0.00  size    0.00  differing  0  unmatched 0
+inline/fractional_lines          matched 229  offset    0.00  size    0.00  differing  0  unmatched 0
+inline/generated_inherit         matched 78  offset    0.00  size    0.00  differing  0  unmatched 0
 inline/gradient                  matched 14  offset    0.00  size    0.00  differing  0  unmatched 0
 inline/hyphen_breaks             matched 13  offset    0.00  size    0.00  differing  0  unmatched 0
 inline/inline_block              matched 11  offset    0.00  size    0.00  differing  0  unmatched 0
 inline/inline_block_alone        matched 101  offset    0.00  size    0.00  differing  0  unmatched 0
+inline/inline_block_margins      matched 29  offset    0.00  size    0.00  differing  0  unmatched 0
 inline/inline_block_sizing       matched 14  offset    0.00  size    0.00  differing  0  unmatched 0
 inline/justify                   matched  3  offset    0.00  size    0.00  differing  0  unmatched 0
 inline/line_height               matched  4  offset    0.00  size    0.00  differing  0  unmatched 0
@@ -128,6 +138,8 @@ inline/text_align                matched  5  offset    0.00  size    0.00  diffe
 inline/text_indent               matched  9  offset    0.00  size    0.00  differing  0  unmatched 0
 inline/vertical_align            matched 16  offset    0.00  size    0.00  differing  0  unmatched 0
 inline/vertical_align_length     matched 14  offset    0.00  size    0.00  differing  0  unmatched 0
+inline/vertical_align_nested     matched 272  offset    0.00  size    0.00  differing  0  unmatched 0
+inline/vertical_align_top        matched 202  offset    0.00  size    0.00  differing  0  unmatched 0
 inline/white_space               matched  5  offset    0.00  size    0.00  differing  0  unmatched 0
 inline/white_space_pre           matched  4  offset    0.00  size    0.00  differing  0  unmatched 0
 inline/word_joins                matched 15  offset    0.00  size    0.00  differing  0  unmatched 0
@@ -156,6 +168,7 @@ page/tall_block                  matched  5  offset    0.00  size    0.00  diffe
 page/tall_image                  matched  6  offset    0.00  size    0.00  differing  0  unmatched 0
 page/trailing_margin             matched  4  offset    0.00  size    0.00  differing  0  unmatched 0
 position/absolute                matched  9  offset    0.00  size    0.00  differing  0  unmatched 0
+position/absolute_table          matched 101  offset    0.00  size    0.00  differing  0  unmatched 0
 position/anchors                 matched  9  offset    0.00  size    0.00  differing  0  unmatched 0
 position/auto_margins            matched 18  offset    0.00  size    0.00  differing  0  unmatched 0
 position/fixed                   matched  6  offset    0.00  size    0.00  differing  0  unmatched 0
@@ -164,6 +177,9 @@ position/relative                matched 12  offset    0.00  size    0.00  diffe
 position/relative_atomic         matched 93  offset    0.00  size    0.00  differing  0  unmatched 0
 position/relative_collapsed      matched 97  offset    0.00  size    0.00  differing  0  unmatched 0
 position/relative_percent        matched 46  offset    0.00  size    0.00  differing  0  unmatched 0
+position/static_around           matched 164  offset    0.00  size    0.00  differing  0  unmatched 0
+position/static_display          matched 139  offset    0.00  size    0.00  differing  0  unmatched 0
+position/static_inline           matched 213  offset    0.00  size    0.00  differing  0  unmatched 0
 position/static_margins          matched 34  offset    0.00  size    0.00  differing  0  unmatched 0
 position/static_moved            matched 72  offset    0.00  size    0.00  differing  0  unmatched 0
 position/sticky_limits           matched 60  offset    0.00  size    0.00  differing  0  unmatched 0
@@ -187,13 +203,19 @@ table/declared_cell_widths       matched 28  offset    0.00  size    0.00  diffe
 table/empty                      matched 10  offset    0.00  size    0.00  differing  0  unmatched 0
 table/empty_cells                matched 28  offset    0.00  size    0.00  differing  0  unmatched 0
 table/empty_sections             matched 153  offset    0.00  size    0.00  differing  0  unmatched 0
+table/fixed_columns              matched 130  offset    0.00  size    0.00  differing  0  unmatched 0
 table/fixed_layout               matched 27  offset    0.00  size    0.00  differing  0  unmatched 0
 table/float_columns              matched 261  offset    0.00  size    0.00  differing  0  unmatched 0
 table/group_height               matched 260  offset    0.00  size    0.00  differing  0  unmatched 0
 table/group_shares               matched 237  offset    0.00  size    0.00  differing  0  unmatched 0
 table/height                     matched 363  offset    0.00  size    0.00  differing  0  unmatched 0
 table/hyphen_columns             matched 12  offset    0.00  size    0.00  differing  0  unmatched 0
+table/inline_table               matched 329  offset    0.00  size    0.00  differing  0  unmatched 0
+table/inline_table_baseline      matched 200  offset    0.00  size    0.00  differing  0  unmatched 0
 table/limits                     matched 106  offset    0.00  size    0.00  differing  0  unmatched 0
+table/mixed_columns              matched 486  offset    0.00  size    0.00  differing  0  unmatched 0
+table/percent_columns            matched 491  offset    0.00  size    0.00  differing  0  unmatched 0
+table/percent_columns_inside     matched 624  offset    0.00  size    0.00  differing  0  unmatched 0
 table/percent_content            matched 312  offset    0.00  size    0.00  differing  0  unmatched 0
 table/percent_padding            matched 91  offset    0.00  size    0.00  differing  0  unmatched 0
 table/row_backgrounds            matched 393  offset    0.00  size    0.00  differing  0  unmatched 0

@@ -90,7 +90,7 @@ public static class HtmlConverter
 
         // After pagination, because a fragment names an element while a PDF internal link names a
         // page and a point on it — and which page an element landed on is what pagination decides.
-        var links = LinkTargets.Build(root, pages, content, scale);
+        var links = LinkTargets.Build(document, root, pages, content, scale);
 
         // After pagination, because a named string's value is a function of where the boundaries
         // fell: the same heading sets it on every page it precedes, and which of those pages is

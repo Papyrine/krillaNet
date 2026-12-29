@@ -710,7 +710,12 @@ static class PdfPainter
     /// which is in that list too.
     /// </para>
     /// </remarks>
-    static void PaintLayer(Surface surface, LayoutBox root, PageSlice page, bool decorated = false)
+    static void PaintLayer(
+        Surface surface,
+        LayoutBox root,
+        PageSlice page,
+        bool decorated = false,
+        string? owner = null)
     {
         Backgrounds(surface, root, page, decorate: !decorated);
 
@@ -724,7 +729,39 @@ static class PdfPainter
             Clipped(surface, clips, () => PaintLayer(surface, floated, page));
         }
 
-        Inlines(surface, root, page);
+        Inlines(surface, root, page, owner);
+
+        var outlined = new List<HoistedBox>();
+        Outlined(root, null, outlined);
+
+        foreach (var (box, clips) in outlined)
+        {
+            Clipped(surface, clips, () => PaintOutline(surface, box, page));
+        }
+    }
+
+    /// <summary>
+    /// The boxes of a layer that have an outline, those inside another before it.
+    /// </summary>
+    /// <remarks>
+    /// Painted after everything else in the layer, which is step 10 of Appendix E. So an outline is
+    /// over the background of whatever comes after its box, and over its text. What is positioned
+    /// still covers it.
+    /// </remarks>
+    static void Outlined(LayoutBox box, ClipChain? clips, List<HoistedBox> into)
+    {
+        var inside = ClipChain.Inside(box, clips);
+
+        foreach (var child in InFlow(box))
+        {
+            Outlined(child, inside, into);
+        }
+
+        // Its own clip is for what is in it, and the outline goes round it.
+        if (box.Style is {OutlineWidth: > 0, Visibility: VisibilityKind.Visible})
+        {
+            into.Add(new(box, clips));
+        }
     }
 
     /// <summary>
@@ -770,7 +807,35 @@ static class PdfPainter
     }
 
     /// <summary>
-    /// One box's own background, borders and outline.
+    /// One box's own background and borders.
+    /// </summary>
+    static void Decorate(Surface surface, LayoutBox box, PageSlice page)
+    {
+        var visible = box.Style.Visibility == VisibilityKind.Visible;
+        var reach = Reach(box);
+
+        // A hidden row still has a background behind any cell that is not.
+        if (!IsOn(page, box, reach) ||
+            (!visible && !IsRow(box)))
+        {
+            return;
+        }
+
+        using var resumed = Resume(surface, box, reach, page);
+        using var _ = Artifact(surface, page);
+
+        PaintBackground(surface, box, page);
+
+        // A row and a row group have no borders of their own. In a collapsed table theirs are
+        // among the rules, and in any other CSS 2.1 §17.6 says they are ignored.
+        if (visible && !IsRow(box))
+        {
+            PaintBorders(surface, box);
+        }
+    }
+
+    /// <summary>
+    /// Whether what goes round <paramref name="box"/> is drawn on a page.
     /// </summary>
     /// <remarks>
     /// A box beginning at or after the break was moved WHOLE to the next page and does not appear
@@ -786,40 +851,11 @@ static class PdfPainter
     /// where a repeated table header pushes the slice down: the row before the break otherwise
     /// shows through the header. `page/header_band` measures that one.
     /// </remarks>
-    static void Decorate(Surface surface, LayoutBox box, PageSlice page)
-    {
-        var visible = box.Style.Visibility == VisibilityKind.Visible;
-        var reach = Reach(box);
-
-        // A hidden row still has a background behind any cell that is not.
-        if (page.Skip(box) ||
-            page.Ended(reach) ||
-            reach.Y >= page.End ||
-            (!visible && !IsRow(box)) ||
-            Suppressed(box))
-        {
-            return;
-        }
-
-        using var resumed = Resume(surface, box, reach, page);
-        using var _ = Artifact(surface, page);
-
-        PaintBackground(surface, box, page);
-
-        if (!visible)
-        {
-            return;
-        }
-
-        // A row and a row group have no borders of their own. In a collapsed table theirs are
-        // among the rules, and in any other CSS 2.1 §17.6 says they are ignored.
-        if (!IsRow(box))
-        {
-            PaintBorders(surface, box);
-        }
-
-        PaintOutline(surface, box);
-    }
+    static bool IsOn(PageSlice page, LayoutBox box, Rect reach) =>
+        !page.Skip(box) &&
+        !page.Ended(reach) &&
+        reach.Y < page.End &&
+        !Suppressed(box);
 
     /// <summary>
     /// Draws a collapsed table's grid lines, which belong to the table rather than to its cells.
@@ -955,35 +991,41 @@ static class PdfPainter
     /// outline is uniform by construction — it has one width and one colour on all four sides.
     /// </para>
     /// </remarks>
-    static void PaintOutline(Surface surface, LayoutBox box)
+    static void PaintOutline(Surface surface, LayoutBox box, PageSlice page)
     {
         var style = box.Style;
+        var reach = Reach(box);
 
-        if (style.OutlineWidth <= 0 || style.OutlineColor is not {} color)
+        if (style.OutlineColor is not {} color ||
+            !IsOn(page, box, reach))
         {
             return;
         }
 
-        var inner = box.BorderBox.Deflate(
-            -style.OutlineOffset,
-            -style.OutlineOffset,
-            -style.OutlineOffset,
-            -style.OutlineOffset);
+        using var resumed = Resume(surface, box, reach, page);
+        using var _ = Artifact(surface, page);
 
-        var outer = inner.Deflate(
-            -style.OutlineWidth,
-            -style.OutlineWidth,
-            -style.OutlineWidth,
-            -style.OutlineWidth);
+        var edge = Pixels(box.BorderBox);
+        var radii = RoundedBox.Resolve(style, edge);
+
+        // An offset inwards goes no further than the middle, on each axis by itself.
+        var offsetX = Math.Max(style.OutlineOffset, -edge.Width / 2);
+        var offsetY = Math.Max(style.OutlineOffset, -edge.Height / 2);
 
         using var builder = new PathBuilder();
 
-        AddRectangle(builder, outer.X, outer.Y, outer.Right, outer.Bottom, clockwise: true);
-        AddRectangle(builder, inner.X, inner.Y, inner.Right, inner.Bottom, clockwise: false);
+        Trace(offsetX + style.OutlineWidth, offsetY + style.OutlineWidth, clockwise: true);
+        Trace(offsetX, offsetY, clockwise: false);
 
         using var path = builder.Build();
         using var paint = Krilla.Paint.Solid(color);
         surface.SetFill(new Fill(paint, style.OutlineAlpha)).DrawPath(path);
+
+        void Trace(float x, float y, bool clockwise)
+        {
+            var rect = edge.Deflate(-y, -x, -y, -x);
+            radii.Grow(x, y).Trace(builder, rect, clockwise);
+        }
     }
 
     /// <summary>
@@ -1018,9 +1060,9 @@ static class PdfPainter
         TextRun run,
         IReadOnlyList<InlineFragment>? fragments)
     {
-        foreach (var (identity, style, face, _) in InlineFragments.Enclosing(run.Selector, run.Backdrops))
+        foreach (var (identity, style, face, _, offset) in InlineFragments.Enclosing(run.Selector, run.Backdrops))
         {
-            Owner(surface, style, face, run, identity, fragments);
+            Owner(surface, style, face, run, offset, identity, fragments);
         }
 
         // A run with neither a selector nor a generated flag is the block's OWN text, whose
@@ -1030,12 +1072,12 @@ static class PdfPainter
         // The flag is needed because generated content has no element and so no selector, and a
         // `::before { background: … }` painted nothing at all without it. Testing the style INSTANCE
         // against the block's instead — which would identify the block's own text by the same
-        // reference identity `InlineLayout.InlineAlign` uses — is wrong for a run inside an
+        // reference identity `InlineLayout.IsElement` starts from — is wrong for a run inside an
         // ANONYMOUS block: that block's style is a fresh instance while the text keeps its parent's,
         // so every anonymous run would paint its parent's background a second time.
         if (run.Selector is not null || run.Generated)
         {
-            Owner(surface, run.Style, run.Face, run, (object?) run.Selector ?? run.Style, fragments);
+            Owner(surface, run.Style, run.Face, run, 0, (object?) run.Selector ?? run.Style, fragments);
         }
 
         // A grouped element — one that is rounded, or carries a gradient — is painted as a whole
@@ -1046,6 +1088,7 @@ static class PdfPainter
             ComputedStyle style,
             FontFace face,
             TextRun run,
+            float offset,
             object identity,
             IReadOnlyList<InlineFragment>? fragments)
         {
@@ -1061,7 +1104,7 @@ static class PdfPainter
                 return;
             }
 
-            FillInline(surface, style, face, run.X, run.X + run.Width, run.Y);
+            FillInline(surface, style, face, run.X, run.X + run.Width, run.Y + offset);
         }
     }
 
@@ -1076,12 +1119,12 @@ static class PdfPainter
     {
         foreach (var mark in line.Marks)
         {
-            foreach (var (identity, style, face, _) in InlineFragments.Enclosing(mark.Selector, mark.Ancestors))
+            foreach (var (identity, style, face, _, offset) in InlineFragments.Enclosing(mark.Selector, mark.Ancestors))
             {
                 if (style.Visibility == VisibilityKind.Visible &&
                     Grouped(fragments, identity) is null)
                 {
-                    FillInline(surface, style, face, mark.Bounds.X, mark.Bounds.Right, mark.Baseline);
+                    FillInline(surface, style, face, mark.Bounds.X, mark.Bounds.Right, mark.Baseline + offset);
                 }
             }
         }
@@ -1115,12 +1158,9 @@ static class PdfPainter
         // PDF snaps too, upward at both edges, so leaving the fractional rectangle in place
         // puts one whole extra column of colour at the right of every fragment. Rounding here
         // makes the two agree by construction instead of by luck.
-        var left = Snap(from);
         var (top, bottom) = InlineMetrics.Extent(style, face, baseline);
 
-        var bounds = new Rect(left, top, Snap(to) - left, bottom - top);
-
-        PaintInlineSurface(surface, style, bounds, InlineEdgeKind.None);
+        PaintInlineSurface(surface, style, new(from, top, to - from, bottom - top), InlineEdgeKind.None);
     }
 
     /// <summary>The rounded fragment for <paramref name="identity"/> on this line, if any.</summary>
@@ -1183,10 +1223,7 @@ static class PdfPainter
             };
         }
 
-        // Snapped horizontally exactly as the per-run fill is, and left fractional vertically for
-        // the same reason: the extent comes from the font's whole-pixel ascent and descent already.
-        var left = Snap(fragment.Bounds.X);
-        var rect = fragment.Bounds with {X = left, Width = Snap(fragment.Bounds.Right) - left};
+        var rect = Pixels(fragment.Bounds);
 
         if (rect.Width <= 0 || rect.Height <= 0)
         {
@@ -1256,9 +1293,7 @@ static class PdfPainter
         // Snapped at each EDGE, like every other rectangle this fills, because an inline image
         // lands at a fractional position as a matter of course: it starts wherever the words
         // before it ended.
-        var left = Snap(image.Bounds.X);
-        var top = Snap(image.Bounds.Y);
-        var border = new Rect(left, top, Snap(image.Bounds.Right) - left, Snap(image.Bounds.Bottom) - top);
+        var border = Pixels(image.Bounds);
 
         if (style.BackgroundColor is {} background)
         {
@@ -1527,6 +1562,8 @@ static class PdfPainter
         Rect bounds,
         InlineEdgeKind kind)
     {
+        bounds = Pixels(bounds);
+
         if (bounds.Width <= 0 || bounds.Height <= 0)
         {
             return;
@@ -1610,7 +1647,7 @@ static class PdfPainter
         if (page.Tags is {} tags &&
             selector is {} named)
         {
-            return new(surface, tags, named, order, text ? surface.BeginText() : surface.BeginContent());
+            return new(surface, tags, SelectorPath.Owner(named), order, text ? surface.BeginText() : surface.BeginContent());
         }
 
         return default;
@@ -1719,6 +1756,15 @@ static class PdfPainter
     /// </remarks>
     static float Snap(float value) =>
         MathF.Floor(value + 0.5f);
+
+    /// <summary>The same rectangle with each of its edges on a whole pixel.</summary>
+    static Rect Pixels(Rect rect)
+    {
+        var left = Snap(rect.X);
+        var top = Snap(rect.Y);
+
+        return new(left, top, Snap(rect.Right) - left, Snap(rect.Bottom) - top);
+    }
 
     /// <summary>
     /// The clip an <c>overflow</c> box imposes on its descendants, or nothing.
@@ -1874,6 +1920,8 @@ static class PdfPainter
                         PaintInlineBackground(surface, run, fragments);
                     }
 
+                    var drawn = run with {Y = Baseline(line, run)};
+
                     // Behind the text and in front of its background, which is where CSS puts a
                     // text shadow — over the element's own background and under its glyphs. An
                     // artifact rather than content: it is the same words a second time, and a
@@ -1884,10 +1932,10 @@ static class PdfPainter
                         {
                             PaintRun(
                                 surface,
-                                run with
+                                drawn with
                                 {
                                     X = run.X + shadow.OffsetX,
-                                    Y = run.Y + shadow.OffsetY,
+                                    Y = drawn.Y + shadow.OffsetY,
                                     Style = run.Style with
                                     {
                                         Color = shadow.Color,
@@ -1900,7 +1948,7 @@ static class PdfPainter
 
                     using (Mark(surface, page, run.Selector ?? owner, run.Order, text: true))
                     {
-                        PaintRun(surface, run);
+                        PaintRun(surface, drawn);
                     }
                 }
 
@@ -1965,6 +2013,19 @@ static class PdfPainter
             Inlines(surface, child, page, owner);
         }
 
+        // A flex item paints the way an inline-block does, all of it at once, so one drawn over
+        // another covers its text and its outline too.
+        if (box.Style.IsFlexContainer)
+        {
+            foreach (var item in box.Children.OrderBy(_ => _.Style.Order))
+            {
+                if (!item.Style.PaintsApart)
+                {
+                    PaintLayer(surface, item, page, owner: owner);
+                }
+            }
+        }
+
         // Last, so it is over every background and line of the layer the table is in, and under
         // whatever is positioned above that layer, which is where a fixed running header has to
         // stay.
@@ -2003,10 +2064,18 @@ static class PdfPainter
     /// <remarks>
     /// A positioned child is in this list in the box tree — <c>position: relative</c> leaves a box
     /// in flow — and out of the layer for painting, because Appendix E's steps 3 and 7 are both
-    /// about NON-positioned descendants. <see cref="Hoist"/> collects it instead.
+    /// about NON-positioned descendants. <see cref="Hoist"/> collects it instead. A flex item is a
+    /// layer of its own, which <see cref="Inlines"/> paints.
     /// </remarks>
-    static IEnumerable<LayoutBox> InFlow(LayoutBox box) =>
-        box.Children.Where(_ => !_.Style.PaintsApart);
+    static IEnumerable<LayoutBox> InFlow(LayoutBox box)
+    {
+        if (box.Style.IsFlexContainer)
+        {
+            return [];
+        }
+
+        return box.Children.Where(_ => !_.Style.PaintsApart);
+    }
 
     /// <summary>
     /// Every float in a layer, in tree order, gathered across the whole in-flow subtree rather
@@ -3575,13 +3644,17 @@ static class PdfPainter
         {
             using var label = Label(surface, page, box.Selector, box.Order);
 
-            PaintRun(surface, run);
+            PaintRun(
+                surface,
+                ListMarkers.FirstLine(box) is {} line
+                    ? run with {Y = Baseline(line, run)}
+                    : run);
             return;
         }
 
         using var _ = Artifact(surface, page);
 
-        var bounds = marker.Bounds;
+        var bounds = Pixels(marker.Bounds);
         var color = box.Style.Color;
 
         if (marker.Kind == ListStyleKind.Square)
@@ -3853,6 +3926,17 @@ static class PdfPainter
     /// </remarks>
     static float UnderlinePosition(float size, float thickness) =>
         MathF.Max(MathF.Ceiling(size / 20), MathF.Floor(thickness / 2));
+
+    /// <summary>
+    /// The baseline a run is drawn from: the top of its line on a whole pixel, and how far down the
+    /// line it is on another.
+    /// </summary>
+    /// <remarks>
+    /// Measured. Rounding the two together puts the text of every other line with a <c>&lt;sup&gt;</c>
+    /// in it a pixel low, such a line being a third of a pixel taller than a whole number.
+    /// </remarks>
+    static float Baseline(LineBox line, TextRun run) =>
+        Snap(line.Bounds.Y) + Snap(run.Y - line.Bounds.Y);
 
     static void PaintRun(Surface surface, TextRun run)
     {

@@ -35,8 +35,8 @@ every column of every row is rare enough that none had it:
   one moves.
 - **And a declared column width does not raise the floor under a table that declares its own width.**
   `#spanned` keeps its 480px and shrinks its columns; counting the declared widths grew the table to
-  500 and left nothing to distribute. It still counts for a table with no width of its own, which is
-  what `table/spans` caught when both cases were given the same answer.
+  500 and left nothing to distribute. It still counts towards what a table with no width of its own asks
+  for, which is what `table/spans` caught when both cases were given the same answer.
 - **The residue goes to the LAST column, on Chrome's 1/64 pixel grid.** Two identical columns come
   out 83.28 and 83.31, three hundredths apart, because the second is handed what the division left
   over. Sharing it evenly leaves them identical, which is small enough to look like noise and is the

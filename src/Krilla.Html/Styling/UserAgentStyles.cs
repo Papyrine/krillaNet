@@ -203,25 +203,6 @@ static class UserAgentStyles
     public static bool IsWordBreak(string localName) =>
         localName.Equals("wbr", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>
-    /// The <c>vertical-align</c> a table element starts from, or null to inherit.
-    /// </summary>
-    /// <remarks>
-    /// The user-agent sheet puts <c>middle</c> on the table and <c>inherit</c> on everything under
-    /// it, so a cell ends up middle-aligned unless a row or the table says otherwise. Supplied here
-    /// rather than as CSS because <c>inherit</c> as a declared keyword is not implemented, and
-    /// seeding the root of the table has the same effect for the one property that needs it.
-    /// </remarks>
-    public static VerticalAlignKind? DefaultVerticalAlign(string localName)
-    {
-        if (localName.Equals("table", StringComparison.OrdinalIgnoreCase))
-        {
-            return VerticalAlignKind.Middle;
-        }
-
-        return null;
-    }
-
     /// <summary>Whether <paramref name="localName"/> is bold by default.</summary>
     public static bool IsBold(string localName) =>
         localName is "b" or "strong" or "th";

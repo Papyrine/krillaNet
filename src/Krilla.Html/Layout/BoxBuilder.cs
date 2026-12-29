@@ -27,7 +27,50 @@ static class BoxBuilder
 
         AddChildren(box, root, style, context, link: null);
         GiveOverflowToPage(box);
+        MarkNested(box, false, false);
         return box;
+    }
+
+    /// <summary>
+    /// Settles <see cref="LayoutBox.IsNested"/> for <paramref name="box"/> and everything in it.
+    /// </summary>
+    /// <param name="box">The box to start from.</param>
+    /// <param name="nested">Whether the box is nested where it is in flow.</param>
+    /// <param name="placed">
+    /// Whether an absolutely positioned one is, which is a matter of the nearest positioned box round it.
+    /// </param>
+    static void MarkNested(LayoutBox box, bool nested, bool placed)
+    {
+        box.IsNested = nested;
+        nested |= box.Style.Display == DisplayKind.TableCell || box.Style.IsFlexContainer;
+
+        if (box.Style.IsPositioned)
+        {
+            placed = nested;
+        }
+
+        foreach (var child in box.Children)
+        {
+            MarkNested(child, nested, placed);
+        }
+
+        foreach (var child in box.Floats)
+        {
+            MarkNested(child.Box, nested, placed);
+        }
+
+        foreach (var item in box.Inlines)
+        {
+            if (item.Box is {} atomic)
+            {
+                MarkNested(atomic, nested, placed);
+            }
+        }
+
+        foreach (var child in box.Positioned)
+        {
+            MarkNested(child.Box, placed && child.Box.Style.Position != PositionKind.Fixed, placed);
+        }
     }
 
     /// <summary>
@@ -88,6 +131,13 @@ static class BoxBuilder
         context.PendingColumns = [];
         context.PendingColumnBoxes = [];
 
+        // An `inside` marker is the first thing on the item's first line, ahead of its `::before`,
+        // and has a line of its own where a block comes next.
+        if (style.ListStylePosition == ListStylePositionKind.Inside)
+        {
+            AddMarker(box, style, inlines);
+        }
+
         Generated(element, "before", style, context, inlines, link, blocks);
 
         foreach (var node in element.ChildNodes)
@@ -113,28 +163,13 @@ static class BoxBuilder
         context.PendingColumns = outerColumns;
         context.PendingColumnBoxes = outerColumnBoxes;
 
-        // A marker IMAGE is inline content rather than a marker drawn beside the item, which is
-        // what makes it grow the item's first line: a 32px image takes a 24px item to 39px, exactly
-        // as an atomic inline of that height does. Prepended here, before the runs are closed, so
-        // it lands on the item's own first line.
-        //
-        // Only when the item has inline content of its own. An item whose whole content is a block
-        // has no line here to hang it from, and `Marker` has already given it a counter marker to
-        // fall back to.
-        if (box.Marker is null &&
-            style is {Display: DisplayKind.ListItem, MarkerImage: { } marker} &&
-            inlines.Count > 0)
+        // An `outside` marker is on a line only where it is an image, and only when the item has
+        // inline content of its own or nothing at all. One that ends with a block has no line here
+        // to hang it from.
+        if (style.ListStylePosition == ListStylePositionKind.Outside &&
+            (inlines.Count > 0 || blocks.Count == 0))
         {
-            inlines.Insert(
-                0,
-                new(
-                    "",
-                    style,
-                    null,
-                    Image: marker,
-                    Marker: style.ListStylePosition == ListStylePositionKind.Inside
-                        ? MarkerPlacement.Inside
-                        : MarkerPlacement.Outside));
+            AddMarker(box, style, inlines);
         }
 
         // A run with no block after it never met a boundary to be closed at. Only when a block
@@ -204,6 +239,39 @@ static class BoxBuilder
         box.CollapsedBorders = CollapsedBorders.Resolve(box);
     }
 
+    /// <summary>Puts an item's marker ahead of the content collected so far, where it is on the line.</summary>
+    /// <remarks>
+    /// A marker IMAGE is inline content whichever side of the item it is on, which is what makes it
+    /// grow the item's first line: a 32px image takes a 24px item to 39px, exactly as an atomic inline
+    /// of that height does. Any other marker is content only when it is <c>inside</c>.
+    /// </remarks>
+    static void AddMarker(LayoutBox box, ComputedStyle style, List<InlineItem> inlines)
+    {
+        var inside = style.ListStylePosition == ListStylePositionKind.Inside;
+
+        if (box.Marker is {} marker)
+        {
+            if (inside)
+            {
+                inlines.Insert(0, new("", style, null, ListMarker: marker));
+            }
+
+            return;
+        }
+
+        if (style is {Display: DisplayKind.ListItem, MarkerImage: {} image})
+        {
+            inlines.Insert(
+                0,
+                new(
+                    "",
+                    style,
+                    null,
+                    Image: image,
+                    Marker: inside ? MarkerPlacement.Inside : MarkerPlacement.Outside));
+        }
+    }
+
     /// <summary>
     /// Closes the run of inline content collected so far into an anonymous block, at the point a
     /// block-level sibling ends it.
@@ -239,9 +307,16 @@ static class BoxBuilder
 
         if (inlines.Any(_ => HasContent(_, parent)))
         {
+            // `text-indent` is for the first line of the container, which a run after a block does
+            // not have. Every item of a flex container is a container of its own. Measured.
+            var isIndented = blocks.Count == 0 || parent.IsFlexContainer;
+
             var anonymous = new LayoutBox
             {
-                Style = Anonymous(parent),
+                Style = Anonymous(parent) with
+                {
+                    TextIndent = isIndented ? parent.TextIndent : CssLength.Zero
+                },
                 IsAnonymous = true
             };
             anonymous.Inlines.AddRange(inlines);
@@ -385,7 +460,7 @@ static class BoxBuilder
 
             if (sized.IsAbsolute)
             {
-                positioned.Add(new(box, blocks.Count));
+                Anchor(box, parentStyle, blocks, inlines, positioned);
                 return;
             }
 
@@ -395,6 +470,29 @@ static class BoxBuilder
         }
 
         inlines.Add(new("", sized, selector, Image: image, Link: link, Order: context.NextOrder()));
+    }
+
+    /// <summary>
+    /// Records an absolutely positioned box where it was written, which is where it goes when it has
+    /// no offsets.
+    /// </summary>
+    /// <remarks>
+    /// Twice, because it can be between two blocks or on a line, and which one is not known until the
+    /// run it is in has been closed. A flex container puts its own where an item would go.
+    /// </remarks>
+    static void Anchor(
+        LayoutBox box,
+        ComputedStyle parentStyle,
+        List<LayoutBox> blocks,
+        List<InlineItem> inlines,
+        List<FloatChild> positioned)
+    {
+        positioned.Add(new(box, blocks.Count));
+
+        if (!parentStyle.IsFlexContainer)
+        {
+            inlines.Add(new("", parentStyle, null, Anchor: box));
+        }
     }
 
     /// <summary>
@@ -477,10 +575,11 @@ static class BoxBuilder
     /// </para>
     /// </remarks>
     static bool HasContent(InlineItem item, ComputedStyle style) =>
-        !item.IsEmpty &&
+        item is {IsEmpty: false, Anchor: null} &&
         (item.ForcedBreak ||
          item.SoftBreak ||
          item.Image is not null ||
+         item.ListMarker is not null ||
          item.Box is not null ||
          (item.Edge != InlineEdgeKind.None &&
           item.Style.HasHorizontalSurround) ||
@@ -615,7 +714,21 @@ static class BoxBuilder
         // already block-level and keep their own layout mode.
         if (style.IsAbsolute)
         {
-            style = style with {Float = FloatKind.None};
+            style = style with
+            {
+                Float = FloatKind.None,
+                WasInline = style.Display is DisplayKind.Inline or DisplayKind.InlineTable || style.IsAtomicInline
+            };
+        }
+
+        // Asked before the display is settled, because the box itself is an ordinary table.
+        var isAtomic = style is {IsFloating: false, IsAbsolute: false} &&
+                       !parentStyle.IsFlexContainer &&
+                       (style.IsAtomicInline || style.Display == DisplayKind.InlineTable);
+
+        if (style.Display == DisplayKind.InlineTable)
+        {
+            style = style with {Display = DisplayKind.Table};
         }
 
         if (style is {Display: DisplayKind.Inline or DisplayKind.InlineBlock} and
@@ -812,10 +925,7 @@ static class BoxBuilder
 
         if (style.IsAbsolute)
         {
-            // Same index, for a different reason: an absolute box with auto offsets goes where
-            // flow would have put it, so the flow position it was declared at has to survive even
-            // though the box never takes part in flow.
-            positioned.Add(new(box, blocks.Count));
+            Anchor(box, parentStyle, blocks, inlines, positioned);
             return;
         }
 
@@ -823,7 +933,7 @@ static class BoxBuilder
         // text before and after it belongs to the same paragraph, exactly as it does around an
         // image. Its own contents were collected the way a block's are, which is the whole of what
         // inline-block means.
-        if (style.IsAtomicInline)
+        if (isAtomic)
         {
             inlines.Add(new("", style, SelectorPath.For(element), Box: box, Link: link));
             return;
@@ -837,14 +947,11 @@ static class BoxBuilder
             if (inlines.FindLast(_ => HasContent(_, parentStyle)) is not
                 {
                     Selector: null,
-                    Box: {IsAnonymous: true, Children: [var table]}
+                    Box: {IsAnonymous: true} table
                 })
             {
                 table = Wrapper(parentStyle, DisplayKind.Table);
-
-                var atomic = Wrapper(parentStyle, DisplayKind.InlineBlock);
-                atomic.Children.Add(table);
-                inlines.Add(new("", atomic.Style, null, Box: atomic, Link: link));
+                inlines.Add(new("", table.Style, null, Box: table, Link: link));
             }
 
             AddPart(table, box, parentStyle);
@@ -1128,16 +1235,18 @@ static class BoxBuilder
             target = [];
         }
 
-        // The pseudo's own padding and border, exactly as an inline element's are. Its edges carry
-        // no selector, having no element to name — which costs nothing, since a selector is only
-        // ever read by the box dump and a browser reports no rectangle for a pseudo-element either.
+        // In an inline element it is a box inside that one, which is what a path one step further on
+        // says. In a block it is the block's own content, and has none.
+        var selector = blocks is null ? SelectorPath.For(element, pseudo) : null;
+
+        // The pseudo's own padding and border, exactly as an inline element's are.
         //
         // Not for a block pseudo: its box carries the pseudo's style directly, so the surround is
         // already the box's own and adding it again would apply it twice.
         if (style.HasSurround &&
             !block)
         {
-            target.Add(new("", style, null, Edge: InlineEdgeKind.Leading));
+            target.Add(new("", style, selector, Edge: InlineEdgeKind.Leading));
         }
 
         var text = new StringBuilder();
@@ -1177,7 +1286,7 @@ static class BoxBuilder
                     // image that does not resolve contributes nothing, as one in the markup does.
                     if (context.Images.Resolve(item.Text, out var reason) is { } image)
                     {
-                        target.Add(new("", style, null, Image: image, Link: link, Order: context.NextOrder()));
+                        target.Add(new("", style, selector, Image: image, Link: link, Order: context.NextOrder()));
                     }
                     else if (context.Reports)
                     {
@@ -1197,7 +1306,7 @@ static class BoxBuilder
         if (style.HasSurround &&
             !block)
         {
-            target.Add(new("", style, null, Edge: InlineEdgeKind.Trailing));
+            target.Add(new("", style, selector, Edge: InlineEdgeKind.Trailing));
         }
 
         if (block)
@@ -1222,7 +1331,7 @@ static class BoxBuilder
                 return;
             }
 
-            var processed = WhiteSpace.Process(text.ToString(), style);
+            var processed = TextTransform.Apply(WhiteSpace.Process(text.ToString(), style), style);
             text.Clear();
 
             if (processed.Length > 0)
@@ -1231,7 +1340,7 @@ static class BoxBuilder
                 // painter that a run has a background to fill even though it has no element to name
                 // one — and a block pseudo's box has already filled it, so the flag would fill it
                 // twice and draw the box's border a second time inside its own padding.
-                target.Add(new(processed, style, null, Link: link, Generated: !block, Order: context.NextOrder()));
+                target.Add(new(processed, style, selector, Link: link, Generated: !block, Order: context.NextOrder()));
             }
         }
     }
@@ -1462,13 +1571,19 @@ static class BoxBuilder
             FontWeight = parent.FontWeight,
             Italic = parent.Italic,
             LineHeight = parent.LineHeight,
+            LineHeightScale = parent.LineHeightScale,
             ListStyle = parent.ListStyle,
             BorderSpacingX = parent.BorderSpacingX,
             BorderSpacingY = parent.BorderSpacingY,
-            VerticalAlign = parent.VerticalAlign,
             TextAlign = parent.TextAlign,
+            TextAlignLast = parent.TextAlignLast,
+            TextIndent = parent.TextIndent,
             BlockAlign = parent.BlockAlign,
             BorderCollapse = parent.BorderCollapse,
+            HideEmptyCells = parent.HideEmptyCells,
+            Orphans = parent.Orphans,
+            Widows = parent.Widows,
+            Visibility = parent.Visibility,
             WhiteSpace = parent.WhiteSpace
         };
 }

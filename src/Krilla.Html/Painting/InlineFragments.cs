@@ -58,14 +58,14 @@ sealed class InlineFragments
                     continue;
                 }
 
-                foreach (var (identity, style, face, depth) in Owners(run))
+                foreach (var (identity, style, face, depth, offset) in Owners(run))
                 {
                     if (!Grouped(style))
                     {
                         continue;
                     }
 
-                    Extend(onLine, identity, style, face, depth, run.X, run.X + run.Width, run.Y, run);
+                    Extend(onLine, identity, style, face, depth, run.X, run.X + run.Width, run.Y + offset, run);
                 }
             }
 
@@ -76,7 +76,7 @@ sealed class InlineFragments
                     continue;
                 }
 
-                foreach (var (identity, style, face, depth) in Enclosing(mark.Selector, mark.Ancestors))
+                foreach (var (identity, style, face, depth, offset) in Enclosing(mark.Selector, mark.Ancestors))
                 {
                     if (!Grouped(style))
                     {
@@ -91,14 +91,14 @@ sealed class InlineFragments
                         depth,
                         mark.Bounds.X,
                         mark.Bounds.Right,
-                        mark.Baseline,
+                        mark.Baseline + offset,
                         run: null);
                 }
             }
 
             foreach (var edge in line.Edges)
             {
-                foreach (var (identity, style, face, depth) in Owners(edge))
+                foreach (var (identity, style, face, depth, offset) in Owners(edge))
                 {
                     if (!Grouped(style))
                     {
@@ -113,7 +113,7 @@ sealed class InlineFragments
                         depth,
                         edge.Bounds.X,
                         edge.Bounds.Right,
-                        edge.Baseline,
+                        edge.Baseline + offset,
                         run: null);
                 }
             }
@@ -203,10 +203,9 @@ sealed class InlineFragments
             return;
         }
 
-        // The baseline of the FIRST contributor, not the union of them all. An element's rectangle
-        // is its own font box — a plain span holding a nested one is two pixels shorter at each end
-        // than the union would be, which is measured — and the first contributor is the one sitting
-        // on the element's own baseline in every arrangement but a vertically aligned descendant.
+        // The element's own baseline, and not the union of what its contributors reach. Its rectangle
+        // is its own font box: a plain span holding a nested one is two pixels shorter at each end
+        // than the union would be, which is measured.
         onLine[identity] = new(identity, style, face, depth, left, right, baseline, run);
     }
 
@@ -220,9 +219,9 @@ sealed class InlineFragments
     /// <remarks>
     /// The face comes with each one because the rectangle is measured against the OWNER's font
     /// rather than the run's, and the depth because a grouped element nested inside another has to
-    /// be painted after it.
+    /// be painted after it. The offset is how far the owner's baseline is below the run's.
     /// </remarks>
-    static IEnumerable<(object Identity, ComputedStyle Style, FontFace Face, int Depth)> Owners(
+    static IEnumerable<(object Identity, ComputedStyle Style, FontFace Face, int Depth, float Offset)> Owners(
         TextRun run)
     {
         foreach (var enclosing in Enclosing(run.Selector, run.Backdrops))
@@ -234,16 +233,16 @@ sealed class InlineFragments
 
         if (run.Selector is {} selector)
         {
-            yield return (selector, run.Style, run.Face, depth);
+            yield return (selector, run.Style, run.Face, depth, 0);
         }
         else if (run.Generated)
         {
-            yield return (run.Style, run.Style, run.Face, depth);
+            yield return (run.Style, run.Style, run.Face, depth, 0);
         }
     }
 
     /// <summary>The same, for an edge box, whose identity has to agree with its runs'.</summary>
-    static IEnumerable<(object Identity, ComputedStyle Style, FontFace Face, int Depth)> Owners(
+    static IEnumerable<(object Identity, ComputedStyle Style, FontFace Face, int Depth, float Offset)> Owners(
         InlineEdgeBox edge)
     {
         foreach (var enclosing in Enclosing(edge.Selector, edge.Ancestors))
@@ -251,14 +250,14 @@ sealed class InlineFragments
             yield return enclosing;
         }
 
-        yield return ((object?) edge.Selector ?? edge.Style, edge.Style, edge.Face, edge.Ancestors?.Count ?? 0);
+        yield return ((object?) edge.Selector ?? edge.Style, edge.Style, edge.Face, edge.Ancestors?.Count ?? 0, 0);
     }
 
     /// <summary>
     /// The elements round something on a line, outermost first, each under the path its own text is
     /// known by, which is the thing's path with that many elements left off the end.
     /// </summary>
-    public static IEnumerable<(object Identity, ComputedStyle Style, FontFace Face, int Depth)> Enclosing(
+    public static IEnumerable<(object Identity, ComputedStyle Style, FontFace Face, int Depth, float Offset)> Enclosing(
         string? selector,
         IReadOnlyList<InlineBackdrop>? ancestors)
     {
@@ -271,15 +270,14 @@ sealed class InlineFragments
 
         for (var index = ancestors.Count - 1; index >= 0; index--)
         {
-            var cut = selector?.LastIndexOf(" > ", StringComparison.Ordinal) ?? -1;
-            selector = cut < 0 ? null : selector![..cut];
+            selector = selector is null ? null : SelectorPath.Parent(selector);
             paths[index] = selector;
         }
 
         for (var depth = 0; depth < ancestors.Count; depth++)
         {
-            var (style, face) = ancestors[depth];
-            yield return (paths[depth] ?? style, style, face, depth);
+            var (style, face, offset) = ancestors[depth];
+            yield return (paths[depth] ?? style, style, face, depth, offset);
         }
     }
 

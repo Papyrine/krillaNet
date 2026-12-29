@@ -118,7 +118,8 @@ public static class BoxDump
 
                 foreach (var image in line.Images)
                 {
-                    if (image.Selector is {} imageSelector)
+                    if (image.Selector is {} imageSelector &&
+                        SelectorPath.IsElement(imageSelector))
                     {
                         boxes.Add(Geometry(imageSelector, Visual(image.Bounds, matrix)));
                     }
@@ -155,7 +156,13 @@ public static class BoxDump
                 var content = box.ContentBox;
                 var x = content.X + InlineLayout.Slack(box.Style.TextAlign, content.Width);
 
-                Fragment(empty.Selector, new(x, content.Y, 0, 0), null, content.Y, matrix);
+                var path = empty.Selector;
+
+                for (var around = empty.Backdrops?.Count ?? 0; around >= 0 && path is not null; around--)
+                {
+                    Reach(path, Visual(new(x, content.Y, 0, 0), matrix));
+                    path = SelectorPath.Parent(path);
+                }
             }
 
             foreach (var child in box.Children)
@@ -181,10 +188,9 @@ public static class BoxDump
         }
 
         // Unions one run into the element that produced it AND into every inline ancestor of that
-        // element, because a browser's rectangle for `<em>` covers the `<b>` nested inside it. The
-        // ancestors are reachable without any extra bookkeeping: a selector path is its own
-        // ancestry, so every prefix of it names one. Prefixes that turn out to be block-level are
-        // filtered above, having produced a box of their own.
+        // element, because a browser's rectangle for `<em>` covers the `<b>` nested inside it. A
+        // selector path is its own ancestry, so every prefix of it names one.
+        //
         // The run's Y is its baseline, and the rectangle a browser reports around inline text
         // reaches the font's whole-pixel ascent above it and its whole-pixel descent below — 17px
         // tall for 16px Liberation Sans and 14px for the same face at 12px, neither of which is a
@@ -210,44 +216,24 @@ public static class BoxDump
                 return;
             }
 
-            var path = selector;
-
-            // The innermost enclosing inline element is LAST in the chain, and the walk goes
-            // outward, so the index counts down alongside the prefixes.
-            var index = ancestors?.Count ?? 0;
-
-            if (!path.EndsWith(" > ", StringComparison.Ordinal))
+            if (SelectorPath.IsElement(selector))
             {
-                Reach(path, Visual(bounds, matrix));
+                Reach(selector, Visual(bounds, matrix));
             }
 
-            while (true)
+            foreach (var (identity, style, face, _, offset) in InlineFragments.Enclosing(selector, ancestors))
             {
-                var cut = path.LastIndexOf(" > ", StringComparison.Ordinal);
-                if (cut < 0)
-                {
-                    return;
-                }
-
-                path = path[..cut];
-                index--;
-
                 // An enclosing inline element is reported at ITS OWN height rather than at the
-                // height of whatever is nested inside it: a browser's rectangle for a plain
+                // height of whatever is nested inside it: a browser's rectangle for a highlighted
                 // <span> holding a bordered one stops at the span's own text box, and taking the
                 // union of the two vertically is two pixels too tall at each end. Horizontally the
-                // union is right, which is why only the vertical span is replaced.
-                //
-                // Past the inline ancestry the prefixes are block-level and have boxes of their
-                // own, so whatever is accumulated for them here is discarded.
-                Reach(
-                    path,
-                    Visual(
-                        index >= 0 &&
-                        ancestors is not null
-                            ? InlineMetrics.Reframe(bounds, ancestors[index].Style, ancestors[index].Face, baseline)
-                            : bounds,
-                        matrix));
+                // union is right, which is why only the vertical span is replaced. Where there is no
+                // height at all, on no line, there is none for what is round it either.
+                var rect = bounds.Height > 0
+                    ? InlineMetrics.Reframe(bounds, style, face, baseline + offset)
+                    : bounds;
+
+                Reach((string) identity, Visual(rect, matrix));
             }
         }
 

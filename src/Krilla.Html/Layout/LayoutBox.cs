@@ -309,6 +309,22 @@ sealed class LayoutBox
     /// </remarks>
     public Rect? GridBox { get; set; }
 
+    /// <summary>
+    /// How far under the top of a table's border box its baseline is, which is that of its first row.
+    /// Null for a table with no rows, and for every other box.
+    /// </summary>
+    public float? RowBaseline { get; set; }
+
+    /// <summary>
+    /// Whether a table cell or a flex container is among what this box is laid out in.
+    /// </summary>
+    /// <remarks>
+    /// Such a box is measured with no limit on its width, so there a table does not ask for the extra
+    /// width its percentage columns would have it take. It still takes it when it is laid out, if there
+    /// is any.
+    /// </remarks>
+    public bool IsNested { get; set; }
+
     /// <summary>What the box's background, border, radius and shadow go round.</summary>
     public Rect Frame => GridBox ?? BorderBox;
 

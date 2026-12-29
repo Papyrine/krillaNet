@@ -74,15 +74,18 @@ static class ListMarkers
         // padding as well as its border, so padding-left on an <li> indents the text and leaves
         // the bullet where it was.
         //
-        // Under `inside` it is the CONTENT box instead, and the marker sits at the start of the
-        // first line rather than before it — so padding does move it, because it is content now,
-        // and so does whatever moves the text of that line: a float, an indent or an alignment.
-        //
-        // A float moves an outside one too, and the other two do not.
+        // Under `inside` the marker is the first thing on the first line instead, so that is where
+        // it goes, and whatever moves the text of that line has moved it: a float, an indent or an
+        // alignment. A float moves an outside one too, and the other two do not.
         var inside = style.ListStylePosition == ListStylePositionKind.Inside;
-        var edge = inside
-            ? box.ContentBox.X + (box.Lines is [var own, ..] ? own.Start : Advance(style, face, marker))
-            : box.BorderBox.X + (FirstLine(box)?.Shift ?? 0);
+        var line = FirstLine(box);
+        var edge = box.BorderBox.X + (line?.Shift ?? 0);
+
+        if (inside)
+        {
+            var holder = box.Lines.Count == 0 && box.Children is [var first, ..] ? first : box;
+            edge = holder.ContentBox.X + (line?.Start ?? 0);
+        }
 
         if (style.HasSymbolMarker)
         {
@@ -90,7 +93,7 @@ static class ListMarkers
             return;
         }
 
-        PlaceCounter(marker, style, face, baseline, edge);
+        PlaceCounter(marker, style, face, baseline, edge, inside);
     }
 
     /// <summary>
@@ -106,53 +109,46 @@ static class ListMarkers
     }
 
     /// <summary>
-    /// How much room an <c>inside</c> marker takes at the start of the first line.
+    /// How much room an <c>inside</c> marker takes on its line, and how much the space after it does.
+    /// Null for one with no space, which a word after it is stuck to.
     /// </summary>
     /// <remarks>
     /// <para>
     /// A counter takes the advance of its own text, <c>N. </c> with the trailing space, which is
     /// the same string the outside marker is right-aligned by. Measured to a hundredth of a pixel
     /// at three sizes, and it agrees because both sides shape the string rather than summing raw
-    /// advances.
+    /// advances. The space is an ordinary one: a line may break at it, it goes at the end of one,
+    /// and it is widened in a justified one.
     /// </para>
     /// <para>
     /// A symbol takes <c>side + font-size + 1</c>, in whole pixels off the whole-pixel ascent —
     /// which is not derivable from anything and was measured at six sizes from 12px to 40px, where
     /// it is exact at every one. No fraction of the em fits: the ratio drifts from 1.375 to 1.325
     /// across that range because the symbol's own side moves in the uneven steps
-    /// <see cref="SymbolSize"/> produces.
+    /// <see cref="SymbolSize"/> produces. There is a space after it as well, and all of the room is
+    /// taken even where that one goes.
     /// </para>
     /// </remarks>
-    public static float Advance(ComputedStyle style, FontFace face, ListMarker marker)
+    public static (float Width, float? Space) Advance(ComputedStyle style, FontFace face, ListMarker marker)
     {
-        if (!style.HasSymbolMarker)
+        if (style.HasSymbolMarker)
         {
-            var text = Text(style, marker);
-            return ShapedText.Create(face, text, style.FontSize).Width(0, text.Length);
+            return (SymbolSize((int) face.Ascent(style.FontSize)) + style.FontSize + 1, 0);
         }
 
-        return SymbolSize((int) face.Ascent(style.FontSize)) + style.FontSize + 1;
-    }
+        var text = Text(style, marker);
+        var shaped = Shape(style, face, text);
 
-    /// <summary>
-    /// The room an <c>inside</c> marker needs on <paramref name="box"/>'s first line, or zero.
-    /// </summary>
-    /// <remarks>
-    /// Read by <see cref="InlineLayout"/> before the line is filled, where
-    /// <see cref="Place"/> runs after the whole subtree is laid out. The two have to agree, so the
-    /// arithmetic lives in one place and both call it.
-    /// </remarks>
-    public static float Reserved(LayoutBox box, FontSet fonts)
-    {
-        if (box.Marker is not {} marker ||
-            box.Style.ListStylePosition != ListStylePositionKind.Inside)
+        if (text.EndsWith(' '))
         {
-            return 0;
+            return (shaped.Width(0, text.Length - 1), shaped.Width(text.Length - 1, text.Length));
         }
 
-        var style = box.Style;
-        return Advance(style, fonts.Resolve(style.FontFamilies, style.FontWeight, style.Italic), marker);
+        return (shaped.Width(0, text.Length), null);
     }
+
+    static ShapedText Shape(ComputedStyle style, FontFace face, string text) =>
+        ShapedText.Create(face, text, style.FontSize, style.LetterSpacing, style.WordSpacing);
 
     /// <summary>
     /// Places a disc, circle or square.
@@ -179,10 +175,9 @@ static class ListMarkers
         var top = baseline - ascent + 3 * (ascent - ascent * 2 / 3) / 2;
 
         // Outside, the marker's right edge is held clear of the item; inside, its LEFT edge starts
-        // the line and the reserved advance was already added to `edge`, so the same number is
-        // subtracted back off.
+        // the line.
         var left = inside
-            ? edge - Advance(style, face, marker)
+            ? edge
             : edge - symbolPadding - ascent / 3 - size;
 
         marker.Bounds = new(left, top, size, size);
@@ -192,8 +187,8 @@ static class ListMarkers
     /// Places a number, letter or numeral.
     /// </summary>
     /// <remarks>
-    /// Right-aligned so the END of the advance — the trailing space included — lands on the item's
-    /// edge. Shaped through the same path as any other text, so the marker's glyphs come out of
+    /// Outside, right-aligned so the END of the advance — the trailing space included — lands on the
+    /// item's edge. Shaped through the same path as any other text, so the marker's glyphs come out of
     /// the same shaper that measured them.
     /// </remarks>
     static void PlaceCounter(
@@ -201,14 +196,15 @@ static class ListMarkers
         ComputedStyle style,
         FontFace face,
         float baseline,
-        float edge)
+        float edge,
+        bool inside)
     {
         var text = Text(style, marker);
-        var shaped = ShapedText.Create(face, text, style.FontSize);
+        var shaped = Shape(style, face, text);
         var width = shaped.Width(0, text.Length);
         var (glyphs, runText) = shaped.Slice(0, text.Length);
 
-        var x = edge - width;
+        var x = inside ? edge : edge - width;
         var ascent = face.Ascent(style.FontSize);
         var descent = face.Descent(style.FontSize);
 
@@ -253,7 +249,8 @@ static class ListMarkers
         return box.ContentBox.Y + MathF.Floor((lineHeight - (ascent + descent)) / 2) + ascent;
     }
 
-    static LineBox? FirstLine(LayoutBox box)
+    /// <summary>The first line in an item, however deep, which is the one its marker is on.</summary>
+    public static LineBox? FirstLine(LayoutBox box)
     {
         foreach (var descendant in box.Descendants())
         {
