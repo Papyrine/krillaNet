@@ -697,7 +697,8 @@ static class InlineLayout
                     image,
                     contentWidth,
                     item.Style.SurroundX(contentWidth),
-                    item.Style.SurroundY(contentWidth));
+                    item.Style.SurroundY(contentWidth),
+                    containingHeight);
                 // A marker image is measured differently from an ordinary inline image, and the
                 // two placements differ again. OUTSIDE takes no advance at all — the line starts
                 // where it would have without one and the image is drawn back beyond that. INSIDE

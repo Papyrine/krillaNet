@@ -2149,6 +2149,13 @@ static class PdfPainter
             }
         }
 
+        // A row's background and a row group's are behind their cells, so with none there is nothing
+        // to paint, however tall the table has made them. Their outlines and shadows are their own.
+        if (HasNoCells(box))
+        {
+            return;
+        }
+
         using var clear = ClearOfRules(surface, box);
 
         // The colour first and the image over it: they are two layers of one background rather
@@ -2220,6 +2227,18 @@ static class PdfPainter
             using var path = builder.Build();
             surface.SetFill(fill).DrawPath(path);
         }
+    }
+
+    /// <summary>Whether <paramref name="box"/> is a table row or a row group with no cell in it.</summary>
+    static bool HasNoCells(LayoutBox box)
+    {
+        if (box.Style.Display == DisplayKind.TableRow)
+        {
+            return box.Children.Count == 0;
+        }
+
+        return box.Style.Display is DisplayKind.TableRowGroup or DisplayKind.TableHeaderGroup or DisplayKind.TableFooterGroup &&
+               box.Children.All(HasNoCells);
     }
 
     /// <summary>

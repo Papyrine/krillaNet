@@ -160,6 +160,11 @@ static class BoxBuilder
         }
 
         box.Children.AddRange(TableFixup(blocks, style));
+
+        // Here rather than in table layout, which can run more than once on one table and follows
+        // the intrinsic pass that sizes whatever the table sits in. Both need the shared borders,
+        // and resolving them is not repeatable.
+        box.CollapsedBorders = CollapsedBorders.Resolve(box);
     }
 
     /// <summary>

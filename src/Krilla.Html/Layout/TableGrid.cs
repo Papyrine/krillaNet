@@ -16,8 +16,8 @@
 /// </remarks>
 sealed class TableGrid
 {
-    /// <summary>The caption, or null when the table has none.</summary>
-    public LayoutBox? Caption { get; private init; }
+    /// <summary>The captions, in document order. A browser lays out every one a table has.</summary>
+    public required List<LayoutBox> Captions { get; init; }
 
     /// <summary>Every row, in render order.</summary>
     public required List<TableRow> Rows { get; init; }
@@ -25,8 +25,8 @@ sealed class TableGrid
     /// <summary>Every cell, with its resolved position.</summary>
     public required List<TableCell> Cells { get; init; }
 
-    /// <summary>Row groups in render order, each paired with the rows it holds.</summary>
-    public required List<LayoutBox> Groups { get; init; }
+    /// <summary>The row groups in render order, those with no rows included.</summary>
+    public required List<TableSection> Sections { get; init; }
 
     /// <summary>How many columns the grid has.</summary>
     public required int ColumnCount { get; init; }
@@ -45,7 +45,7 @@ sealed class TableGrid
     /// </summary>
     public static TableGrid Build(LayoutBox table)
     {
-        var caption = default(LayoutBox);
+        var captions = new List<LayoutBox>();
         var headers = new List<LayoutBox>();
         var bodies = new List<LayoutBox>();
         var footers = new List<LayoutBox>();
@@ -59,8 +59,8 @@ sealed class TableGrid
         {
             switch (child.Style.Display)
             {
-                case DisplayKind.TableCaption when caption is null:
-                    caption = child;
+                case DisplayKind.TableCaption:
+                    captions.Add(child);
                     break;
                 case DisplayKind.TableHeaderGroup:
                     headers.Add(child);
@@ -84,44 +84,47 @@ sealed class TableGrid
             }
         }
 
-        var groups = new List<LayoutBox>();
-        var rows = new List<TableRow>();
+        var sections = new List<TableSection>();
 
         foreach (var group in headers.Concat(bodies).Concat(footers))
         {
-            groups.Add(group);
-
-            foreach (var row in group.Children.Where(_ => _.Style.Display == DisplayKind.TableRow))
-            {
-                rows.Add(new()
-                {
-                    Box = row,
-                    Group = group
-                });
-            }
+            sections.Add(Section(group, group.Children.Where(_ => _.Style.Display == DisplayKind.TableRow)));
         }
 
-        foreach (var row in loose)
+        if (loose.Count > 0)
         {
-            rows.Add(
-                new()
-                {
-                    Box = row
-                });
+            sections.Add(Section(null, loose));
         }
 
+        var rows = sections
+            .SelectMany(_ => _.Rows)
+            .ToList();
         var (cells, columns) = Place(rows);
 
         return new()
         {
-            Caption = caption,
+            Captions = captions,
             Rows = rows,
             Cells = cells,
-            Groups = groups,
+            Sections = sections,
             ColumnCount = columns,
             Table = table
         };
     }
+
+    static TableSection Section(LayoutBox? group, IEnumerable<LayoutBox> rows) =>
+        new()
+        {
+            Group = group,
+            Rows =
+            [
+                .. rows.Select(_ => new TableRow
+                {
+                    Box = _,
+                    Group = group
+                })
+            ]
+        };
 
     /// <summary>
     /// Walks the rows assigning each cell a column, stepping over slots earlier spans have taken.

@@ -1,4 +1,4 @@
-# All scenarios (185)
+# All scenarios (193)
 
 The browser reference (left) beside the page Krilla.Html produced (right). `AE` is the fraction of pixels that differ and `SSIM` is structural similarity; neither is asserted. The worst offset is the largest positional disagreement in CSS pixels between the rendered element geometry and the browser's, and is the number to watch — it reaches zero exactly when the layout is right.
 
@@ -7,6 +7,7 @@ The browser reference (left) beside the page Krilla.Html produced (right). `AE` 
 
 - [block/anonymous](#block-anonymous)
 - [block/aspect_ratio](#block-aspect_ratio)
+- [block/aspect_ratio_content](#block-aspect_ratio_content)
 - [block/auto_margins](#block-auto_margins)
 - [block/auto_width](#block-auto_width)
 - [block/background_color](#block-background_color)
@@ -45,6 +46,7 @@ The browser reference (left) beside the page Krilla.Html produced (right). `AE` 
 - [block/overflow_positioned](#block-overflow_positioned)
 - [block/percentage_width](#block-percentage_width)
 - [block/percent_height](#block-percent_height)
+- [block/percent_height_flow](#block-percent_height_flow)
 - [block/pseudo_block](#block-pseudo_block)
 - [block/shadows](#block-shadows)
 - [block/transform](#block-transform)
@@ -145,20 +147,26 @@ The browser reference (left) beside the page Krilla.Html produced (right). `AE` 
 - [table/anonymous](#table-anonymous)
 - [table/auto_widths](#table-auto_widths)
 - [table/bevelled_borders](#table-bevelled_borders)
+- [table/captions](#table-captions)
 - [table/caption_block](#table-caption_block)
 - [table/caption_frame](#table-caption_frame)
 - [table/caption_side](#table-caption_side)
 - [table/cell_baseline](#table-cell_baseline)
+- [table/cell_baseline_empty](#table-cell_baseline_empty)
 - [table/collapse](#table-collapse)
+- [table/collapse_group_borders](#table-collapse_group_borders)
 - [table/collapse_group_moved](#table-collapse_group_moved)
 - [table/collapse_layers](#table-collapse_layers)
 - [table/columns](#table-columns)
 - [table/declared_cell_widths](#table-declared_cell_widths)
 - [table/empty](#table-empty)
 - [table/empty_cells](#table-empty_cells)
+- [table/empty_sections](#table-empty_sections)
 - [table/fixed_layout](#table-fixed_layout)
 - [table/height](#table-height)
 - [table/hyphen_columns](#table-hyphen_columns)
+- [table/percent_content](#table-percent_content)
+- [table/percent_padding](#table-percent_padding)
 - [table/sections](#table-sections)
 - [table/spacing_borders](#table-spacing_borders)
 - [table/spans](#table-spans)
@@ -274,6 +282,41 @@ where the self-collapsing bug showed.
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
 | <img src="block/aspect_ratio/reference_0001.png" width="480"> | <img src="block/aspect_ratio/result%23page_0001.verified.png" width="480"> |
+
+
+## block/aspect_ratio_content
+
+# An aspect ratio with content taller than it allows
+
+An `aspect-ratio` set the height of a box whatever was in it, so content hung out of the bottom. The
+ratio's height is a least height, but only while `height` and `min-height` are both `auto` and
+`overflow` is `visible`.
+
+The blue bar after each box is where flow resumes.
+
+- **`#fits` and `#grows`** are the two cases.
+- **`#hidden` to `#min`, `#minpct` and `#clip`** switch the content's part off, with `overflow` or
+  with any `min-height` that was written, `0` included. **`#max`, `#maxratio` and `#maxpct`** cap it.
+- **`#padded`, `#sized` and `#height`** are the box model, and a declared `height`, which leaves the
+  ratio nothing to do.
+- **`#margins`, `#marginfits`, `#trailing` and `#trailmin`** have margins at the ends of the content,
+  which stay inside.
+- **`#float`, `#contains`, `#text` and `#empty`** have a float, which counts only in a box that
+  contains its floats, then text, then nothing.
+- **`#floated` to `#columnitem`** are the box itself floated, positioned and as a flex item.
+- **`#percent` and `#percentfits`** have a child with a percentage height, which is of the ratio's
+  height even where the content makes the box taller.
+- **`#flexbox` and `#flexrow` to `#flexcolumntall`** are a flex container with a ratio. Its items are
+  aligned and grow in the height the ratio gives it.
+- **`#minloose` and `#heightloose`** have a percentage with nothing to be of. The `min-height` still
+  switches the content's part off.
+
+**Boxes**: 191 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="block/aspect_ratio_content/reference_0001.png" width="480"> | <img src="block/aspect_ratio_content/result%23page_0001.verified.png" width="480"> |
 
 
 ## block/auto_margins
@@ -1729,6 +1772,30 @@ Exact on all 32 boxes, and all three pages are pixel-identical.
 | <img src="block/percent_height/reference_0002.png" width="480"> | <img src="block/percent_height/result%23page_0002.verified.png" width="480"> |
 | **Page 3** | **Page 3. AE 0.0000 · SSIM 1.0000** |
 | <img src="block/percent_height/reference_0003.png" width="480"> | <img src="block/percent_height/result%23page_0003.verified.png" width="480"> |
+
+
+## block/percent_height_flow
+
+# What follows a box with a percentage height
+
+A box with nothing in it and `height: 50%` was taken for one with no height when its margins were
+worked out, so the next box was drawn on top of it. An image's percentage height was ignored.
+
+- **`#empty` and `#margins`** are the fault: one empty box, and two with margins between them.
+- **`#loose` and `#loosemin`** have nothing for the percentage to be of. The box really has no height
+  then, and its margins do collapse through it.
+- **`#min` and `#zero`** are a `min-height`, and `0%`.
+- **`#nested` and `#nestedloose`** chain one percentage to another, and break the chain.
+- **`#image` to `#imagepadded`** are an image: block and inline, with nothing to be of, with a width
+  of its own, limited by `max-width`, and with padding inside its box.
+- **`#tables`** has three tables, each filling the cell of the one outside it.
+
+**Boxes**: 71 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="block/percent_height_flow/reference_0001.png" width="480"> | <img src="block/percent_height_flow/result%23page_0001.verified.png" width="480"> |
 
 
 ## block/pseudo_block
@@ -5205,6 +5272,32 @@ colours sampled. Chromium's own number is not recoverable from outside it.
 | <img src="table/bevelled_borders/reference_0001.png" width="480"> | <img src="table/bevelled_borders/result%23page_0001.verified.png" width="480"> |
 
 
+## table/captions
+
+# More than one caption
+
+Only the last caption of a table was laid out, and the others were dropped with their content.
+
+- **`#two` and `#three`** stack them in document order, each on its own side, and **`#ends` to
+  `#mixed`** divide them between top and bottom.
+- **`#margins` and `#bmargins`** give them margins, which add up rather than collapse.
+- **`#width` and `#widthbottom`** have a wide one second and first. The table is at least as wide as
+  the widest of them, whichever side it is on.
+- **`#late`** writes them after the rows.
+- **`#frame`** has a border and padding, which go round the grid alone.
+- **`#tall` and `#stretched`** have a declared height, which the captions are outside, and a flex
+  container, whose height they are inside.
+- **`#collapsed`** is the other border model, **`#norows`** has captions alone, and **`#divs`** makes
+  them with `display: table-caption`.
+
+**Boxes**: 191 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="table/captions/reference_0001.png" width="480"> | <img src="table/captions/result%23page_0001.verified.png" width="480"> |
+
+
 ## table/caption_block
 
 # A block narrower than the caption holding it
@@ -5345,6 +5438,36 @@ whose content had to move, and only on those — `#against` is pixel-clean.
 | <img src="table/cell_baseline/reference_0001.png" width="480"> | <img src="table/cell_baseline/result%23page_0001.verified.png" width="480"> |
 
 
+## table/cell_baseline_empty
+
+# The baseline of a cell with no line
+
+CSS puts the baseline of a cell with no line box at the bottom of its CONTENT. It was put at the
+bottom of the cell's border box, so padding under the content, or a height declared on the cell,
+pushed the rest of the row down.
+
+Every cell has more padding below than above, and every row but `#empty` and `#percentnone` has text
+in it as well.
+
+- **`#short` and `#deep`** have content shorter and taller than the text, and a cell with nothing.
+- **`#tall` and `#declared`** are in a table with a height, and have a height on the cell itself.
+- **`#empty`** has no text at all, and **`#middle`** a cell that is not baseline aligned.
+- **`#percent` to `#percentdeclared`** have a percentage height, so the content is laid out a second
+  time and the baseline with it.
+- **`#rows` and `#spanned`** have two rows, and a cell across both.
+
+Every box is where Chromium's layout puts it. The pixels differ because Chromium's PRINTER does not
+apply `vertical-align: baseline`, and draws those cells against the top of the row it made for them:
+the same difference `table/cell_baseline` records.
+
+**Boxes**: 119 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0064 · SSIM 0.9872** |
+| <img src="table/cell_baseline_empty/reference_0001.png" width="480"> | <img src="table/cell_baseline_empty/result%23page_0001.verified.png" width="480"> |
+
+
 ## table/collapse
 
 # table/collapse
@@ -5408,6 +5531,40 @@ any line in `#odd`, which is where a seam would.
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
 | <img src="table/collapse/reference_0001.png" width="480"> | <img src="table/collapse/result%23page_0001.verified.png" width="480"> |
+
+
+## table/collapse_group_borders
+
+# A row group's own borders, where two groups meet
+
+Under `border-collapse` a row group's border takes part at the group's own edges. At the edge
+between two groups neither of them did, so a rule under a `thead` declared on the `thead` was lost.
+
+The order at that edge is the usual one: the widest, then the style, then a cell over a row over a
+group. On a full tie the group above wins.
+
+- **`#headbottom` and `#bodytop`** declare the border on either side, and **`#wider`, `#tie` and
+  `#style`** on both.
+- **`#inner`** has groups of two rows. A group's border is not drawn between its own rows.
+- **`#three`** has three groups. Its horizontal rules differ in width from the uprights they cross,
+  so it also measures how far a rule runs past a crossing: half the wider of the uprights above and
+  below it.
+- **`#cellties` to `#row`** set the group's border against a cell's, a row's and the table's, with
+  `hidden` on a cell and on a group.
+- **`#emptybody` to `#emptyend`** put a group with no rows between, alone and last. It contributes
+  no border.
+- **`#moved` and `#movedbody`** move one of the two groups. The rule between them belongs to the one
+  above, as `table/collapse_group_moved` measures.
+- **`#footfirst`** writes the `tfoot` first, so the order that counts is the one drawn.
+- **`#twice`** is a flex item. Flex lays an item out more than once, and the borders must be halved
+  only the first time.
+
+**Boxes**: 304 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="table/collapse_group_borders/reference_0001.png" width="480"> | <img src="table/collapse_group_borders/result%23page_0001.verified.png" width="480"> |
 
 
 ## table/collapse_group_moved
@@ -5632,6 +5789,37 @@ grid should be laid out identically to `#shown` above it.
 | <img src="table/empty_cells/reference_0001.png" width="480"> | <img src="table/empty_cells/result%23page_0001.verified.png" width="480"> |
 
 
+## table/empty_sections
+
+# A row group with no rows
+
+A `tbody` with no rows was left out of the grid, so it had no place and took none of the height a
+table has to share.
+
+- **`#only` to `#both`** have an empty `tbody` alone, under a head, over a foot and between the two.
+  It takes all of the extra height.
+- **`#beside` and `#after`** have a second `tbody` with a row. The share is in proportion to height,
+  so the empty one takes nothing. **`#twoempty` and `#justtwo`** have two empty ones, which share
+  equally.
+- **`#emptyhead` to `#headtwo`, and `#emptyhead2`** have an empty `thead` or `tfoot`, which takes a
+  share only where there is no `tbody`.
+- **`#natural` to `#naturalthree`** have no declared height. An empty group is then zero high and
+  sits at the end of the group before it, with no `border-spacing` of its own.
+- **`#collapsed`** is the other border model.
+- **`#zero` to `#emptyzero`** have a group holding a row with no cells.
+- **`#width` and `#stretch`** give the table a width and padding, and a flex container to stretch it.
+
+The background on an empty group is not painted, however tall it is: a row's background and a group's
+are drawn behind their cells, and there are none.
+
+**Boxes**: 153 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="table/empty_sections/reference_0001.png" width="480"> | <img src="table/empty_sections/result%23page_0001.verified.png" width="480"> |
+
+
 ## table/fixed_layout
 
 `table-layout: fixed` beside the automatic algorithm on the same markup, which is the only way to
@@ -5698,6 +5886,65 @@ do not need is shared among them.
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
 | <img src="table/hyphen_columns/reference_0001.png" width="480"> | <img src="table/hyphen_columns/result%23page_0001.verified.png" width="480"> |
+
+
+## table/percent_content
+
+# A percentage height inside a cell
+
+A percentage height in a cell stayed `auto` however tall the table made the cell. A browser lays the
+cell out twice: once with every such percentage `auto`, which gives the rows their heights, and again
+against the height the cell ended up with.
+
+- **`#table` and `#half`** are the ordinary case, a table with a `height`.
+- **`#neighbour` to `#stretched`** are what counts as a height. A `height` on the table does, even
+  where the content is taller, and so does a height in pixels on the cell. A taller cell beside it,
+  a height on the row, a `min-height` on the table and a stretching flex container do not.
+- **`#content`, `#contentfull` and `#hidden`** give the box content. The rows were sized by that
+  content, and do not shrink when the percentage comes to less.
+- **`#nested`, `#nestedauto` and `#sibling`** chain two percentages, break the chain with an `auto`
+  box between them, and put a box above the percentage.
+- **`#minh` and `#maxh`** are the two limits.
+- **`#top` and `#bottom`** align the content, at the height it has the second time.
+- **`#over`, `#margin` and `#padded`** ask for more than the cell has, or have margins, or are of a
+  cell with padding and a border. What is too tall hangs out of the bottom.
+- **`#collapsed`** is the other border model, and **`#rowspan`** a cell across two rows.
+- **`#inner` and `#innercollapsed`** are a table in a table, which is how old markup fills a page.
+- **`#flex` to `#calc`** are the other kinds of box that can carry one.
+- **`#moved` and `#movedcell`** are a relative box with `top: 50%`, which is of the same height.
+
+**Boxes**: 312 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="table/percent_content/reference_0001.png" width="480"> | <img src="table/percent_content/result%23page_0001.verified.png" width="480"> |
+
+
+## table/percent_padding
+
+# A percentage padding on a cell
+
+A percentage padding on a cell is of its row's width. Aligning the cell's content took it from the
+cell's own width instead, so the content sat too low, by up to 14px here.
+
+- **`#filled` to `#filledbottom`** also have a percentage height in the cell, which is of what the
+  padding leaves.
+- **`#plain` to `#bottom`** are each alignment without one.
+- **`#spaced` and `#collapsed`** change the spacing. A row leaves out the spacing at either end of
+  the table, so it is narrower than the table by twice that.
+- **`#nested`** puts the padding on a block in the cell instead, where it is of the cell.
+
+Chromium sizes the rows with the padding taken of the TABLE's width, and then places the content with
+it taken of the row's. `#plain` and `#top` are where the two differ: the row is a fraction of a pixel
+taller than its content and the padding drawn.
+
+**Boxes**: 91 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="table/percent_padding/reference_0001.png" width="480"> | <img src="table/percent_padding/result%23page_0001.verified.png" width="480"> |
 
 
 ## table/sections

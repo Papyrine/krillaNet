@@ -13,7 +13,8 @@
 /// That halving is the whole trick, and it is why this runs before anything measures a cell. The
 /// column algorithm sizes columns from cell border-box widths, so the halved widths have to be in
 /// the cells' styles by the time it looks — resolving them afterwards would size the table with
-/// one set of borders and paint it with another.
+/// one set of borders and paint it with another. It runs ONCE, as the box tree is built, because
+/// a halved border halved again is a quarter of the line.
 /// </para>
 /// <para>
 /// Painting is the other half. Two cells each drawing their own half would seam down the middle of
@@ -157,10 +158,18 @@ sealed class CollapsedBorders
     /// model. Colours are cleared at the same time, so the boxes paint no borders and the lines are
     /// drawn once instead.
     /// </remarks>
-    public static CollapsedBorders? Resolve(TableGrid grid, LayoutBox table)
+    public static CollapsedBorders? Resolve(LayoutBox table)
     {
-        if (table.Style.BorderCollapse != BorderCollapseKind.Collapse ||
-            grid.Rows.Count == 0 ||
+        // On the display as well as the property, which inherits: every cell of a collapsed table
+        // carries it, and so does everything inside one.
+        if (table.Style is not {Display: DisplayKind.Table, BorderCollapse: BorderCollapseKind.Collapse})
+        {
+            return null;
+        }
+
+        var grid = TableGrid.Build(table);
+
+        if (grid.Rows.Count == 0 ||
             grid.ColumnCount == 0)
         {
             return null;
@@ -287,17 +296,27 @@ sealed class CollapsedBorders
             winner = winner.Against(Of(grid.Rows[line].Box.Style, Side.Top, Origin.Row));
         }
 
-        if (line == 0 || line == rows)
-        {
-            var side = line == 0 ? Side.Top : Side.Bottom;
-            var row = grid.Rows[line == 0 ? 0 : rows - 1];
+        // A group has a border where it ends, against the table's edge or another group. A group with
+        // no rows is not between the two beside it, and its border is on neither of them.
+        var upper = line > 0 ? grid.Rows[line - 1].Group : null;
+        var lower = line < rows ? grid.Rows[line].Group : null;
 
-            if (row.Group is {} group)
+        if (!ReferenceEquals(upper, lower))
+        {
+            if (upper is not null)
             {
-                winner = winner.Against(Of(group.Style, side, Origin.Group));
+                winner = winner.Against(Of(upper.Style, Side.Bottom, Origin.Group) with {FromAbove = true});
             }
 
-            winner = winner.Against(Of(table.Style, side, Origin.Table));
+            if (lower is not null)
+            {
+                winner = winner.Against(Of(lower.Style, Side.Top, Origin.Group));
+            }
+        }
+
+        if (line == 0 || line == rows)
+        {
+            winner = winner.Against(Of(table.Style, line == 0 ? Side.Top : Side.Bottom, Origin.Table));
         }
 
         return winner;
@@ -372,11 +391,14 @@ sealed class CollapsedBorders
             row.Box.ClearsRules = Apart(row.Box) || Apart(row.Group);
         }
 
-        foreach (var group in grid.Groups)
+        foreach (var section in grid.Sections)
         {
-            Rewrite(group, 0, 0, 0, 0);
+            if (section.Group is {} group)
+            {
+                Rewrite(group, 0, 0, 0, 0);
 
-            group.ClearsRules = Apart(group);
+                group.ClearsRules = Apart(group);
+            }
         }
 
         Rewrite(
@@ -521,10 +543,13 @@ sealed class CollapsedBorders
                     continue;
                 }
 
-                var row = Math.Min(line, rows - 1);
+                // The wider of the uprights above and below, since a group may have them on one side
+                // of its edge and not on the other.
+                var over = Math.Max(0, line - 1);
+                var under = Math.Min(line, rows - 1);
 
-                from -= vertical[column, row].Width / 2;
-                to += vertical[column + 1, row].Width / 2;
+                from -= Math.Max(vertical[column, over].Width, vertical[column, under].Width) / 2;
+                to += Math.Max(vertical[column + 1, over].Width, vertical[column + 1, under].Width) / 2;
 
                 var (dx, dy) = Moved(line - 1);
 

@@ -209,7 +209,7 @@ It records two independent measurements, and **asserts neither**:
 - **`reference.boxes.json`** — the browser's `getBoundingClientRect()` per element, against our box tree. Integer-exact, localising ("this paragraph is 14px low" is a defect report), and — the practical reason it leads — computable without the native library, so it works on a machine with no Rust toolchain.
 - **`reference_0001.png`** — pixels, via AbsoluteError and SSIM.
 
-**Box geometry currently sits at zero across all 185 scenarios, with nothing unmatched**, and 135
+**Box geometry currently sits at zero across all 193 scenarios, with nothing unmatched**, and 142
 read SSIM 1.0000. Several got there by finding a defect first, which is the argument for adding a
 scenario for anything the engine implements rather than only for what it implements well:
 `block/anonymous` found trailing inline content hoisted above a block sibling, `position/fixed`
@@ -228,13 +228,13 @@ colours meet on a mitre,
 `text/decoration_style` (0.9999) is `text-decoration-skip-ink`, `image/inline_flow` (0.9999) is
 antialiasing on an image edge at a fractional position, and the rest are UNATTRIBUTED — they were
 recorded as the same glyph positioning seen on fewer words, and that cause has since been measured
-and refuted for every scenario whose text is 16px. FOUR are the browser's rather than this engine's: `table/cell_baseline`
-(0.9926), where Chromium's printer disagrees with its own layout; `page/tall_image` (0.9750), where
+and refuted for every scenario whose text is 16px. FOUR causes are the browser's rather than this engine's: `table/cell_baseline`
+(0.9926) and `table/cell_baseline_empty` (0.9872), where Chromium's printer disagrees with its own layout; `page/tall_image` (0.9750), where
 its printer drops a margin the same layout keeps; `block/background_repeat` (0.9842), where it blurs
 a spaced background's tile edges; and `block/translucent`'s `AE`, which is a one-unit rounding
 difference in alpha compositing. A scenario reading SSIM 1.0000 is not necessarily
 pixel-identical — thirty-five differ on a scattering of antialiased pixels, which is what `AE` is
-there to show. A hundred are identical outright.
+there to show. A hundred and seven are identical outright.
 
 **The unmatched count is an assertion, not a statistic.** `BaselineHealthTests.EveryElementIsMeasured`
 requires every element the browser laid out to have a box on this side. It closes the same hole
@@ -322,6 +322,10 @@ The lesson generalises past the three: a corpus written alongside an engine test
   that raises the height or a `max-height` that lowers it stops the margin, which is then lost: the
   box's height is the limit, and nothing is added inside it. An `aspect-ratio` stops it even where it
   asks for exactly the content's height. `block/limited_height_margins` measures it.
+- **A PERCENTAGE height holds margins apart too, where it is definite.** `IsSelfCollapsing` resolved
+  every height against zero, so an empty box at `height: 50%` counted as having none and the next box
+  was drawn on top of it. The margin walks are handed the containing height for that alone.
+  `block/percent_height_flow` measures it.
 - **The same walk already collapsed through such a box when an ANCESTOR asked for its leading
   margin.** `LeadingMargin` and `TrailingMargin` both step over a self-collapsing child; it was only
   the sequential placement in `LayoutChildren` that did not, which is why the defect needed a box
@@ -856,7 +860,7 @@ Like list markers, almost none of this is specified in usable detail. CSS 2.1 §
 - **A percentage column width means different things to the two algorithms.** Automatic layout treats it as the whole column, border and padding included, because it competes with content widths that are measured that way. Fixed layout adds the padding on top, because there is no content to compete with and the percentage is the cell's own `width`. The difference is exactly the cell's padding, which is small enough to look like a rounding error.
 - **A table is never narrower than its caption's longest word** — the caption's min-content width, not its maximum. Two captions sharing a longest word produce tables of exactly the same width however different their lengths.
 - **A row's BASELINE and a row's HEIGHT come from different cells.** The baseline is the furthest any `vertical-align: baseline` cell carries its own first baseline below its border-box top; the height is that plus the furthest any of them reaches BELOW it. A one-line cell, a two-line cell and a 32px cell make a row 60px tall where the same three top-aligned need 44, and no single cell accounts for the number.
-- **A cell with no line at all hangs entirely above the row's baseline.** CSS puts its baseline on its bottom margin edge, which is what `CellHeight.Above`'s fallback says: an empty cell cannot pull the row's baseline down, having nothing below one.
+- **A cell with no line at all has its baseline at the bottom of its CONTENT.** The padding under that, and what is left of a height the cell declared, are below the baseline. Taking the cell's bottom edge instead is right only without either. `table/cell_baseline_empty` measures it.
 - **Baseline is the property's initial value and NOT the usual case.** The user-agent sheet gives a table `middle` and its cells `inherit`, so a cell only reaches `baseline` by asking — which is why implementing it moved no other scenario in the corpus.
 - **Chromium's PRINTER does not apply it.** It reserves the taller row the alignment demands and then leaves the content against the top of it, disagreeing with the same browser's `getBoundingClientRect()` by exactly the offset. `table/cell_baseline` is geometry-exact and pixel-different for that reason, and the disagreement is one-sided: the box geometry agrees with CSS 2.1 §17.5.4 and the print render agrees with nothing, including its own row height.
 - **A cell's content is centred, and it is the CONTENT that is centred rather than the cell's height.** The user-agent sheet puts `vertical-align: middle` on the table and `inherit` on the cells, so the default is middle rather than the `baseline` the property's initial value suggests. And a cell with `height: 100px` holding one line is a hundred pixels tall with eighteen pixels of content: centring the used height leaves the text against the top edge, looking exactly as though vertical alignment were not implemented.
@@ -885,12 +889,33 @@ Like list markers, almost none of this is specified in usable detail. CSS 2.1 §
   containing block of an absolute child take in the caption. `LayoutBox.Frame` is the first of those
   and `BorderBox` the second. The caption is as wide as the grid's border box. `table/caption_frame`
   measures it.
+- **A table can have more than one caption**, and a browser lays out all of them: in document order on
+  the side each asks for, margins added rather than collapsed, the table at least as wide as the widest.
+  Only one was kept, so the others were lost with their content. `table/captions` measures it.
 - **A declared height is the least height of the GRID**, the caption being extra, and content wins
   over it. What the rows do not need goes to the `tbody`s in proportion to their heights, and to a
   head or a foot only when there is no body. Inside a section it goes to percentage rows first, then
   to rows with no height of their own, then to all of them. A percentage on a row is of its section's
   FINAL height. A flex container stretches a table and a `top` with a `bottom` does not.
   `table/height` measures thirty-six arrangements.
+- **A group with no rows is still a section.** It is shared with like the others, so an only `tbody`
+  with nothing in it takes all of the extra height and an empty one beside a full one takes none, its
+  height being zero. The gaps are beside ROWS, so it has none of its own. Its background is never
+  painted, whatever height it gets, because a row's or a group's is drawn behind its cells.
+  `table/empty_sections` measures it.
+- **A percentage height in a cell is settled by a SECOND layout of the cell.** The rows are sized with
+  every such percentage `auto`, and then the cell is laid out again at the height it ended up with.
+  `TableLayout.FillCells` does that only where the cell's height is definite, which is Chromium's rule
+  and not a guessable one: a `height` on the table of any kind, or one in pixels on the cell. A
+  row's height, a `min-height`, a stretching flex container and a taller neighbour all fail to make it
+  so. The rows keep their heights, so what comes out too tall hangs out of the bottom.
+  `table/percent_content` measures it.
+- **That second layout doubles the work at every level of nesting** unless the first is remembered,
+  which is what `LayoutBox.Measured` is for. Tables filling tables fourteen deep took two seconds
+  without it.
+- **A percentage padding on a cell is of the ROW, except while the rows are being sized**, when
+  Chromium takes it of the table. The two differ by the spacing at either end. It was taken of the
+  cell's own width when aligning its content. `table/percent_padding` measures it.
 - **An empty table occupies nothing**, not two pixels square. With no columns there is nothing for the edge spacing to be outside of.
 - **A table lays out its children by ROLE rather than in order**, so a child with no table role is not merely misplaced — it is never positioned or painted at all. Unreachable from HTML, whose parser moves stray content out of tables, and reachable from `display: table` in a stylesheet. `BoxBuilder.TableFixup` wraps such children in anonymous rows and cells; its geometry is not measured against a browser, and content being on the page at all is the point.
 
@@ -1002,6 +1027,13 @@ cannot express, each of which is about something NOT being repeated.
 - **An absolutely positioned box always has a basis.** Its containing block is a rectangle that has
   already been laid out, so a percentage height on one resolves even when nothing declared a height
   anywhere.
+- **A height out of an `aspect-ratio` is definite**, so a child's percentage is of it, and stays of it
+  where the content then makes the box taller.
+- **An `aspect-ratio` gives a LEAST height only while `height` and `min-height` are both `auto` and
+  `overflow` is `visible`.** Writing `min-height: 0` turns that off, and so does a percentage that
+  comes to nothing, so what is tested is the declaration rather than its value. A flex container with
+  only a ratio is arranged twice, its items being aligned in a height that depends on theirs.
+  `block/aspect_ratio_content` measures both.
 
 
 ## Traps in box-sizing
@@ -1033,7 +1065,8 @@ All four are geometry-exact; the middle two are pixel-identical.
 
 - **One line per boundary, centred on it, and every box's used border is HALF the line.** The table's own box therefore reaches half a line beyond its outermost cells. 2px uniform on 80px cells with 6px padding gives 94px cells inside a 190px table; 3px gives cells at x=1.5.
 - **The widest border wins a shared edge**, then style, then origin — cell over row over row group over table. A 6px cell against 2px neighbours comes out 98px wide against their 96px; a 4px table border against 2px cells puts the cells 2px inside the table box.
-- **The halving has to run BEFORE anything measures a cell.** The column algorithm sizes columns from cell border-box widths, so resolving afterwards sizes the table with one set of borders and paints it with another. Rewriting the boxes' styles is what lets the rest of table layout stay untouched.
+- **A row group has borders where it meets another GROUP, not only at the table's edges.** Both take part, after the cells and the rows, and the one above wins a full tie. A group with no rows is between nothing and contributes none. A rule there can have uprights on one side only, so it runs past a crossing by half the wider of the two. `table/collapse_group_borders` measures it.
+- **The halving has to run BEFORE anything measures a cell.** The column algorithm sizes columns from cell border-box widths, so resolving afterwards sizes the table with one set of borders and paints it with another. And only ONCE, a flex item being laid out more than once, so `BoxBuilder` does it as the tree is built. Rewriting the boxes' styles is what lets the rest of table layout stay untouched.
 - **The lines are painted once, never as two halves.** Two cells each drawing their own half seam at any odd width — 3px gives two 1.5px halves meeting on a half pixel, which antialiases into a visible join down every line. `#odd` is in the scenario for exactly this.
 - **The WIDER line owns a crossing.** Lines run half a crossing line past each end so no corner is unpainted, which makes junctions overlap, and the list is sorted by width so the wider one goes down last. Painting the horizontals last regardless — the obvious way to fill corners — puts the wrong colour on all four corners of a framed table.
 - **A cell painted APART keeps its background off the rules.** Its border box reaches the middle of every rule around it, which nothing shows while the rules go down last. Position or fade the cell, its row or its group and it is painted after them, and covered half of each. Chrome fills each cell's PADDING box there, for a row's background as much as for a cell's, so `CollapsedBorders` marks those boxes and `PdfPainter.ClearOfRules` clips them. `table/collapse_layers` measures it, and its unmoved rows are the common case: a sticky header in a ruled table.

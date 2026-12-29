@@ -39,18 +39,22 @@ static class ReplacedSizing
     /// padding is not uniform, and a declared height deflated by the horizontal surround feeds a
     /// wrong number straight into the aspect ratio, so the WIDTH comes out wrong as well.
     /// </param>
+    /// <param name="containingHeight">
+    /// The containing block's content height when that is definite, which a percentage height is a
+    /// part of. Null makes such a height <c>auto</c>, as it does for any other box.
+    /// </param>
     public static (float Width, float Height) Resolve(
         ComputedStyle style,
         ImageData image,
         float containing,
         float surroundX,
-        float surroundY)
+        float surroundY,
+        float? containingHeight = null)
     {
         var ratio = image.Ratio;
         var width = style.ContentSize(style.Width.ResolveOrNull(containing), surroundX);
-        float? height = style.Height.Kind == LengthKind.Absolute
-            ? style.ContentSize(style.Height.Value, surroundY)
-            : null;
+        var height = BlockLayout.Definite(style.Height, containingHeight, style, surroundY);
+        var heightIsAuto = height is null;
 
         switch (width, height)
         {
@@ -87,7 +91,7 @@ static class ReplacedSizing
                 break;
         }
 
-        return Clamp(style, width!.Value, height!.Value, containing, surroundX, ratio);
+        return Clamp(style, width!.Value, height!.Value, heightIsAuto, containing, surroundX, ratio);
     }
 
     /// <summary>
@@ -104,11 +108,11 @@ static class ReplacedSizing
         ComputedStyle style,
         float width,
         float height,
+        bool heightIsAuto,
         float containing,
         float surroundX,
         float? ratio)
     {
-        var heightIsAuto = style.Height.Kind != LengthKind.Absolute;
         var used = width;
 
         if (style.ContentSize(style.MaxWidth.ResolveOrNull(containing), surroundX) is {} max)

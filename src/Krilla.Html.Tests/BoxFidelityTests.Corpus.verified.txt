@@ -4,6 +4,7 @@ engine generates no box for.
 
 block/anonymous                  matched  4  offset    0.00  size    0.00  differing  0  unmatched 0
 block/aspect_ratio               matched  8  offset    0.00  size    0.00  differing  0  unmatched 0
+block/aspect_ratio_content       matched 191  offset    0.00  size    0.00  differing  0  unmatched 0
 block/auto_margins               matched  4  offset    0.00  size    0.00  differing  0  unmatched 0
 block/auto_width                 matched  4  offset    0.00  size    0.00  differing  0  unmatched 0
 block/background_color           matched  5  offset    0.00  size    0.00  differing  0  unmatched 0
@@ -42,6 +43,7 @@ block/overflow_paint             matched  8  offset    0.00  size    0.00  diffe
 block/overflow_positioned        matched 39  offset    0.00  size    0.00  differing  0  unmatched 0
 block/percentage_width           matched  5  offset    0.00  size    0.00  differing  0  unmatched 0
 block/percent_height             matched 32  offset    0.00  size    0.00  differing  0  unmatched 0
+block/percent_height_flow        matched 71  offset    0.00  size    0.00  differing  0  unmatched 0
 block/pseudo_block               matched 14  offset    0.00  size    0.00  differing  0  unmatched 0
 block/shadows                    matched  8  offset    0.00  size    0.00  differing  0  unmatched 0
 block/transform                  matched 17  offset    0.00  size    0.00  differing  0  unmatched 0
@@ -142,20 +144,26 @@ position/z_index                 matched 19  offset    0.00  size    0.00  diffe
 table/anonymous                  matched  8  offset    0.00  size    0.00  differing  0  unmatched 0
 table/auto_widths                matched 25  offset    0.00  size    0.00  differing  0  unmatched 0
 table/bevelled_borders           matched 22  offset    0.00  size    0.00  differing  0  unmatched 0
+table/captions                   matched 191  offset    0.00  size    0.00  differing  0  unmatched 0
 table/caption_block              matched 46  offset    0.00  size    0.00  differing  0  unmatched 0
 table/caption_frame              matched 156  offset    0.00  size    0.00  differing  0  unmatched 0
 table/caption_side               matched 20  offset    0.00  size    0.00  differing  0  unmatched 0
 table/cell_baseline              matched 33  offset    0.00  size    0.00  differing  0  unmatched 0
+table/cell_baseline_empty        matched 119  offset    0.00  size    0.00  differing  0  unmatched 0
 table/collapse                   matched 50  offset    0.00  size    0.00  differing  0  unmatched 0
+table/collapse_group_borders     matched 304  offset    0.00  size    0.00  differing  0  unmatched 0
 table/collapse_group_moved       matched 279  offset    0.00  size    0.00  differing  0  unmatched 0
 table/collapse_layers            matched 56  offset    0.00  size    0.00  differing  0  unmatched 0
 table/columns                    matched 63  offset    0.00  size    0.00  differing  0  unmatched 0
 table/declared_cell_widths       matched 28  offset    0.00  size    0.00  differing  0  unmatched 0
 table/empty                      matched 10  offset    0.00  size    0.00  differing  0  unmatched 0
 table/empty_cells                matched 28  offset    0.00  size    0.00  differing  0  unmatched 0
+table/empty_sections             matched 153  offset    0.00  size    0.00  differing  0  unmatched 0
 table/fixed_layout               matched 27  offset    0.00  size    0.00  differing  0  unmatched 0
 table/height                     matched 363  offset    0.00  size    0.00  differing  0  unmatched 0
 table/hyphen_columns             matched 12  offset    0.00  size    0.00  differing  0  unmatched 0
+table/percent_content            matched 312  offset    0.00  size    0.00  differing  0  unmatched 0
+table/percent_padding            matched 91  offset    0.00  size    0.00  differing  0  unmatched 0
 table/sections                   matched 33  offset    0.00  size    0.00  differing  0  unmatched 0
 table/spacing_borders            matched 31  offset    0.00  size    0.00  differing  0  unmatched 0
 table/spans                      matched 35  offset    0.00  size    0.00  differing  0  unmatched 0

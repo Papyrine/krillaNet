@@ -44,11 +44,10 @@ static class BlockLayout
     /// </param>
     /// <param name="assignedHeight">
     /// A content height to use in place of the one the content came to, for a caller that has
-    /// already decided how tall the box is. Only <see cref="AbsoluteLayout"/> passes it, for a box
-    /// stretched between <c>top</c> and <c>bottom</c> — the vertical mirror of
-    /// <paramref name="assignedWidth"/>, and the reason an auto height can now be settled by
-    /// something other than the content. A DECLARED height still wins, since a caller only passes
-    /// this where there is none.
+    /// already decided how tall the box is: a box stretched between <c>top</c> and <c>bottom</c>, a
+    /// stretched flex item, or a table cell once its rows are settled. It is the vertical mirror of
+    /// <paramref name="assignedWidth"/>. A DECLARED height still wins, except on a cell, where it is
+    /// only the least the cell may be.
     /// </param>
     /// <param name="assignedWidth">
     /// A width to use instead of resolving one, for a box whose width its container decided. A
@@ -122,7 +121,8 @@ static class BlockLayout
                 replaced,
                 containingWidth,
                 surround,
-                paddingTop + paddingBottom + style.BorderWidthY);
+                paddingTop + paddingBottom + style.BorderWidthY,
+                containingHeight);
             replacedWidth = size.Width;
             replacedHeight = size.Height;
         }
@@ -146,12 +146,24 @@ static class BlockLayout
         // has to exist before the child is laid out. It can, because a definite height is one this
         // box was TOLD — declared, resolved against its own containing block, or handed down by an
         // absolute box's offsets — rather than one its content came to.
-        var declared = replacedHeight ?? Definite(style.Height, containingHeight, style, surroundY) ?? assignedHeight;
+        var asked = Definite(style.Height, containingHeight, style, surroundY);
+        var isCell = style.Display == DisplayKind.TableCell;
+        var declared = replacedHeight ?? asked ?? assignedHeight;
+
+        // A cell is the exception. Its own height is the least it may be, so nothing in it can be a
+        // part of that, and `TableLayout` lays it out again once its rows say how tall it is.
+        if (isCell)
+        {
+            declared = assignedHeight;
+        }
+
+        var ratio = isCell ? null : Ratio(style, borderBoxWidth, surroundY);
 
         // And what the children see. Clamped, because the used height is what they resolve
         // against; null when this box has no definite height of its own, which stops the
-        // percentage in its tracks exactly as CSS asks.
-        var inner = declared is { } settled
+        // percentage in its tracks exactly as CSS asks. A height out of an `aspect-ratio` is
+        // definite, and stays so where the content then makes the box taller.
+        var inner = (declared ?? ratio) is { } settled
             ? ClampHeight(settled, style, surroundY, containingHeight)
             : (float?) null;
 
@@ -172,7 +184,21 @@ static class BlockLayout
             // Its floats are placed by nobody, because it has none: `float` does not apply to a
             // flex item, and `BoxBuilder` keeps them out of `Floats` rather than leaving them for
             // this to ignore.
-            contentHeight = FlexLayout.Layout(box, contentX, contentY, contentWidth, fonts, inner);
+            contentHeight = FlexLayout.Layout(box, contentX, contentY, contentWidth, fonts, declared is null ? null : inner);
+
+            // With only a ratio to go by, how tall the items come to is asked first, because the
+            // container may not be shorter than that, and then they are arranged in what it gets.
+            if (declared is null &&
+                inner is { } proportioned)
+            {
+                FlexLayout.Layout(
+                    box,
+                    contentX,
+                    contentY,
+                    contentWidth,
+                    fonts,
+                    KeepsContent(style) ? Math.Max(proportioned, contentHeight) : proportioned);
+            }
         }
         else if (box.IsInlineContainer)
         {
@@ -209,10 +235,8 @@ static class BlockLayout
 
         box.FlowHeight = contentHeight;
 
-        // A declared height wins over the aspect ratio, which wins over what the content came to.
-        // A replaced box's height already came from the ratio, so it wins over all three.
         var height = ClampHeight(
-            declared ?? Ratio(style, borderBoxWidth, surroundY) ?? contentHeight,
+            declared ?? Undeclared(style, contentHeight, isCell ? asked : ratio),
             style,
             surroundY,
             containingHeight);
@@ -296,7 +320,7 @@ static class BlockLayout
             // answer is used here and nowhere else.
             var scope = escaping ? InScope(parent, floats, index) : floats;
 
-            pending = pending.Merge(LeadingMargin(child, contentWidth, scope, contentY + y));
+            pending = pending.Merge(LeadingMargin(child, contentWidth, contentHeight, scope, contentY + y));
 
             // Its margin did NOT collapse out through the parent's top edge, because clearance
             // separates the two — so whoever positioned the parent left it out, and it belongs
@@ -345,19 +369,19 @@ static class BlockLayout
             // adjoining only when no clearance separates them, so a box that took any keeps its
             // margins apart like a box with a border.
             if (clearance == 0 &&
-                IsSelfCollapsing(child, contentWidth))
+                IsSelfCollapsing(child, contentWidth, contentHeight))
             {
                 y = open;
 
                 if (!escaping)
                 {
-                    pending = pending.Merge(TrailingMargin(child, contentWidth));
+                    pending = pending.Merge(TrailingMargin(child, contentWidth, contentHeight));
                 }
 
                 continue;
             }
 
-            pending = TrailingMargin(child, contentWidth);
+            pending = TrailingMargin(child, contentWidth, contentHeight);
             escaping = false;
         }
 
@@ -814,6 +838,38 @@ static class BlockLayout
     }
 
     /// <summary>
+    /// The content height of a box nothing gave one, from what its content came to and what else it
+    /// has to go by: an <c>aspect-ratio</c>, or the height a cell declared.
+    /// </summary>
+    static float Undeclared(ComputedStyle style, float content, float? suggested)
+    {
+        if (suggested is not { } height)
+        {
+            return content;
+        }
+
+        if (style.Display == DisplayKind.TableCell ||
+            KeepsContent(style))
+        {
+            return Math.Max(height, content);
+        }
+
+        return height;
+    }
+
+    /// <summary>
+    /// Whether an <c>aspect-ratio</c> may make the box no shorter than its content.
+    /// </summary>
+    /// <remarks>
+    /// CSS Sizing 4 §5.1: it may not where <c>min-height</c> is <c>auto</c>, which is the initial
+    /// value and so the ordinary case, and the box does not scroll. Any <c>min-height</c> an author
+    /// writes turns that off, zero included, and so does a percentage that comes to nothing. A
+    /// <c>height</c> that comes to nothing does the same.
+    /// </remarks>
+    static bool KeepsContent(ComputedStyle style) =>
+        style is {Height.IsAuto: true, MinHeight.IsAuto: true, Overflow: OverflowKind.Visible};
+
+    /// <summary>
     /// The content height an <c>aspect-ratio</c> asks for, or null when there is none.
     /// </summary>
     /// <remarks>
@@ -902,6 +958,10 @@ static class BlockLayout
     /// </remarks>
     /// <param name="box">The box whose top edge the margin escapes through.</param>
     /// <param name="containingWidth">What a percentage margin resolves against.</param>
+    /// <param name="containingHeight">
+    /// What a percentage height resolves against, or null when that is not definite. A box with a
+    /// height holds its margins apart, and a percentage of something is a height.
+    /// </param>
     /// <param name="floats">
     /// The floats in scope, or null when there is nothing to clear past.
     /// </param>
@@ -909,9 +969,10 @@ static class BlockLayout
     /// Where <paramref name="box"/>'s top edge is, in the float context's own coordinates. Only
     /// read when <paramref name="floats"/> is given.
     /// </param>
-    public static CollapsedMargin LeadingMargin(
+    static CollapsedMargin LeadingMargin(
         LayoutBox box,
         float containingWidth,
+        float? containingHeight,
         FloatContext? floats = null,
         float top = 0)
     {
@@ -921,6 +982,8 @@ static class BlockLayout
         {
             return margin;
         }
+
+        var inner = Definite(box.Style.Height, containingHeight, box.Style, box.Style.SurroundY(containingWidth));
 
         for (var index = 0; index < box.Children.Count; index++)
         {
@@ -932,7 +995,7 @@ static class BlockLayout
             // it, and `LayoutChildren` applies the same guard so the two always agree.
             var inScope = InScope(box, floats, index);
 
-            var merged = margin.Merge(LeadingMargin(child, containingWidth, inScope, top));
+            var merged = margin.Merge(LeadingMargin(child, containingWidth, inner, inScope, top));
 
             if (TakesClearance(child, inScope, top + merged.Value))
             {
@@ -941,14 +1004,14 @@ static class BlockLayout
 
             margin = merged;
 
-            if (!IsSelfCollapsing(child, containingWidth))
+            if (!IsSelfCollapsing(child, containingWidth, inner))
             {
                 break;
             }
 
             // A box with no height and no boundaries does not separate its own margins, so its
             // bottom margin joins the same collapsed set and the walk continues past it.
-            margin = margin.Merge(TrailingMargin(child, containingWidth));
+            margin = margin.Merge(TrailingMargin(child, containingWidth, inner));
         }
 
         return margin;
@@ -990,7 +1053,7 @@ static class BlockLayout
     /// the box nor below it. Read off the finished box, because either limit may be there and change
     /// nothing.
     /// </remarks>
-    public static CollapsedMargin TrailingMargin(LayoutBox box, float containingWidth)
+    static CollapsedMargin TrailingMargin(LayoutBox box, float containingWidth, float? containingHeight)
     {
         var margin = CollapsedMargin.Of(box.Style.MarginBottom.Resolve(containingWidth));
 
@@ -1002,17 +1065,19 @@ static class BlockLayout
             return margin;
         }
 
+        var inner = Definite(box.Style.Height, containingHeight, box.Style, box.Style.SurroundY(containingWidth));
+
         for (var index = box.Children.Count - 1; index >= 0; index--)
         {
             var child = box.Children[index];
-            margin = margin.Merge(TrailingMargin(child, containingWidth));
+            margin = margin.Merge(TrailingMargin(child, containingWidth, inner));
 
-            if (!IsSelfCollapsing(child, containingWidth))
+            if (!IsSelfCollapsing(child, containingWidth, inner))
             {
                 break;
             }
 
-            margin = margin.Merge(LeadingMargin(child, containingWidth));
+            margin = margin.Merge(LeadingMargin(child, containingWidth, inner));
         }
 
         return margin;
@@ -1071,7 +1136,7 @@ static class BlockLayout
     /// box's own bottom margin collapsing through it and becoming a leading margin for the run.
     /// </para>
     /// </remarks>
-    static bool IsSelfCollapsing(LayoutBox box, float containingWidth)
+    static bool IsSelfCollapsing(LayoutBox box, float containingWidth, float? containingHeight)
     {
         if (box.Image is not null)
         {
@@ -1088,9 +1153,9 @@ static class BlockLayout
                style.BorderWidthY == 0 &&
                style.PaddingTop.Resolve(containingWidth) == 0 &&
                style.PaddingBottom.Resolve(containingWidth) == 0 &&
-               style.Height.Resolve(0) == 0 &&
-               style.MinHeight.Resolve(0) == 0 &&
+               Definite(style.Height, containingHeight, style, 0) is null or 0 &&
+               Definite(style.MinHeight, containingHeight, style, 0) is null or 0 &&
                !box.IsInlineContainer &&
-               box.Children.All(_ => IsSelfCollapsing(_, containingWidth));
+               box.Children.All(_ => IsSelfCollapsing(_, containingWidth, null));
     }
 }

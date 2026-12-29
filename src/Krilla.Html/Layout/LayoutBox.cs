@@ -154,6 +154,27 @@ sealed class LayoutBox
     /// </remarks>
     public List<CollapsedLine>? CollapsedLines { get; set; }
 
+    /// <summary>
+    /// The borders a collapsed table's boxes share, or null for every other box.
+    /// </summary>
+    /// <remarks>
+    /// Resolved when the tree is built and never again, because resolving REWRITES the borders it
+    /// reads: a second pass would share out what the first had already halved. A table is laid out
+    /// more than once whenever it sits in something that measures before it places, a flex item
+    /// being the ordinary case.
+    /// </remarks>
+    public CollapsedBorders? CollapsedBorders { get; set; }
+
+    /// <summary>
+    /// What a table cell measured at the border-box and containing widths it was last measured at.
+    /// </summary>
+    /// <remarks>
+    /// Kept for a cell that is laid out a second time once its height is known. A table nested in
+    /// one is laid out in both passes, and would otherwise measure its own cells again in the
+    /// second, which doubles the work for every level of nesting.
+    /// </remarks>
+    public (float Width, float ContainingWidth, CellHeight Height)? Measured { get; set; }
+
     /// <summary>Child boxes, in document order.</summary>
     /// <remarks>
     /// Document order even for a flex container whose items declare <c>order</c>. That property is
