@@ -235,7 +235,6 @@ jobs:
         include:
           - { os: windows-latest, name: win-x64 }
           - { os: ubuntu-latest, name: linux-x64 }
-          - { os: macos-15, name: osx-arm64 }
           # macos-13 was retired; macos-15-intel is GitHub's replacement Intel label and the
           # only remaining way to run osx-x64 natively. If the Intel labels go too, run this
           # leg under Rosetta on an arm64 runner instead: install the x64 .NET SDK and invoke
@@ -274,6 +273,49 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: received-smoke-${{ matrix.name }}
+          path: '**/*.received.*'
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # Tags only, because arm64 macOS runners are scarce: a job that cannot get one within 15 minutes
+  # is cancelled, which fails the run whatever the state of the code. Publishing still waits for
+  # this, so the arm64 binary is never shipped without having been loaded.
+  #
+  # A job of its own rather than a leg of `smoke`, because a job-level `if` cannot read the matrix,
+  # and a condition on the steps would still wait for the runner.
+  smoke-osx-arm64:
+    needs: pack
+    if: startsWith(github.ref, 'refs/tags/')
+    name: smoke osx-arm64
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Download package
+        uses: actions/download-artifact@v8
+        with:
+          name: nupkgs
+          path: nugets
+
+      - name: Resolve the version from the tag
+        run: echo "VERSION_ARGUMENT=-p:Version=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+
+      - name: Run integration tests
+        run: |
+          dotnet build IntegrationTests --configuration Release ${{ env.VERSION_ARGUMENT }}
+          dotnet run --project IntegrationTests/IntegrationTests --configuration Release --no-build
+
+      - name: Upload received on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: received-smoke-osx-arm64
           path: '**/*.received.*'
           if-no-files-found: ignore
           retention-days: 14
@@ -351,7 +393,7 @@ jobs:
   # A job of its own rather than a leg of `smoke`, because it needs the wasm-tools workload:
   # a browser-wasm project does not merely fail to build without it, it fails to RESTORE, with
   # NETSDK1147 raised by the SDK's own workload import before any of this package is reached.
-  # Installing that on the four smoke runners to test one RID would be most of their runtime.
+  # Installing that on every smoke runner to test one RID would be most of their runtime.
   smoke-wasm:
     needs: pack
     name: smoke browser-wasm
@@ -404,7 +446,7 @@ jobs:
   # Environments), and a tag ruleset lets only repository admins create, move or delete tags
   # (Settings > Rules > Rulesets).
   publish:
-    needs: [build, pack, smoke, smoke-containers, smoke-wasm]
+    needs: [build, pack, smoke, smoke-osx-arm64, smoke-containers, smoke-wasm]
     environment: nuget
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
