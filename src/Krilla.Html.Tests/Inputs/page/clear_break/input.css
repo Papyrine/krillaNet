@@ -1,0 +1,13 @@
+body { margin: 0; }
+section { break-before: page; position: relative; }
+section:first-child { break-before: auto; }
+.s { background: #f4f4f4; }
+p { margin: 0; width: 200px; font-size: 16px; line-height: 18px; }
+i { font-style: normal; }
+b { font-weight: normal; display: block; }
+.f { float: left; width: 60px; height: 80px; background: #ff8888; }
+.g { float: right; width: 60px; height: 80px; background: #8888ff; }
+.d { background: #ffcc66; width: 200px; line-height: 18px; }
+.k { background: #aaeeaa; }
+.w { width: 200px; }
+img { width: 60px; height: 80px; }

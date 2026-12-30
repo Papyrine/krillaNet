@@ -873,6 +873,22 @@ static class BoxBuilder
             Generated(element, "after", style, context, blocks, inlines, floats, positioned, link, inline: true);
             context.Counters.Leave();
 
+            // A <br> that an inline element ends with clears nothing in Chromium. Measured.
+            var last = inlines.FindLastIndex(_ =>
+                _.Text.Length == 0 ||
+                _.Style.PreservesSpaces ||
+                _.Text.AsSpan().TrimStart(' ').Length > 0);
+
+            if (last >= 0 &&
+                inlines[last] is {ForcedBreak: true, Style: {Clear: not ClearKind.None} broken} &&
+                (last >= before || blocks.Count > closed))
+            {
+                inlines[last] = inlines[last] with
+                {
+                    Style = broken with {Clear = ClearKind.None}
+                };
+            }
+
             // A block inside the element has closed the run it was in, and begun another after it.
             for (var index = closed; index < blocks.Count; index++)
             {

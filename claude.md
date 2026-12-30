@@ -209,7 +209,7 @@ It records two independent measurements, and **asserts neither**:
 - **`reference.boxes.json`** — the browser's `getBoundingClientRect()` per element, against our box tree. Integer-exact, localising ("this paragraph is 14px low" is a defect report), and — the practical reason it leads — computable without the native library, so it works on a machine with no Rust toolchain.
 - **`reference_0001.png`** — pixels, via AbsoluteError and SSIM.
 
-**Box geometry currently sits at zero across all 322 scenarios, with nothing unmatched**, and 270
+**Box geometry currently sits at zero across all 326 scenarios, with nothing unmatched**, and 274
 read SSIM 1.0000. Several got there by finding a defect first, which is the argument for adding a
 scenario for anything the engine implements rather than only for what it implements well:
 `block/anonymous` found trailing inline content hoisted above a block sibling, `position/fixed`
@@ -233,7 +233,7 @@ fractional position. Some are the browser's rather than this engine's: `table/ce
 (0.9750), where its printer drops a margin the same layout keeps; `image/faded` (0.9998), where it writes a
 picture between two pixels; and `block/background_repeat`
 (0.9842), where it blurs a spaced background's tile edges. A scenario reading SSIM 1.0000 is not necessarily
-pixel-identical. A hundred and eighty-five are identical outright, compared pixel by pixel. `AE` shows most of
+pixel-identical. A hundred and eighty-eight are identical outright, compared pixel by pixel. `AE` shows most of
 the others, but it is rounded, and leaves out a difference of a few dozen pixels.
 
 **The unmatched count is an assertion, not a statistic.** `BaselineHealthTests.EveryElementIsMeasured`
@@ -439,6 +439,9 @@ Every rule here was measured out of headless Chrome before it was written, becau
 - **What the float leaves no room for goes down, and the float stays**, except where they cannot be parted:
   inside a word, inside `nowrap`, or at the start of the element that the word is in.
 - **For the width of a box sized by its content a float counts on its own line**, up to the next `<br>`.
+- **What comes after a `<br>` with `clear` begins below the floats**, and the block goes down to there where nothing
+  does. But one that an inline element ENDS with clears nothing, which is Chromium's own rule and no
+  specification's. `float/clear_break` and the two beside it measure it.
 - **A float goes on to the end of the paper and overleaf from there**, whatever line the next page starts at.
   See *Traps in what is beside a page break*.
 - **A float too wide to fit anywhere is placed at the top and allowed to overflow**, rather than descending forever looking for room that does not exist. The paragraph beside it then has no band at all, and its lines descend below it instead of being drawn in zero width.
@@ -764,7 +767,7 @@ they are up to 54px out, and with the hand-written mapping the upgrade replaced,
   none }`), so undoing them would break more documents than it fixes.
 - **What AngleSharp does not map at all is small**: `<caption align>`, whose `top` and `bottom`
   choose `caption-side`; `<img align="center">` and `"abscenter"`, a browser's aliases for `middle`
-  and `absmiddle`; and `height` on a row group.
+  and `absmiddle`; `<br clear>`, whose `all` is `both`; and `height` on a row group.
 - **`-webkit-baseline-middle` is a value of the CASCADE, not an author's spelling.** AngleSharp
   maps `<img align="middle">` onto it, as Chromium does, and it parsed as nothing and fell back to
   baseline. It puts the picture's middle ON the baseline, which is CSS `middle` without the half
@@ -1708,13 +1711,16 @@ against Chrome on geometry and the first two pixel-identical.
   it. `PageUnit.Lead` is where the outermost of them begins.
 - **A float that has no room goes to the next page and the text stays.** It has none where nothing in it may be
   broken, or where its first line does not fit.
+- **After a `<br>` that clears a float which goes on overleaf, that page begins with an empty line.** So what comes next is
+  no higher than one line down. `page/clear_break` measures it.
 - **The items of a flex row are broken each by itself**, and the container ends where the last one does. One at the
   top of its line whose first line has no room takes the whole line along.
 - **A relative offset is for each page by itself**, and the pages are found without it. A box moved up from the top
   of a page is at the foot of the one before.
 - **A percentage on an absolute box is of the height on paper.**
 - **What a browser fits anew on every page is left out**: a table or an `overflow` box beside a float, the second of
-  two floats side by side, and what is inside a flex item. So is a line that an offset takes over the edge of the
+  two floats side by side, and what is inside a flex item. So is that `widows` does not count the lines after such
+  a `<br>`. So is a line that an offset takes over the edge of the
   paper, which a browser cuts in two.
 
 ## Traps in the inline box model

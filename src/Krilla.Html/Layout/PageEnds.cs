@@ -465,6 +465,27 @@ sealed class PageEnds(float pageHeight, bool constrainRuns)
     public float Next(float paper) =>
         Start(paper) + pageHeight;
 
+    /// <summary>
+    /// Where the page that something ends on begins in the document, or null where it is the one that
+    /// <paramref name="from"/> is on.
+    /// </summary>
+    /// <param name="from">What ends before it.</param>
+    /// <param name="to">Where it ends itself.</param>
+    public float? Head(float from, float to)
+    {
+        var page = End(DownEnd(to));
+
+        if (page <= End(DownEnd(from)))
+        {
+            return null;
+        }
+
+        return Up(page, page * pageHeight);
+
+        int End(float paper) =>
+            (int) MathF.Ceiling((paper - tolerance) / pageHeight) - 1;
+    }
+
     float Start(float paper) =>
         MathF.Floor((paper + tolerance) / pageHeight) * pageHeight;
 

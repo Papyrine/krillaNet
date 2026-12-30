@@ -174,6 +174,13 @@ static partial class InlineLayout
                     Trail(there.From, there.Until, there.X, there.Y);
                 }
 
+                // What comes after a <br> that clears is below the floats, and where nothing does the block
+                // ends there. A line break in the text itself has the style of the block, and clears nothing.
+                if (line.EndedBy is {Selector: not null, Style.Clear: not ClearKind.None and var clear})
+                {
+                    y = Math.Max(y, floats.ClearLine(clear, contentY + y, LineHeight(box, line with {Tokens = []}, fonts)) - contentY);
+                }
+
                 return line.Next;
             }
 

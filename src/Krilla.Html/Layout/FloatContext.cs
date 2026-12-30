@@ -380,6 +380,26 @@ sealed class FloatContext
         return y;
     }
 
+    /// <summary>
+    /// The same for what comes after a line, where the floats can go on to another page. Chromium begins that
+    /// page with an empty line, and clears them after it. Measured.
+    /// </summary>
+    /// <param name="clear">What is cleared.</param>
+    /// <param name="y">Where the line ends.</param>
+    /// <param name="height">How tall an empty line is.</param>
+    public float ClearLine(ClearKind clear, float y, float height)
+    {
+        var below = ClearTo(clear, y);
+
+        if (Pages is {IsHeld: false} pages &&
+            pages.Head(y, below) is {} head)
+        {
+            return Math.Max(below, head + height);
+        }
+
+        return below;
+    }
+
     /// <summary>How many floats there are, for <see cref="Rewind"/>.</summary>
     public int Count => placed.Count;
 

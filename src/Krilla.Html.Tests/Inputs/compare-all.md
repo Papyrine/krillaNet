@@ -1,4 +1,4 @@
-# All scenarios (322)
+# All scenarios (326)
 
 The browser reference (left) beside the page Krilla.Html produced (right). `AE` is the fraction of pixels that differ and `SSIM` is structural similarity; neither is asserted. The worst offset is the largest positional disagreement in CSS pixels between the rendered element geometry and the browser's, and is the number to watch — it reaches zero exactly when the layout is right.
 
@@ -101,6 +101,9 @@ The browser reference (left) beside the page Krilla.Html produced (right). `AE` 
 - [float/beside_margins](#float-beside_margins)
 - [float/clear](#float-clear)
 - [float/clearance](#float-clearance)
+- [float/clear_break](#float-clear_break)
+- [float/clear_break_inline](#float-clear_break_inline)
+- [float/clear_break_widths](#float-clear_break_widths)
 - [float/context_margins](#float-context_margins)
 - [float/flow_position](#float-flow_position)
 - [float/full_width](#float-full_width)
@@ -194,6 +197,7 @@ The browser reference (left) beside the page Krilla.Html produced (right). `AE` 
 - [page/break_before](#page-break_before)
 - [page/break_between_lines](#page-break_between_lines)
 - [page/break_inside](#page-break_inside)
+- [page/clear_break](#page-clear_break)
 - [page/fixed_repeat](#page-fixed_repeat)
 - [page/flex_break](#page-flex_break)
 - [page/flex_pages](#page-flex_pages)
@@ -3654,6 +3658,90 @@ Exact on all 34 boxes and pixel-identical.
 | <img src="float/clearance/reference_0001.png" width="480"> | <img src="float/clearance/result%23page_0001.verified.png" width="480"> |
 
 
+## float/clear_break
+
+# `clear` on a `<br>`
+
+What comes after a `<br>` with `clear` begins below the floats that it names. It stayed beside them.
+
+- **`#left` to `#none`** have the property. **`#a-left` to `#a-junk`** have the attribute, where `all` is `both` and
+  capitals do not matter. In `#a-css` both are there, and the property wins.
+- **`#last`**, **`#only`**: nothing comes after it, and the block goes down to the end of the float all the same.
+- **`#first`**: it is alone on its line, which is above the float's end. **`#twice`**: the second one has a line of its own
+  below the float. **`#empty-line`**: that line is beside it.
+- **`#nothing`**, **`#after`**: there is no float yet when the line ends.
+- **`#tall`**, **`#beside`**: a float that comes after it goes below as well.
+- **`#p` to `#p-other`** clear a float of another block. **`#p-margin`** keeps the margin under its block, **`#p-height`** its
+  height, and **`#p-least`** grows.
+- **`#block`** has `display: block`, which changes nothing.
+- **`#half`**, **`#short`**: a float that ends between two pixels, and one that ends above the end of the line.
+- **`#under`**: a float that had no room beside the line is cleared too.
+- **`#wbr`**: a `<wbr>` clears nothing.
+
+**Residual**: none.
+
+**Boxes**: 145 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="float/clear_break/reference_0001.png" width="480"> | <img src="float/clear_break/result%23page_0001.verified.png" width="480"> |
+
+
+## float/clear_break_inline
+
+# `clear` on a `<br>` in an inline element
+
+A `<br>` that an inline element ENDS with clears nothing in Chromium, and one with something after it in the element does.
+No specification says so.
+
+- **`#inside`** is in the middle of the element, and clears.
+- **`#end` to `#end-last`** are at the end: with white space after it, in two elements, with padding, with text in the outer
+  one, and with nothing before it. None clears. Neither do **`#end-link`**, **`#end-relative`** and **`#end-hidden`**, whose
+  `display: none` counts as nothing.
+- **`#end-again`** has a second one after the element, which does.
+- **`#empty` to `#pre-line`** have something after it that is enough: an empty element, a float, an absolute box, a
+  `::after`, a `<wbr>`, a preserved space and a preserved line break.
+- **`#blocks`** ends a block that is in the element, and clears.
+- **`#element`**, **`#element-end`**, **`#span`**: `clear` on the inline element itself does nothing.
+- **`#spaces`** has only white space either side of it.
+- **`#p-empty` to `#p-absolute-last`** have an empty element or an absolute box after it in the block, which are below the
+  float with it. **`#li`** has a marker on the line.
+
+**Residual**: none.
+
+**Boxes**: 130 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="float/clear_break_inline/reference_0001.png" width="480"> | <img src="float/clear_break_inline/result%23page_0001.verified.png" width="480"> |
+
+
+## float/clear_break_widths
+
+# `clear` on a `<br>`, with widths and alignment
+
+- **`#w1` to `#w8`** are as wide as their content asks for. A `<br>` ends a row of floats there whether it clears or not, so
+  `#w1` is as wide as `#w2`, and `#w3` as `#w4`. **`#w5`** has a float on each of three lines.
+- **`#w9`** is too narrow for a word beside the float.
+- **`#justify` to `#indent`**: the line before is the last of its paragraph, and is not stretched. The one after has the whole
+  width, and no indent.
+- **`#pre`**: a line break in the text itself clears nothing.
+- **`#nowrap`**, **`#tall-lines`**, **`#large`**: lines that do not wrap, taller ones, and one of another size.
+- **`#contained`**: the box holds its float anyway. **`#picture`**: what comes after is a picture.
+- **`#atomic`**: one in an inline-block has nothing there to clear. **`#moved`**: one in an element with an offset.
+
+**Residual**: five pixels at the edge of a letter and of the picture, up to four levels out of 255.
+
+**Boxes**: 84 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="float/clear_break_widths/reference_0001.png" width="480"> | <img src="float/clear_break_widths/result%23page_0001.verified.png" width="480"> |
+
+
 ## float/context_margins
 
 # The margins of a box beside a float
@@ -6359,6 +6447,92 @@ whole card also overleaf is the painter culling on the wrong edge.
 | <img src="page/break_inside/reference_0001.png" width="480"> | <img src="page/break_inside/result%23page_0001.verified.png" width="480"> |
 | **Page 2** | **Page 2. AE 0.0012 · SSIM 0.9998** |
 | <img src="page/break_inside/reference_0002.png" width="480"> | <img src="page/break_inside/result%23page_0002.verified.png" width="480"> |
+
+
+## page/clear_break
+
+# `clear` on a `<br>` beside a float that goes over a page
+
+Where the float goes on overleaf, Chromium begins that page with an EMPTY line, and clears the float after it. So what comes
+next is no higher than one line down, however little of the float is left there.
+
+1. **14px left of the float**, and lines of 18px.
+2. **34px left**, which is more than a line.
+3. **4px left**, and lines of 30px.
+4. **Nothing after it.** The block goes down past the empty line, and the next one is below that.
+5. **Two of them.** The second has a line of its own under the empty one.
+6. **The float in the line, and another after it.** That is below the empty line too.
+7. **A box with a height**, which has the same height on both pages together.
+8. **One in larger text.** The empty line is as tall as that makes it.
+9. **A float over three pages.**
+10. **A picture that has no room**, and is moved overleaf whole. The empty line is beside it.
+11. **`right`**, with only a float on the left. There is no empty line.
+12. **A box with padding round both.**
+13. **One on the first line that has no room**, with nothing after it.
+
+**Left out**: `widows`. Chromium does not count the lines after such a break where the float it clears goes on overleaf. So a
+paragraph with more lines after it can have one line fewer on the page before.
+
+**Residual**: none.
+
+**Boxes**: 86 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/clear_break/reference_0001.png" width="480"> | <img src="page/clear_break/result%23page_0001.verified.png" width="480"> |
+| **Page 2** | **Page 2. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/clear_break/reference_0002.png" width="480"> | <img src="page/clear_break/result%23page_0002.verified.png" width="480"> |
+| **Page 3** | **Page 3. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/clear_break/reference_0003.png" width="480"> | <img src="page/clear_break/result%23page_0003.verified.png" width="480"> |
+| **Page 4** | **Page 4. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/clear_break/reference_0004.png" width="480"> | <img src="page/clear_break/result%23page_0004.verified.png" width="480"> |
+| **Page 5** | **Page 5. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/clear_break/reference_0005.png" width="480"> | <img src="page/clear_break/result%23page_0005.verified.png" width="480"> |
+| **Page 6** | **Page 6. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/clear_break/reference_0006.png" width="480"> | <img src="page/clear_break/result%23page_0006.verified.png" width="480"> |
+| **Page 7** | **Page 7. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/clear_break/reference_0007.png" width="480"> | <img src="page/clear_break/result%23page_0007.verified.png" width="480"> |
+| **Page 8** | **Page 8. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/clear_break/reference_0008.png" width="480"> | <img src="page/clear_break/result%23page_0008.verified.png" width="480"> |
+| **Page 9** | **Page 9. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/clear_break/reference_0009.png" width="480"> | <img src="page/clear_break/result%23page_0009.verified.png" width="480"> |
+| **Page 10** | **Page 10. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/clear_break/reference_0010.png" width="480"> | <img src="page/clear_break/result%23page_0010.verified.png" width="480"> |
+| **Page 11** | **Page 11. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/clear_break/reference_0011.png" width="480"> | <img src="page/clear_break/result%23page_0011.verified.png" width="480"> |
+| **Page 12** | **Page 12. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/clear_break/reference_0012.png" width="480"> | <img src="page/clear_break/result%23page_0012.verified.png" width="480"> |
+| **Page 13** | **Page 13. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/clear_break/reference_0013.png" width="480"> | <img src="page/clear_break/result%23page_0013.verified.png" width="480"> |
+| **Page 14** | **Page 14. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/clear_break/reference_0014.png" width="480"> | <img src="page/clear_break/result%23page_0014.verified.png" width="480"> |
+| **Page 15** | **Page 15. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/clear_break/reference_0015.png" width="480"> | <img src="page/clear_break/result%23page_0015.verified.png" width="480"> |
+| **Page 16** | **Page 16. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/clear_break/reference_0016.png" width="480"> | <img src="page/clear_break/result%23page_0016.verified.png" width="480"> |
+| **Page 17** | **Page 17. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/clear_break/reference_0017.png" width="480"> | <img src="page/clear_break/result%23page_0017.verified.png" width="480"> |
+| **Page 18** | **Page 18. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/clear_break/reference_0018.png" width="480"> | <img src="page/clear_break/result%23page_0018.verified.png" width="480"> |
+| **Page 19** | **Page 19. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/clear_break/reference_0019.png" width="480"> | <img src="page/clear_break/result%23page_0019.verified.png" width="480"> |
+| **Page 20** | **Page 20. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/clear_break/reference_0020.png" width="480"> | <img src="page/clear_break/result%23page_0020.verified.png" width="480"> |
+| **Page 21** | **Page 21. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/clear_break/reference_0021.png" width="480"> | <img src="page/clear_break/result%23page_0021.verified.png" width="480"> |
+| **Page 22** | **Page 22. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/clear_break/reference_0022.png" width="480"> | <img src="page/clear_break/result%23page_0022.verified.png" width="480"> |
+| **Page 23** | **Page 23. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/clear_break/reference_0023.png" width="480"> | <img src="page/clear_break/result%23page_0023.verified.png" width="480"> |
+| **Page 24** | **Page 24. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/clear_break/reference_0024.png" width="480"> | <img src="page/clear_break/result%23page_0024.verified.png" width="480"> |
+| **Page 25** | **Page 25. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/clear_break/reference_0025.png" width="480"> | <img src="page/clear_break/result%23page_0025.verified.png" width="480"> |
+| **Page 26** | **Page 26. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/clear_break/reference_0026.png" width="480"> | <img src="page/clear_break/result%23page_0026.verified.png" width="480"> |
+| **Page 27** | **Page 27. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/clear_break/reference_0027.png" width="480"> | <img src="page/clear_break/result%23page_0027.verified.png" width="480"> |
 
 
 ## page/fixed_repeat

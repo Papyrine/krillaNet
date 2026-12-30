@@ -1,0 +1,11 @@
+body { margin: 0; font-size: 16px; line-height: 18px; }
+section { overflow: hidden; width: 760px; margin-bottom: 6px; }
+section > * { float: left; margin-right: 10px; }
+div { width: 180px; background: #ffee99; }
+i { float: left; width: 40px; height: 50px; background: #ff8888; font-style: normal; }
+u { float: right; width: 40px; height: 70px; background: #8888ff; text-decoration: none; }
+s { position: absolute; width: 9px; height: 9px; background: #208020; }
+b { font-weight: normal; background: #aaeeaa; }
+em { font-style: normal; }
+p { margin: 0; background: #ccccff; }
+.auto { width: auto; }
