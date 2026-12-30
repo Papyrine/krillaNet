@@ -338,7 +338,9 @@ static partial class InlineLayout
     /// Changes nothing but the floats in <paramref name="room"/>, which can be taken back, so a line can be
     /// tried in one opening beside the floats and then in another. Those before <paramref name="led"/> are
     /// placed already. The first unbreakable run is taken whether it fits or not, a line having to hold something,
-    /// and it is for the caller to see that the line came out too wide. Null when there is nothing
+    /// and it is for the caller to see that the line came out too wide. Where it says it may be cut, the line is
+    /// filled once more as far as <paramref name="cut"/>. And where it ends in a soft hyphen that has no room, it is
+    /// filled once more with <paramref name="kept"/> of the room kept for that. Null when there is nothing
     /// left to put on a line but the white space after a forced break, unless
     /// <paramref name="isBare"/> says there never was. <paramref name="isExact"/> says that what is done
     /// with the line depends on how wide it is.
@@ -350,7 +352,9 @@ static partial class InlineLayout
         int led,
         LineRoom room,
         bool isBare,
-        bool isExact)
+        bool isExact,
+        LineCut? cut = null,
+        float kept = 0)
     {
         var current = new List<Token>();
         var reached = new LineReach();
@@ -375,6 +379,9 @@ static partial class InlineLayout
         (int Index, int Taken, int Held, int Floats)? back = null;
         var isPast = false;
 
+        // Whether anything on the line says that it may be cut where it would stick out.
+        var isLoose = false;
+
         for (var index = start.Index; index < tokens.Count; index++)
         {
             var token = tokens[index];
@@ -389,6 +396,22 @@ static partial class InlineLayout
             if (!isFilled)
             {
                 token = Parted(token);
+            }
+
+            if (cut is {} end &&
+                end.Index == index)
+            {
+                TakeSpace();
+
+                if (end.Length == 0)
+                {
+                    Settle();
+                    return new(current, reached.Width, new(index, null), false);
+                }
+
+                var (head, tail) = Split(token, token.TextStart + end.Length);
+                Take(head);
+                return new(current, reached.Width, new(index, tail), false);
             }
 
             if (token.Kind == TokenKind.Break)
@@ -427,7 +450,7 @@ static partial class InlineLayout
                 // An absolute box stays on the line only straight after what the line is broken at, and only
                 // where a space it is broken at has room. Measured.
                 if (token.Kind == TokenKind.Anchor &&
-                    (isPast || !Fits(Reach([]).Width, room.Width)))
+                    (isPast || !Fits(Reach([]).Width, room.Width - kept)))
                 {
                     back ??= (index, current.Count, held.Count, room.Count);
                 }
@@ -503,7 +526,7 @@ static partial class InlineLayout
                 (token.BreaksBefore &&
                  !isBroken) ||
                 (token.GivesWay &&
-                 Fits(reached.Width, room.Width));
+                 Fits(reached.Width, room.Width - kept));
 
             // Measured over the whole UNBREAKABLE RUN starting here, not over this token alone.
             // The two differ whenever a break opportunity is followed by tokens that offer none —
@@ -513,14 +536,24 @@ static partial class InlineLayout
             // instead of moving the group down whole.
             if (breakable &&
                 isFilled &&
-                !Goes(token, index) &&
-                !IsCutHere(index, token))
+                !Goes(token, index))
             {
                 if (back is {} there)
                 {
                     current.RemoveRange(there.Taken, current.Count - there.Taken);
                     held.RemoveRange(there.Held, held.Count - there.Held);
                     room.Rewind(there.Floats);
+                }
+
+                // Measured: the line is filled again in what the hyphen leaves of it, and may then end in
+                // front of the word or at another hyphen. It has this one where there is no other place.
+                if (kept == 0 &&
+                    current.FindLast(_ => !Trails(_)) is {HyphenAfter: true} hyphenated &&
+                    Hyphen(hyphenated).Width is var hyphen &&
+                    !Fits(reached.Width + hyphen, room.Width))
+                {
+                    room.Rewind(0);
+                    return FillLine(tokens, unbreakable, start, led, room, isBare, isExact, kept: hyphen);
                 }
 
                 Settle();
@@ -541,16 +574,17 @@ static partial class InlineLayout
             back = null;
             TakeSpace();
 
-            // `word-break` and `overflow-wrap` let a line break INSIDE a word, which every rule
-            // above forbids. What is left of it starts the next line, and is cut again there if one
-            // cut was not enough.
-            if (token.Style.Wraps &&
-                Splittable(token, room.Width) &&
-                !Fits(Reached(token, token.Width), room.Width) &&
-                Split(token, room.Width - Reached(token, 0), isFilled) is var (head, tail))
+            // `overflow-wrap` lets a line break INSIDE a word, which every rule above forbids, where all that is on
+            // the line so far would have to stick out. What is left starts the next line, and is cut again there
+            // if one cut was not enough.
+            isLoose |= token is {Kind: TokenKind.Word, Style.CutsLongWords: true};
+
+            if (isLoose &&
+                !Fits(Reached(token, token.Width), room.Width - kept) &&
+                Cut(tokens, start, index, room.Width - kept) is {} last)
             {
-                Take(head);
-                return new(current, reached.Width, new(index, tail), false);
+                room.Rewind(0);
+                return FillLine(tokens, unbreakable, start, led, room, isBare, isExact, last, kept);
             }
 
             Take(token);
@@ -624,7 +658,7 @@ static partial class InlineLayout
                 next.Add(part, part.Width + (each == last && !IsClosed(unbreakable[index].End) ? Kerning(part) : 0));
             }
 
-            var goes = isMet || Fits(next.Width, room.Width);
+            var goes = isMet || Fits(next.Width, room.Width - kept);
             room.Rewind(met);
             return goes;
         }
@@ -644,31 +678,6 @@ static partial class InlineLayout
             } while (index < tokens.Count && TakesNoRoom(tokens[index]));
 
             return index < tokens.Count && Stays(tokens[index]);
-        }
-
-        // Whether the start of a word goes on this line and the rest of it on the next. Only
-        // `break-all` does that where the whole word could have gone down.
-        bool IsCutHere(int index, Token token)
-        {
-            var next = Reach();
-
-            while (token.Kind == TokenKind.Edge &&
-                   index + 1 < tokens.Count)
-            {
-                next.Add(token);
-                index++;
-                token = tokens[index];
-            }
-
-            if (token is not {Kind: TokenKind.Word, Shaped: {} shaped, Style: {Wraps: true, WordBreaking: WordBreaking.Always}} ||
-                token.TextEnd - token.TextStart < 2)
-            {
-                return false;
-            }
-
-            var first = token.TextStart + 1;
-            next.Add(token, shaped.Width(token.TextStart, first) + shaped.Kerning(first));
-            return Fits(next.Width, room.Width);
         }
 
         // How much wider a token is with the line ending after it.
@@ -696,7 +705,7 @@ static partial class InlineLayout
             var closing = held.TakeWhile(_ => _.Kind == TokenKind.Empty || !_.IsHollow).ToList();
 
             if (closing.Any(Stays) &&
-                !Fits(Reach(closing).Width, room.Width))
+                !Fits(Reach(closing).Width, room.Width - kept))
             {
                 return;
             }
@@ -818,79 +827,127 @@ static partial class InlineLayout
         TakesNoRoom(token);
 
     /// <summary>
-    /// Whether a line may be broken inside <paramref name="token"/>.
+    /// The two halves of <paramref name="token"/> with a line ending at <paramref name="end"/>.
     /// </summary>
-    /// <remarks>
-    /// <c>break-all</c> permits it always; <c>break-word</c> only for a word that fits on no line
-    /// of this width at all, which is the distinction between the two values and the reason they
-    /// are not folded together. Only a shaped word can be cut — an image or an inline-block is
-    /// atomic whatever the property says.
-    /// </remarks>
-    static bool Splittable(Token token, float bandWidth) =>
-        token is {Kind: TokenKind.Word, Shaped: not null} &&
-        token.Style.WordBreaking switch
-        {
-            WordBreaking.Always => true,
-            WordBreaking.OnOverflow => !Fits(token.Width, bandWidth),
-            _ => false
-        };
-
-    /// <summary>
-    /// Cuts <paramref name="token"/> at the widest prefix fitting <paramref name="room"/>.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// Returns null when nothing can be cut off: when the first character alone does not fit and
-    /// the line already holds something, the whole token goes down to the next line instead, where
-    /// it will have the full band to be cut against. On an EMPTY line one character is taken
-    /// regardless — otherwise a character wider than the band loops forever.
-    /// </para>
-    /// <para>
-    /// Linear rather than a binary search, because the answer is a running sum: <c>ShapedText</c>
-    /// answers a sub-range by summing known advances, so walking outward from the start costs the
-    /// same as one width query and gives every candidate on the way.
-    /// </para>
-    /// </remarks>
-    static (Token Head, Token Tail)? Split(Token token, float room, bool lineHasContent)
+    static (Token Head, Token Tail) Split(Token token, int end)
     {
         var shaped = token.Shaped!;
-        var cut = token.TextStart;
-
-        for (var end = token.TextStart + 1; end < token.TextEnd; end++)
-        {
-            if (!Fits(LayoutGrid.Up(shaped.Width(token.TextStart, end) + shaped.Kerning(end)), room))
-            {
-                break;
-            }
-
-            cut = end;
-        }
-
-        if (cut == token.TextStart)
-        {
-            if (lineHasContent || token.TextEnd - token.TextStart < 2)
-            {
-                return null;
-            }
-
-            cut = token.TextStart + 1;
-        }
 
         return (
             Alone(token with
             {
-                TextEnd = cut,
-                Width = shaped.Width(token.TextStart, cut),
+                TextEnd = end,
+                Width = shaped.Width(token.TextStart, end),
                 // A word cut mid-way takes no hyphen: the break was forced by the box, not offered
                 // by the text, and a browser draws nothing there.
                 HyphenAfter = false
             }),
             Parted(token with
             {
-                TextStart = cut,
-                Width = shaped.Width(cut, token.TextEnd),
+                TextStart = end,
+                Width = shaped.Width(end, token.TextEnd),
                 BreaksBefore = false
             }));
+    }
+
+    /// <summary>
+    /// Where a line that has nowhere to break is broken: before a token, or so many characters into it.
+    /// </summary>
+    readonly record struct LineCut(int Index, int Length);
+
+    /// <summary>
+    /// The last place that <c>overflow-wrap</c> lets a line be broken at and that it has room for, or the first
+    /// one where it has room for none. Null where there is none as far as <paramref name="until"/>.
+    /// </summary>
+    /// <remarks>
+    /// Measured: it is between any two letters, a comma and a no-break space included, and it is up to the
+    /// element the first of the two is in. What closes that element stays on the line. A letter and the marks
+    /// on it are not parted.
+    /// </remarks>
+    static LineCut? Cut(List<Token> tokens, LineStart start, int until, float room)
+    {
+        var reached = new LineAdvance();
+        LineCut? found = null;
+        var isStarted = false;
+
+        // Whether the line may be broken before the next thing on it, and how far it reaches there.
+        var isLoose = false;
+        var ended = reached;
+
+        for (var index = start.Index; index <= until; index++)
+        {
+            var token = index == start.Index && start.Rest is {} rest ? rest : tokens[index];
+
+            if (TakesNoRoom(token) ||
+                token.Kind == TokenKind.Float ||
+                (!isStarted && Collapses(token)))
+            {
+                continue;
+            }
+
+            if (!isStarted)
+            {
+                token = Parted(token);
+                isStarted = true;
+            }
+
+            if (token.Edge == InlineEdgeKind.Trailing)
+            {
+                reached.Add(token);
+                ended.Add(token);
+                continue;
+            }
+
+            if (isLoose &&
+                !Meet(new(index, 0), ended.Width))
+            {
+                return found;
+            }
+
+            isLoose = token is {Kind: TokenKind.Word, Shaped: not null, Style.CutsLongWords: true};
+
+            if (isLoose)
+            {
+                var shaped = token.Shaped!;
+                var letters = Letters(shaped.Text);
+
+                for (var end = token.TextStart + 1; end < token.TextEnd; end++)
+                {
+                    if (letters is not null &&
+                        Array.BinarySearch(letters, end) < 0)
+                    {
+                        continue;
+                    }
+
+                    var next = reached;
+                    next.Add(token, shaped.Width(token.TextStart, end) + shaped.Kerning(end));
+
+                    if (!Meet(new(index, end - token.TextStart), next.Width))
+                    {
+                        return found;
+                    }
+                }
+            }
+
+            ended = reached;
+            ended.Add(token, token.Width + (token.Shaped?.Kerning(token.TextEnd) ?? 0));
+            reached.Add(token);
+        }
+
+        return found;
+
+        // Whether to look further than a place that the line reaches this far at.
+        bool Meet(LineCut cut, float width)
+        {
+            var fits = Fits(width, room);
+
+            if (fits || found is null)
+            {
+                found = cut;
+            }
+
+            return fits;
+        }
     }
 
     /// <summary>
@@ -936,12 +993,11 @@ static partial class InlineLayout
     }
 
     /// <summary>
-    /// The widest single character of a token, which is its min-content width when a line may break
+    /// The widest letter of a token, which is its min-content width when a line may break
     /// anywhere inside it.
     /// </summary>
     /// <remarks>
-    /// Per CHARACTER rather than per glyph, and measured through the same shaped run the layout uses,
-    /// so a ligature reports the width of the characters it covers rather than of the glyph. Falls
+    /// Measured through the same shaped run the layout uses. Falls
     /// back to the whole token for anything with no shaped text — an image or an inline-block, which
     /// cannot be broken whatever the property says.
     /// </remarks>
@@ -956,7 +1012,7 @@ static partial class InlineLayout
 
         for (var index = token.TextStart; index < token.TextEnd; index++)
         {
-            widest = Math.Max(widest, shaped.Width(index, index + 1));
+            widest = Math.Max(widest, shaped.Width(index, index + 1) + shaped.Kerning(index + 1));
         }
 
         return widest;
@@ -1075,6 +1131,9 @@ static partial class InlineLayout
         // What is before the last space, where nothing but edges has come after it. Those that stay on a
         // line that ends at the space go with it.
         LineAdvance? before = null;
+
+        // The word that is the last thing so far.
+        Token? last = null;
 
         // How much the floats that go beside the line take, which is all of those written on it, and the most
         // they have on the way to one that clears those before it.
@@ -1195,16 +1254,16 @@ static partial class InlineLayout
 
             // An inline-block contributes its max-content width to the maximum and its
             // min-content width to the minimum, and so does an image. Every other token is unbreakable, so the one
-            // number serves for both — unless the style lets a line break INSIDE a word, where the
-            // minimum is the widest single character rather than the widest word.
+            // number serves for both — unless the style lets a line break between any two letters, where the
+            // minimum is the widest of those rather than the widest word.
             //
-            // Only `break-all` and `anywhere` narrow it. `break-word` deliberately does not: CSS
+            // `break-word` deliberately does not do that: CSS
             // has it break a word that would otherwise overflow WITHOUT changing what the box asks
             // for, which is what keeps a table column from collapsing to one character wide the
             // moment the property is set on it.
             var floor = token.Kind is TokenKind.Box or TokenKind.Replaced
                 ? token.MinWidth
-                : token.Style.WordBreaking == WordBreaking.Always
+                : token.Style.ShrinksWords
                     ? Narrowest(token)
                     : token.Width;
 
@@ -1214,6 +1273,7 @@ static partial class InlineLayout
             unbreakable.Add(token, floor);
             started |= token.Kind != TokenKind.Edge;
             min = Math.Max(min, unbreakable.Width);
+            last = token.Kind == TokenKind.Word ? token : null;
         }
 
         LeaveSpaces();
@@ -1222,7 +1282,22 @@ static partial class InlineLayout
         // The spaces waiting are left at the end of the line that a break here would make.
         void Break()
         {
-            min = Math.Max(min, unbreakable.Width);
+            var width = unbreakable.Width;
+
+            // The last word is by itself on the line that a break here makes, and has the hyphen where that is
+            // what the line breaks at.
+            if (last is {Style.ShrinksWords: false, Shaped: {} shaped} word &&
+                pending.Count == 0)
+            {
+                width = LayoutGrid.Up(unbreakable.Unrounded + shaped.Kerning(word.TextEnd));
+
+                if (word.HyphenAfter)
+                {
+                    width += Hyphen(word).Width;
+                }
+            }
+
+            min = Math.Max(min, width);
             unbreakable = new();
             broken = pending.Count;
         }
@@ -1278,8 +1353,11 @@ static partial class InlineLayout
         // nothing to break after.
         var breakable = false;
 
-        // The character before the next token, where whether a break is allowed is up to the two together.
+        // The character before the next token, where whether a break is allowed is up to the two together, and
+        // whether it is in an element with `word-break: break-all`. Its own element decides that, and not the
+        // one after it.
         char? trailing = null;
+        var cuts = false;
 
         // Whether what allowed it is in an element that wraps. It is enough for that or the next token to
         // be in one.
@@ -1657,7 +1735,11 @@ static partial class InlineLayout
                 var segment = start;
                 opened = false;
                 spaced = false;
-                breakable |= trailing is {} last && BreaksBetween(last, text[start]);
+                breakable |= trailing is {} last && Breaks(cuts, last, text[start]);
+                cuts = item.Style.CutsWords;
+
+                // Each letter is a segment of its own under `break-all`, and the marks on one stay with it.
+                var letters = cuts ? Letters(text) : null;
 
                 for (var scan = start; scan < index; scan++)
                 {
@@ -1670,7 +1752,8 @@ static partial class InlineLayout
                     var soft = conditional?.Contains(scan + 1) == true;
 
                     if (scan + 1 >= index ||
-                        (!soft && !BreaksBetween(text[scan], text[scan + 1])))
+                        (!soft && !Breaks(cuts, text[scan], text[scan + 1])) ||
+                        (letters is not null && Array.BinarySearch(letters, scan + 1) < 0))
                     {
                         continue;
                     }
@@ -1760,7 +1843,7 @@ static partial class InlineLayout
                 if (IsText(item) &&
                     item.Text.Length > 0)
                 {
-                    return breakable || BreaksBetween(last, item.Text[0] == ' ' ? 'a' : item.Text[0]);
+                    return breakable || Breaks(cuts, last, item.Text[0] == ' ' ? 'a' : item.Text[0]);
                 }
 
                 if (!item.TakesNoRoom &&
@@ -1770,7 +1853,7 @@ static partial class InlineLayout
                 }
             }
 
-            return breakable || BreaksBetween(last, 'a');
+            return breakable || Breaks(cuts, last, 'a');
         }
 
         // Lets a line start with whatever comes after an item.
@@ -2174,7 +2257,8 @@ static partial class InlineLayout
                    ReferenceEquals(tokens[runEnd + 1].Shaped, tokens[runStart].Shaped) &&
                    ReferenceEquals(tokens[runEnd + 1].Item, tokens[runStart].Item) &&
                    tokens[runEnd + 1].TextStart == tokens[runEnd].TextEnd &&
-                   extra == 0)
+                   // What is widened to justify the line is not as wide as its glyphs.
+                   (extra == 0 || Gap(runEnd) + Gap(runEnd + 1) == 0))
             {
                 runEnd++;
             }

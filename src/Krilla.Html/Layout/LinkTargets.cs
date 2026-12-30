@@ -33,13 +33,13 @@ sealed class LinkTargets
     /// </remarks>
     /// <param name="document">The document the tree was built from.</param>
     /// <param name="root">The laid-out tree.</param>
-    /// <param name="pages">Where each page's content starts, in layout units.</param>
+    /// <param name="flows">Where each page's content starts, in layout units.</param>
     /// <param name="content">The page content box, in layout units.</param>
     /// <param name="scale">Points per layout unit.</param>
     public static LinkTargets Build(
         IDocument document,
         LayoutBox root,
-        List<PageStart> pages,
+        PageFlows flows,
         Rect content,
         float scale)
     {
@@ -49,11 +49,12 @@ sealed class LinkTargets
         {
             if (box.Element?.Id is {Length: > 0} id)
             {
-                Add(id, box.BorderBox.X, box.BorderBox.Y);
+                Add(id, box, box.BorderBox.X, box.BorderBox.Y);
             }
         }
 
         Dictionary<string, BoxGeometry>? places = null;
+        Dictionary<IElement, LayoutBox>? boxes = null;
 
         foreach (var element in document.All)
         {
@@ -87,13 +88,33 @@ sealed class LinkTargets
 
             if (places.TryGetValue(SelectorPath.For(element), out var place))
             {
-                Add(name, place.X, place.Y);
+                Add(name, Around(element), place.X, place.Y);
             }
         }
 
-        void Add(string name, float x, float y)
+        // The box that an element with none of its own is in.
+        LayoutBox Around(IElement element)
         {
-            var (page, offset) = PageStart.Locate(pages, y);
+            boxes ??= root
+                .Descendants()
+                .Where(_ => _.Element is not null)
+                .DistinctBy(_ => _.Element)
+                .ToDictionary(_ => _.Element!);
+
+            for (var around = element; around is not null; around = around.ParentElement)
+            {
+                if (boxes.TryGetValue(around, out var box))
+                {
+                    return box;
+                }
+            }
+
+            return root;
+        }
+
+        void Add(string name, LayoutBox box, float x, float y)
+        {
+            var (page, offset) = flows.Locate(box, y);
 
             targets.targets.TryAdd(
                 name,

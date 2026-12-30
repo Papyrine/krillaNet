@@ -4,6 +4,20 @@
 static partial class InlineLayout
 {
     /// <summary>
+    /// Whether a line may break between two characters, by the rule for <c>break-all</c> where
+    /// <paramref name="cuts"/> says so.
+    /// </summary>
+    static bool Breaks(bool cuts, char before, char after)
+    {
+        if (cuts)
+        {
+            return CutsBetween(before, after);
+        }
+
+        return BreaksBetween(before, after);
+    }
+
+    /// <summary>
     /// Whether a line may break between two characters with nothing between them.
     /// </summary>
     /// <remarks>
@@ -74,7 +88,7 @@ static partial class InlineLayout
             return IsUnit(before);
         }
 
-        if (IsUnit(after) || after is '\u00a1' or '\u00bf' or '\u201a' or '\u201e' or '\u2045')
+        if (IsUnit(after) || Opens(after))
         {
             return after != '\u2044' &&
                    ("!$%)+,./:;\\]|}".Contains(before) || IsUnit(before));
@@ -84,6 +98,89 @@ static partial class InlineLayout
                before is '!' or '/' or '|' or '}' &&
                (before == '|' || !IsGlue(after)) &&
                !Clings(after);
+    }
+
+    /// <summary>
+    /// Whether a line may break between two characters under <c>word-break: break-all</c>.
+    /// </summary>
+    /// <remarks>
+    /// Measured the same way. It is not "anywhere": a line can be cut between letters, digits and most symbols,
+    /// and not in front of a comma, a closing bracket or a space with a width of its own, nor after an opening
+    /// bracket or a quote. What <see cref="BreaksBetween"/> has no break for is mostly what has none here. But it is
+    /// not the same with more added, there being no break here between a dash and a letter that is not ASCII.
+    /// </remarks>
+    static bool CutsBetween(char before, char after)
+    {
+        // A line is not cut on either side of the mark on a letter, so one that is all such letters sticks out.
+        if (IsMark(before) ||
+            IsMark(after))
+        {
+            return false;
+        }
+
+        switch (before)
+        {
+            case '-' when after >= '\u00a6' && !IsUnit(after) && !IsGlue(after) && !Opens(after) && after is not ('\u00b4' or '\u2014'):
+                return false;
+
+            case '$' or '\\' or '\u00b1' or >= '\u00a3' and <= '\u00a5' when after == '%':
+                return true;
+
+            case '-' or '$' or '\\' or '\u00b1' or >= '\u00a3' and <= '\u00a5':
+            case '\u200b' or '\u200f' or '\u202b' or '\u202e':
+            case '\u2010' or >= '\u2012' and <= '\u2014' or >= '\u2024' and <= '\u2026':
+            case '\u203c' or '\u203d' or >= '\u2047' and <= '\u2049' or '\u22ef':
+            case ',' or '.' or ':' or ';' when after is '$' or '\\':
+            case '|' when IsGlue(after):
+                return BreaksBetween(before, after);
+        }
+
+        if (Holds(before) ||
+            after == '\u200b')
+        {
+            return BreaksBetween(before, after);
+        }
+
+        if (IsSpace(before) ||
+            IsDivider(before) ||
+            before == '\u2027')
+        {
+            return !Clings(after) || after is '-' or '|';
+        }
+
+        // A percent sign stays with a number, and so do the units that are written after one.
+        if (after == '%')
+        {
+            return before is '!' or '?' or '\u2044' or '\u2046' || IsAmount(before);
+        }
+
+        if (IsAmount(after))
+        {
+            return "!?),+./:;]|}".Contains(before) || before is '\u2044' or '\u2046' || IsAmount(before);
+        }
+
+        return !IsGlue(after) && (!Clings(after) || after is '-' or '|');
+    }
+
+    static bool IsMark(char character) =>
+        character > '\u02ff' &&
+        char.GetUnicodeCategory(character) is
+            UnicodeCategory.NonSpacingMark or
+            UnicodeCategory.SpacingCombiningMark or
+            UnicodeCategory.EnclosingMark;
+
+    /// <summary>
+    /// The first character of each letter in <paramref name="text"/>, with the marks on it, or null where every
+    /// character is one.
+    /// </summary>
+    static int[]? Letters(string text)
+    {
+        if (text.AsSpan().ContainsAnyExceptInRange('\0', '\u02ff'))
+        {
+            return StringInfo.ParseCombiningCharacters(text);
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -116,6 +213,10 @@ static partial class InlineLayout
         character is >= '\u2018' and <= '\u201f' or '\u2039' or '\u203a' or '\u2045' ||
         IsGlue(character);
 
+    /// <summary>Whether a character opens a question, a quotation or a bracket, other than in ASCII.</summary>
+    static bool Opens(char character) =>
+        character is '\u00a1' or '\u00bf' or '\u201a' or '\u201e' or '\u2045';
+
     /// <summary>Whether a character is there to hold the two beside it together.</summary>
     static bool IsGlue(char character) =>
         character is '\u00a0' or '\u2007' or '\u2011' or '\u202f' or '\u2060' or '\ufeff';
@@ -130,4 +231,8 @@ static partial class InlineLayout
             >= '\u00a2' and <= '\u00a5' or '\u00b0' or '\u00b1' or
             >= '\u2030' and <= '\u2037' or '\u2044' or '\u2057' or
             >= '\u20a0' and <= '\u20cf';
+
+    /// <summary>Whether a character is a unit that is written after its number.</summary>
+    static bool IsAmount(char character) =>
+        character is '%' or '\u00a2' or '\u00b0' or >= '\u2030' and <= '\u2037' or '\u2057';
 }

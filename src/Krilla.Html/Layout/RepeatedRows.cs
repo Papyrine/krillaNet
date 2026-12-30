@@ -13,13 +13,7 @@
 /// a page rather than at the top, and a translate that puts the group where the page's content
 /// ended rather than where it began — which is why one record carries both.
 /// </param>
-/// <param name="Beside">
-/// For a table in a positioned box, how far down the document anything OUTSIDE that box reaches.
-/// Negative infinity for a table in flow. A band is made by moving the whole slice, which is right while the
-/// table is what the page holds and wrong for text the table merely lies beside: a browser leaves
-/// that where it was. So such a group repeats only where there is nothing beside it to move.
-/// </param>
-readonly record struct RepeatedRows(LayoutBox Group, LayoutBox Table, bool AtFoot, float Beside)
+readonly record struct RepeatedRows(LayoutBox Group, LayoutBox Table, bool AtFoot)
 {
     /// <summary>
     /// The strip re-drawn on a continuation page: the group, and the gap or the rule beyond it.

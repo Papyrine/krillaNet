@@ -54,11 +54,12 @@ static partial class AbsoluteLayout
     /// </param>
     /// <param name="fonts">The faces available for measuring text.</param>
     public static void Place(LayoutBox root, Rect initial, FontSet fonts) =>
-        Descend(root, new(initial, initial, initial, initial), fonts);
+        Descend(root, new(initial, initial, null, initial, initial), fonts);
 
     /// <summary>The rectangles a box is measured against on the way down.</summary>
     /// <param name="Initial">The first page's content area, which a fixed box is placed in.</param>
     /// <param name="Containing">The nearest positioned ancestor's padding box.</param>
+    /// <param name="Holder">The box that is the padding box of, or null for the first page.</param>
     /// <param name="Block">
     /// The content box of the block this one is laid out in, which a sticky box stays inside. For
     /// every part of a table it is the table's: measured, a header cell can reach the last row.
@@ -68,7 +69,7 @@ static partial class AbsoluteLayout
     /// clips, and the first page when none does. Nothing scrolls on paper, so it is the first page
     /// for a box on any other one too.
     /// </param>
-    readonly record struct Frame(Rect Initial, Rect Containing, Rect Block, Rect Scroller);
+    readonly record struct Frame(Rect Initial, Rect Containing, LayoutBox? Holder, Rect Block, Rect Scroller);
 
     static void Descend(LayoutBox box, Frame frame, FontSet fonts)
     {
@@ -92,6 +93,7 @@ static partial class AbsoluteLayout
         var inner = frame with
         {
             Containing = box.Style.IsPositioned ? PaddingBox(box) : frame.Containing,
+            Holder = box.Style.IsPositioned ? box : frame.Holder,
             Block = HoldsTableParts(box) ? frame.Block : box.ContentBox,
             Scroller = box.ClipsOverflow ? box.ContentBox : frame.Scroller
         };
@@ -118,7 +120,14 @@ static partial class AbsoluteLayout
 
             var against = inline.Style.IsPositioned ? inline.ContentBox : inner.Containing;
 
-            Contents(inline, inner with {Containing = against}, fonts);
+            Contents(
+                inline,
+                inner with
+                {
+                    Containing = against,
+                    Holder = inline.Style.IsPositioned ? inline : inner.Holder
+                },
+                fonts);
         }
 
         foreach (var child in box.Children.Where(box.Paints))
@@ -157,6 +166,7 @@ static partial class AbsoluteLayout
                 ? inner with
                 {
                     Containing = inner.Initial,
+                    Holder = null,
                     Scroller = inner.Initial
                 }
                 : inner;
@@ -164,6 +174,7 @@ static partial class AbsoluteLayout
             // Placed before descending into it, because its own descendants are positioned against
             // the box it has just been given.
             Position(positioned.Box, against.Containing, fonts);
+            positioned.Box.Against = (against.Holder, against.Containing);
             Descend(positioned.Box, against, fonts);
         }
     }

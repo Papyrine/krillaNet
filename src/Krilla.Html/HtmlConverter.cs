@@ -97,11 +97,12 @@ public static class HtmlConverter
             options.ContentWidth,
             options.ContentHeight);
 
-        var pages = Paginator.Paginate(root, options.ContentHeight, options.HonourOrphansAndWidows);
+        var flows = PageFlows.Build(root, options.ContentHeight, options.HonourOrphansAndWidows);
+        var pages = flows.Pages;
 
         // After pagination, because a fragment names an element while a PDF internal link names a
         // page and a point on it — and which page an element landed on is what pagination decides.
-        var links = LinkTargets.Build(document, root, pages, content, scale);
+        var links = LinkTargets.Build(document, root, flows, content, scale);
 
         // After pagination, because a named string's value is a function of where the boundaries
         // fell: the same heading sets it on every page it precedes, and which of those pages is
@@ -113,7 +114,7 @@ public static class HtmlConverter
         var names = PageNames.Build(root);
 
         // Both of these are addressed by page and point, so both wait for pagination too.
-        if (DocumentOutline.Build(root, pages, content, scale, options.OutlineDepth) is {Count: > 0} outline)
+        if (DocumentOutline.Build(root, flows, content, scale, options.OutlineDepth) is {Count: > 0} outline)
         {
             pdf.SetOutline(outline);
         }
@@ -146,8 +147,8 @@ public static class HtmlConverter
             PdfPainter.Paint(
                 page.Surface,
                 root,
-                pages[index],
-                end,
+                flows,
+                index,
                 content,
                 new(options.PageWidth * scale, options.PageHeight * scale),
                 scale,

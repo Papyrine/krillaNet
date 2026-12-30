@@ -1,0 +1,76 @@
+﻿{
+  "ReferencePageCount": 10,
+  "ResultingPageCount": 10,
+  "Boxes": {
+    "Matched": 30
+  },
+  "PageDiffs": [
+    {
+      "Page": 1,
+      "Ssim": 1.0,
+      "ReferenceFile": "reference_0001.png",
+      "RenderedFile": "result#page_0001.verified.png"
+    },
+    {
+      "Page": 2,
+      "AbsoluteError": 0.0289,
+      "Ssim": 0.9842,
+      "ReferenceFile": "reference_0002.png",
+      "RenderedFile": "result#page_0002.verified.png"
+    },
+    {
+      "Page": 3,
+      "Ssim": 1.0,
+      "ReferenceFile": "reference_0003.png",
+      "RenderedFile": "result#page_0003.verified.png"
+    },
+    {
+      "Page": 4,
+      "AbsoluteError": 0.0066,
+      "Ssim": 0.9897,
+      "ReferenceFile": "reference_0004.png",
+      "RenderedFile": "result#page_0004.verified.png"
+    },
+    {
+      "Page": 5,
+      "Ssim": 1.0,
+      "ReferenceFile": "reference_0005.png",
+      "RenderedFile": "result#page_0005.verified.png"
+    },
+    {
+      "Page": 6,
+      "AbsoluteError": 0.0022,
+      "Ssim": 0.9954,
+      "ReferenceFile": "reference_0006.png",
+      "RenderedFile": "result#page_0006.verified.png"
+    },
+    {
+      "Page": 7,
+      "AbsoluteError": 0.0047,
+      "Ssim": 0.9893,
+      "ReferenceFile": "reference_0007.png",
+      "RenderedFile": "result#page_0007.verified.png"
+    },
+    {
+      "Page": 8,
+      "AbsoluteError": 0.0084,
+      "Ssim": 0.9839,
+      "ReferenceFile": "reference_0008.png",
+      "RenderedFile": "result#page_0008.verified.png"
+    },
+    {
+      "Page": 9,
+      "AbsoluteError": 0.002,
+      "Ssim": 0.9985,
+      "ReferenceFile": "reference_0009.png",
+      "RenderedFile": "result#page_0009.verified.png"
+    },
+    {
+      "Page": 10,
+      "AbsoluteError": 0.0032,
+      "Ssim": 0.9953,
+      "ReferenceFile": "reference_0010.png",
+      "RenderedFile": "result#page_0010.verified.png"
+    }
+  ]
+}

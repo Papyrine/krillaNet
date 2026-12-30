@@ -183,6 +183,7 @@ link/external                    matched  6  offset    0.00  size    0.00  diffe
 link/fragment                    matched  8  offset    0.00  size    0.00  differing  0  unmatched 0
 link/wrapped                     matched  4  offset    0.00  size    0.00  differing  0  unmatched 0
 page/absolute_break              matched  5  offset    0.00  size    0.00  differing  0  unmatched 0
+page/absolute_edges              matched 117  offset    0.00  size    0.00  differing  0  unmatched 0
 page/absolute_header             matched 34  offset    0.00  size    0.00  differing  0  unmatched 0
 page/break_after                 matched  5  offset    0.00  size    0.00  differing  0  unmatched 0
 page/break_avoid                 matched  8  offset    0.00  size    0.00  differing  0  unmatched 0
@@ -192,8 +193,10 @@ page/break_inside                matched  5  offset    0.00  size    0.00  diffe
 page/fixed_repeat                matched 19  offset    0.00  size    0.00  differing  0  unmatched 0
 page/flex_break                  matched 14  offset    0.00  size    0.00  differing  0  unmatched 0
 page/float_break                 matched  5  offset    0.00  size    0.00  differing  0  unmatched 0
+page/float_edges                 matched 46  offset    0.00  size    0.00  differing  0  unmatched 0
 page/float_in_paragraph          matched  7  offset    0.00  size    0.00  differing  0  unmatched 0
 page/header_band                 matched 109  offset    0.00  size    0.00  differing  0  unmatched 0
+page/height_edges                matched 30  offset    0.00  size    0.00  differing  0  unmatched 0
 page/multi_page_flow             matched  8  offset    0.00  size    0.00  differing  0  unmatched 0
 page/orphans_widows              matched  6  offset    0.00  size    0.00  differing  0  unmatched 0
 page/page_size                   matched  3  offset    0.00  size    0.00  differing  0  unmatched 0
@@ -267,7 +270,10 @@ table/spans                      matched 35  offset    0.00  size    0.00  diffe
 table/stray_cells                matched 122  offset    0.00  size    0.00  differing  0  unmatched 0
 table/unstarted_columns          matched 490  offset    0.00  size    0.00  differing  0  unmatched 0
 text/align_last                  matched 10  offset    0.00  size    0.00  differing  0  unmatched 0
+text/break_all_cuts              matched 190  offset    0.00  size    0.00  differing  0  unmatched 0
 text/break_all_words             matched 38  offset    0.00  size    0.00  differing  0  unmatched 0
+text/break_widths                matched 135  offset    0.00  size    0.00  differing  0  unmatched 0
+text/break_word_cuts             matched 205  offset    0.00  size    0.00  differing  0  unmatched 0
 text/decorations                 matched  9  offset    0.00  size    0.00  differing  0  unmatched 0
 text/decoration_nested           matched 210  offset    0.00  size    0.00  differing  0  unmatched 0
 text/decoration_shorthand        matched 102  offset    0.00  size    0.00  differing  0  unmatched 0
@@ -291,6 +297,7 @@ text/no_break_spaces             matched 98  offset    0.00  size    0.00  diffe
 text/piece_runs                  matched 160  offset    0.00  size    0.00  differing  0  unmatched 0
 text/piece_widths                matched 262  offset    0.00  size    0.00  differing  0  unmatched 0
 text/soft_hyphen                 matched 10  offset    0.00  size    0.00  differing  0  unmatched 0
+text/soft_hyphen_room            matched 63  offset    0.00  size    0.00  differing  0  unmatched 0
 text/tabs                        matched 17  offset    0.00  size    0.00  differing  0  unmatched 0
 text/text_transform              matched  7  offset    0.00  size    0.00  differing  0  unmatched 0
 text/underline_offset            matched 14  offset    0.00  size    0.00  differing  0  unmatched 0

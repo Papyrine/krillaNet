@@ -407,25 +407,13 @@ static class UnsupportedCss
     /// suppresses breaks this engine does not make in the first place — but only for the scripts it
     /// applies to, so it is reported rather than assumed to be a no-op.
     /// </para>
-    /// <para>
-    /// <c>word-break: break-word</c> is the deprecated spelling of <c>overflow-wrap: break-word</c>
-    /// and is not read, so it reports.
-    /// </para>
     /// </remarks>
     static void Wrapping(ICssStyleDeclaration declaration, string element, Action<HtmlDiagnostic> sink)
     {
-        if (Set(declaration, "word-break") is {} word and ("keep-all" or "break-word"))
+        if (Set(declaration, "word-break") is {} word and "keep-all")
         {
-            Diagnostic.Property(
-                sink,
-                element,
-                "word-break",
-                word,
-                word == "keep-all"
-                    ? "lines break between words as usual"
-                    : "not read; the overflow-wrap spelling is");
+            Diagnostic.Property(sink, element, "word-break", word, "lines break between words as usual");
         }
-
     }
 
     /// <summary>

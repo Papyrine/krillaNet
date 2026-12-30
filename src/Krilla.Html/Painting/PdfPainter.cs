@@ -19,18 +19,14 @@
 static class PdfPainter
 {
     /// <summary>
-    /// Paints the slice of <paramref name="root"/> that <paramref name="start"/> begins, up to
-    /// <paramref name="pageEnd"/>.
+    /// Paints what <paramref name="root"/> has on one page.
     /// </summary>
     /// <param name="surface">The page being drawn.</param>
     /// <param name="root">The laid-out tree.</param>
-    /// <param name="start">
-    /// Where this page's content starts, and the table headers re-drawn above it.
+    /// <param name="flows">
+    /// Where each page's content starts and ends, and the table headers re-drawn above it.
     /// </param>
-    /// <param name="pageEnd">
-    /// Where the next page's content starts, or <see cref="float.PositiveInfinity"/> on the last
-    /// page.
-    /// </param>
+    /// <param name="index">Which page this is, from zero.</param>
     /// <param name="content">The page's content box, in layout units.</param>
     /// <param name="paper">The whole page, in points. What the canvas background covers.</param>
     /// <param name="scale">Points per layout unit.</param>
@@ -43,8 +39,7 @@ static class PdfPainter
     /// Where each span of tagged content is recorded, or null for no structure tree.
     /// </param>
     /// <remarks>
-    /// <paramref name="pageEnd"/> is not the same as the bottom of the page box, and the
-    /// difference is the whole reason it is a parameter. A line that straddles the page boundary
+    /// Where the content ends is not the same as the bottom of the page box. A line that straddles the page boundary
     /// is moved WHOLE to the next page by <see cref="Paginator"/>, so the last line on this page
     /// can end well short of the paper. Painting everything down to the paper's edge instead would
     /// draw that line here, clipped in half, and then draw it again in full overleaf.
@@ -52,8 +47,8 @@ static class PdfPainter
     public static void Paint(
         Surface surface,
         LayoutBox root,
-        PageStart start,
-        float pageEnd,
+        PageFlows flows,
+        int index,
         Rect content,
         Size paper,
         float scale,
@@ -72,7 +67,7 @@ static class PdfPainter
 
         using var _ = surface.PushTransform(Matrix3x2.CreateScale(scale));
 
-        PaintContent(surface, root, start, pageEnd, content, scale, links, tags);
+        PaintContent(surface, root, new(flows, index, content, scale), links, tags);
 
         // OUTSIDE the clip the content is painted through, which is the whole point of a margin
         // box: it sits in the page margin, where nothing in the document can reach. After the
@@ -88,13 +83,50 @@ static class PdfPainter
     static void PaintContent(
         Surface surface,
         LayoutBox root,
-        PageStart start,
-        float pageEnd,
-        Rect content,
-        float scale,
+        PageFrame frame,
         LinkTargets? links,
         DocumentTags? tags)
     {
+        var content = frame.Content;
+        var slice = Slice(frame, root, links, tags);
+
+        // Content is clipped to the page box so a box straddling a break stops at the edge rather
+        // than painting over the margin, and so the next page's slice starts clean.
+        //
+        // To the paper, deliberately, and not to the break: a box the break falls INSIDE is
+        // fragmented, and a browser fills the rest of the page with that fragment rather than
+        // stopping it where the last line did. `page/multi_page_flow` measures exactly that — its
+        // fifth paragraph keeps its background to the bottom edge with a line moved overleaf. The
+        // boxes that must not paint here are the ones moved whole, which `Backgrounds` culls by
+        // their top edge.
+        using var clipPath = PdfPath.Rectangle(
+            Rectangle.FromSize(content.X, content.Y, content.Width, content.Height));
+        using var _ = surface.PushClip(clipPath);
+
+        // Shift the document so this page's slice lands at the page's content origin, below
+        // whatever band the repeated headers take. One transform for the whole page beats
+        // offsetting every coordinate at every call site.
+        using var __ = surface.PushTransform(Matrix3x2.CreateTranslation(content.X, slice.Shift));
+
+        // The page is the initial stacking context, so everything on it goes down in the order
+        // Appendix E gives that one — which is not the order it was declared in. A positioned box
+        // belongs to the stacking layer of the page rather than to the flow position of whichever
+        // box happened to contain it, and painting one inside its declaring parent buries it under
+        // any later sibling; the box it is anchored to is frequently an ancestor of that sibling,
+        // so the burial is the normal case rather than a corner one.
+        PaintStack(surface, root, slice, collects: true);
+    }
+
+    /// <summary>
+    /// What is on a page of the flow that <paramref name="box"/> is in.
+    /// </summary>
+    static PageSlice Slice(PageFrame frame, LayoutBox box, LinkTargets? links, DocumentTags? tags)
+    {
+        var (flows, index, content, scale) = frame;
+        var flow = flows.Of(box);
+
+        // A blank page has nothing on it of what is broken by itself, so that one is past the end of it.
+        var (start, pageEnd) = flows.On(flow, index) ?? flow.On(int.MaxValue);
         var pageTop = start.Top;
         var reserved = start.Reserved;
 
@@ -125,25 +157,12 @@ static class PdfPainter
             rect.Width * scale,
             rect.Height * scale);
 
-        // Content is clipped to the page box so a box straddling a break stops at the edge rather
-        // than painting over the margin, and so the next page's slice starts clean.
-        //
-        // To the paper, deliberately, and not to the break: a box the break falls INSIDE is
-        // fragmented, and a browser fills the rest of the page with that fragment rather than
-        // stopping it where the last line did. `page/multi_page_flow` measures exactly that — its
-        // fifth paragraph keeps its background to the bottom edge with a line moved overleaf. The
-        // boxes that must not paint here are the ones moved whole, which `Backgrounds` culls by
-        // their top edge.
-        using var clipPath = PdfPath.Rectangle(
-            Rectangle.FromSize(content.X, content.Y, content.Width, content.Height));
-        using var _ = surface.PushClip(clipPath);
+        // A footer band is placed against the end, which is infinite on the last page — and a page
+        // holding no more of a table than its own end has no footer to repeat, so the two never
+        // meet. Asserting it here rather than guarding for it keeps the arithmetic honest.
+        Debug.Assert(start.Footers.Count == 0 || !float.IsInfinity(pageEnd));
 
-        // Shift the document so this page's slice lands at the page's content origin, below
-        // whatever band the repeated headers take. One transform for the whole page beats
-        // offsetting every coordinate at every call site.
-        using var __ = surface.PushTransform(Matrix3x2.CreateTranslation(content.X, shift));
-
-        var slice = new PageSlice(
+        return new(
             pageTop,
             pageTop + content.Height - reserved,
             pageEnd,
@@ -151,21 +170,41 @@ static class PdfPainter
             links,
             toPage,
             tags,
-            Repeats(start));
-
-        // A footer band is placed against `End`, which is infinite on the last page — and a page
-        // holding no more of a table than its own end has no footer to repeat, so the two never
-        // meet. Asserting it here rather than guarding for it keeps the arithmetic above honest.
-        Debug.Assert(start.Footers.Count == 0 || !float.IsInfinity(pageEnd));
-
-        // The page is the initial stacking context, so everything on it goes down in the order
-        // Appendix E gives that one — which is not the order it was declared in. A positioned box
-        // belongs to the stacking layer of the page rather than to the flow position of whichever
-        // box happened to contain it, and painting one inside its declaring parent buries it under
-        // any later sibling; the box it is anchored to is frequently an ancestor of that sibling,
-        // so the burial is the normal case rather than a corner one.
-        PaintStack(surface, root, slice, collects: true);
+            Repeats(start),
+            frame,
+            flow,
+            shift);
     }
+
+    /// <summary>
+    /// Goes on to what is on this page of the flow that <paramref name="box"/> is in, where that is not
+    /// the one being painted.
+    /// </summary>
+    static LayerScope Enter(Surface surface, LayoutBox box, ref PageSlice page)
+    {
+        if (page.Frame is not {} frame ||
+            ReferenceEquals(frame.Flows.Of(box), page.Flow))
+        {
+            return default;
+        }
+
+        var from = page.Shift;
+        page = Slice(frame, box, page.Links, page.Tags);
+
+        if (page.Shift == from)
+        {
+            return default;
+        }
+
+        return new(surface.PushTransform(Matrix3x2.CreateTranslation(0, page.Shift - from)));
+    }
+
+    /// <summary>A page, and what is the same for everything on it.</summary>
+    /// <param name="Flows">What each part of the document is broken over pages with.</param>
+    /// <param name="Index">Which page it is, from zero.</param>
+    /// <param name="Content">Its content box, in layout units.</param>
+    /// <param name="Scale">Points per layout unit.</param>
+    sealed record PageFrame(PageFlows Flows, int Index, Rect Content, float Scale);
 
     /// <summary>
     /// What this page re-draws, or null when it re-draws nothing, which is nearly every page.
@@ -448,20 +487,29 @@ static class PdfPainter
     }
 
     /// <summary>Paints something under every clip in a chain.</summary>
-    static void Clipped(Surface surface, ClipChain? clips, Action paint)
+    static void Clipped(Surface surface, ClipChain? clips, PageSlice page, Action<PageSlice> paint)
     {
         if (clips is null)
         {
-            paint();
+            paint(page);
             return;
         }
 
+        using var moved = Enter(surface, clips.Box, ref page);
         using var _ = Clip(surface, clips.Box);
-        Clipped(surface, clips.Outer, paint);
+        Clipped(surface, clips.Outer, page, paint);
     }
 
     static void PaintContext(Surface surface, HoistedBox hoisted, PageSlice page) =>
-        Clipped(surface, hoisted.Clips, () => PaintContext(surface, hoisted.Box, page, hoisted.Owner));
+        Clipped(
+            surface,
+            hoisted.Clips,
+            page,
+            inner =>
+            {
+                using var _ = Enter(surface, hoisted.Box, ref inner);
+                PaintContext(surface, hoisted.Box, inner, hoisted.Owner);
+            });
 
     /// <summary>
     /// Paints one hoisted box, and anything that establishes a context inside it.
@@ -757,7 +805,15 @@ static class PdfPainter
                 continue;
             }
 
-            Clipped(surface, clips, () => PaintLayer(surface, floated, page, owner: holder));
+            Clipped(
+                surface,
+                clips,
+                page,
+                inner =>
+                {
+                    using var _ = Enter(surface, floated, ref inner);
+                    PaintLayer(surface, floated, inner, owner: holder);
+                });
         }
 
         Inlines(surface, root, page, owner);
@@ -767,7 +823,7 @@ static class PdfPainter
 
         foreach (var outline in outlines)
         {
-            Clipped(surface, outline.Clips, () => PaintOutline(surface, outline, page));
+            Clipped(surface, outline.Clips, page, inner => PaintOutline(surface, outline, inner));
         }
     }
 
@@ -954,7 +1010,7 @@ static class PdfPainter
     static bool IsOn(PageSlice page, LayoutBox box, Rect reach) =>
         !page.Skip(box) &&
         !page.Ended(reach) &&
-        reach.Y < page.End &&
+        (reach.Y < page.End || page.Holds(box)) &&
         !Suppressed(box);
 
     /// <summary>
@@ -2300,6 +2356,11 @@ static class PdfPainter
     /// <param name="Repeats">
     /// The table headers and footers re-drawn on this page, or null for nearly every page.
     /// </param>
+    /// <param name="Frame">
+    /// The page, or null for what is painted at a place on it and not at one in the document.
+    /// </param>
+    /// <param name="Flow">What is painted here is broken over pages with this.</param>
+    /// <param name="Shift">How far down what is painted here is moved.</param>
     readonly record struct PageSlice(
         float Top,
         float Bottom,
@@ -2308,7 +2369,10 @@ static class PdfPainter
         LinkTargets? Links,
         Func<Rect, Rect> ToPage,
         DocumentTags? Tags = null,
-        PageRepeats? Repeats = null)
+        PageRepeats? Repeats = null,
+        PageFrame? Frame = null,
+        PageFlow? Flow = null,
+        float Shift = 0)
     {
         /// <summary>
         /// How far a box has to move to go from its position in the document to the same position
@@ -2339,6 +2403,15 @@ static class PdfPainter
             box.Lines.Count == 0 &&
             box.Floats.Count == 0 &&
             (box.BorderBox.Bottom < Top || box.BorderBox.Y > Bottom);
+
+        /// <summary>
+        /// Whether a box begins on this page although all that is in it was moved overleaf.
+        /// </summary>
+        public bool Holds(LayoutBox box) =>
+            Flow?.Held?.Contains(box) == true &&
+            box.BorderBox.Y > Top - Paginator.Tolerance &&
+            box.BorderBox.Y <= End + Paginator.Tolerance &&
+            box.BorderBox.Y < Bottom;
 
         /// <summary>
         /// Whether something occupying <paramref name="bounds"/> was finished by the page before,
@@ -2398,7 +2471,8 @@ static class PdfPainter
                 End = float.PositiveInfinity,
                 Reserved = 0,
                 ToPage = rect => toPage(rect.Offset(0, dy)),
-                Repeats = null
+                Repeats = null,
+                Frame = null
             };
         }
     }

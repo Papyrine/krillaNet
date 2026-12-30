@@ -59,6 +59,16 @@ public class LinkTargetTests
             .That(await Target("<div style='height: 1040px'></div><p>text <span id=t>target</span></p>"))
             .IsEqualTo((1, 30, 11));
 
+    /// <summary>
+    /// An absolute box is as far down as its offset says, counted in whole pages. The first page of the
+    /// text beside it ends 16px early, and that brings the box no nearer to the top of the second.
+    /// </summary>
+    [Test]
+    public async Task InAnAbsoluteBoxOnAnotherPage() =>
+        await Assert
+            .That(await Target($"<div id=t style='position: absolute; top: 1066px'>target</div><p>{string.Concat(Enumerable.Repeat("text<br>", 60))}</p>"))
+            .IsEqualTo((1, 0, 10));
+
     /// <summary>The corner of the paper, wherever the link is.</summary>
     [Test]
     [Arguments("#")]

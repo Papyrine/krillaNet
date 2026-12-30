@@ -50,17 +50,27 @@ readonly record struct PageStart(
     /// The page a document position falls on, and how far down that page it lands.
     /// </summary>
     /// <remarks>
-    /// The last page starting at or before it. Pages are produced in order, so a reverse scan
-    /// finds it without a search structure — and the reserved band has to be added back, or a
-    /// fragment link into a table that repeats its header lands above the content it names.
+    /// The last page starting at or before it, or the first. Every box asks, so it is looked for by halves.
+    /// The reserved band has to be added back, or a fragment link into a table that repeats its header lands
+    /// above the content it names.
     /// </remarks>
     public static (int Page, float Offset) Locate(List<PageStart> pages, float y)
     {
-        var page = pages.Count - 1;
+        var page = 0;
+        var until = pages.Count;
 
-        while (page > 0 && pages[page].Top > y)
+        while (until - page > 1)
         {
-            page--;
+            var middle = (page + until) / 2;
+
+            if (pages[middle].Top > y)
+            {
+                until = middle;
+            }
+            else
+            {
+                page = middle;
+            }
         }
 
         return (page, pages[page].Reserved + y - pages[page].Top);

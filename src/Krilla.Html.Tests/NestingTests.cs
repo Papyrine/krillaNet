@@ -35,6 +35,9 @@ public class NestingTests
     // An empty box was asked for the margin at its top and then for the one at its bottom, and both are
     // all of the margins in it.
     [Arguments("<div style='margin:1px'>", "", "</div>")]
+    // What is out of flow has pages of its own.
+    [Arguments("<div style='float:left;height:1500px'>x", "x", "</div>")]
+    [Arguments("<div style='position:absolute;top:9px;height:1500px'>x", "x", "</div>")]
     public async Task DepthDoesNotMultiply(string open, string content, string close)
     {
         var html =

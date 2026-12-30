@@ -329,6 +329,7 @@ static class StyleResolver
             Orphans = Count(declaration, "orphans", parent.Orphans),
             Widows = Count(declaration, "widows", parent.Widows),
             WordBreaking = ParseWordBreaking(declaration, parent.WordBreaking),
+            OverflowWrapping = ParseOverflowWrapping(declaration, parent.OverflowWrapping),
             Decoration = decoration,
             ListStyle = ParseListStyle(declaration.GetPropertyValue("list-style-type"), parent.ListStyle),
             ListStyleText = ListLiteral(declaration.GetPropertyValue("list-style-type"), parent.ListStyleText),
@@ -2447,39 +2448,36 @@ static class StyleResolver
     }
 
     /// <summary>
-    /// Whether a line may break inside a word, from either of the two properties that say so.
+    /// What <c>word-break</c> says. <c>keep-all</c> is reported, and read as <c>normal</c>.
+    /// </summary>
+    static WordBreaking ParseWordBreaking(ICssStyleDeclaration declaration, WordBreaking inherited) =>
+        declaration.GetPropertyValue("word-break").Trim().ToLowerInvariant() switch
+        {
+            "break-all" => WordBreaking.BreakAll,
+            "break-word" => WordBreaking.BreakWord,
+            "normal" or "keep-all" or "initial" => WordBreaking.Normal,
+            _ => inherited
+        };
+
+    /// <summary>
+    /// What <c>overflow-wrap</c> says.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <c>word-break</c> is read first because <c>break-all</c> is the stronger permission: it
-    /// breaks whether or not the word would overflow, where <c>overflow-wrap: break-word</c> breaks
-    /// only a word that fits on no line at all. The values not listed — <c>keep-all</c> and
-    /// <c>break-word</c> as a <c>word-break</c> value — are reported rather than approximated.
-    /// </para>
-    /// <para>
-    /// BOTH spellings of the second property are read, and the cascade does not alias them: a
+    /// BOTH spellings of it are read, and the cascade does not alias them: a
     /// <c>word-wrap</c> declaration comes back under that name and leaves <c>overflow-wrap</c>
     /// empty, exactly as the two break-property spellings do. Reading only the modern one is a
     /// defect that leaves every test written in it passing while the documents that matter — the
     /// legacy spelling predates the modern one by a decade and is what reporting tools and mail
     /// merges emit — break nothing and report nothing.
-    /// </para>
     /// </remarks>
-    static WordBreaking ParseWordBreaking(ICssStyleDeclaration declaration, WordBreaking inherited)
-    {
-        if (declaration.GetPropertyValue("word-break").Trim().ToLowerInvariant() is "break-all")
+    static OverflowWrapping ParseOverflowWrapping(ICssStyleDeclaration declaration, OverflowWrapping inherited) =>
+        Wrapping(declaration) switch
         {
-            return WordBreaking.Always;
-        }
-
-        return Wrapping(declaration) switch
-        {
-            "anywhere" => WordBreaking.Always,
-            "break-word" => WordBreaking.OnOverflow,
-            "normal" => WordBreaking.Normal,
+            "anywhere" => OverflowWrapping.Anywhere,
+            "break-word" => OverflowWrapping.BreakWord,
+            "normal" or "initial" => OverflowWrapping.Normal,
             _ => inherited
         };
-    }
 
     /// <summary>
     /// The declared <c>overflow-wrap</c>, under whichever of its two spellings carries it.

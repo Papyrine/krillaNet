@@ -1,4 +1,4 @@
-# All scenarios (309)
+# All scenarios (316)
 
 The browser reference (left) beside the page Krilla.Html produced (right). `AE` is the fraction of pixels that differ and `SSIM` is structural similarity; neither is asserted. The worst offset is the largest positional disagreement in CSS pixels between the rendered element geometry and the browser's, and is the number to watch — it reaches zero exactly when the layout is right.
 
@@ -186,6 +186,7 @@ The browser reference (left) beside the page Krilla.Html produced (right). `AE` 
 - [link/fragment](#link-fragment)
 - [link/wrapped](#link-wrapped)
 - [page/absolute_break](#page-absolute_break)
+- [page/absolute_edges](#page-absolute_edges)
 - [page/absolute_header](#page-absolute_header)
 - [page/break_after](#page-break_after)
 - [page/break_avoid](#page-break_avoid)
@@ -195,8 +196,10 @@ The browser reference (left) beside the page Krilla.Html produced (right). `AE` 
 - [page/fixed_repeat](#page-fixed_repeat)
 - [page/flex_break](#page-flex_break)
 - [page/float_break](#page-float_break)
+- [page/float_edges](#page-float_edges)
 - [page/float_in_paragraph](#page-float_in_paragraph)
 - [page/header_band](#page-header_band)
+- [page/height_edges](#page-height_edges)
 - [page/multi_page_flow](#page-multi_page_flow)
 - [page/orphans_widows](#page-orphans_widows)
 - [page/page_size](#page-page_size)
@@ -270,7 +273,10 @@ The browser reference (left) beside the page Krilla.Html produced (right). `AE` 
 - [table/stray_cells](#table-stray_cells)
 - [table/unstarted_columns](#table-unstarted_columns)
 - [text/align_last](#text-align_last)
+- [text/break_all_cuts](#text-break_all_cuts)
 - [text/break_all_words](#text-break_all_words)
+- [text/break_widths](#text-break_widths)
+- [text/break_word_cuts](#text-break_word_cuts)
 - [text/decorations](#text-decorations)
 - [text/decoration_nested](#text-decoration_nested)
 - [text/decoration_shorthand](#text-decoration_shorthand)
@@ -294,6 +300,7 @@ The browser reference (left) beside the page Krilla.Html produced (right). `AE` 
 - [text/piece_runs](#text-piece_runs)
 - [text/piece_widths](#text-piece_widths)
 - [text/soft_hyphen](#text-soft_hyphen)
+- [text/soft_hyphen_room](#text-soft_hyphen_room)
 - [text/tabs](#text-tabs)
 - [text/text_transform](#text-text_transform)
 - [text/underline_offset](#text-underline_offset)
@@ -6027,6 +6034,57 @@ being assigned correctly — the same distinction `PdfPainter` draws between the
 | <img src="page/absolute_break/reference_0002.png" width="480"> | <img src="page/absolute_break/result%23page_0002.verified.png" width="480"> |
 
 
+## page/absolute_edges
+
+# Absolute boxes at the end of a page
+
+A page ends at the first line that has no room, which is above the end of the paper. An absolute box goes on to the end of
+the paper, and overleaf it goes on from there. It was cut where the lines were, so a strip of it was on both pages.
+
+There are five groups of two pages:
+
+1. **Boxes with a height, and boxes with lines.** Each breaks at its own lines, and the text beside it stays where it
+   is. A box that begins where its first line has no room still has its background there.
+2. **Offsets.** A box is as far from its containing block as `top` or `bottom` says, counted in whole pages, so it is no
+   nearer the top of the next page when this one ends early. Boxes in it go with it, clipped or faded or not.
+3. **What cannot be moved.** Something that asks not to be broken is broken where the box begins with it, and so is a
+   table row, and a picture that is absolute itself. After something else it is moved overleaf whole, and so is a
+   picture that is in the box. A table repeats its header, and nothing beside it moves.
+4. **After a forced break**, from the top and from the bottom.
+5. **With no offsets**, where the box stands. One written on the line that goes overleaf goes with it, and one that is
+   before that line stays.
+
+**Left out**: a percentage in `top` or `bottom`. It is of the height of the containing block, and Chromium counts what is
+left empty at the end of a page in that.
+
+**Residual**: none.
+
+**Boxes**: 117 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/absolute_edges/reference_0001.png" width="480"> | <img src="page/absolute_edges/result%23page_0001.verified.png" width="480"> |
+| **Page 2** | **Page 2. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/absolute_edges/reference_0002.png" width="480"> | <img src="page/absolute_edges/result%23page_0002.verified.png" width="480"> |
+| **Page 3** | **Page 3. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/absolute_edges/reference_0003.png" width="480"> | <img src="page/absolute_edges/result%23page_0003.verified.png" width="480"> |
+| **Page 4** | **Page 4. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/absolute_edges/reference_0004.png" width="480"> | <img src="page/absolute_edges/result%23page_0004.verified.png" width="480"> |
+| **Page 5** | **Page 5. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/absolute_edges/reference_0005.png" width="480"> | <img src="page/absolute_edges/result%23page_0005.verified.png" width="480"> |
+| **Page 6** | **Page 6. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/absolute_edges/reference_0006.png" width="480"> | <img src="page/absolute_edges/result%23page_0006.verified.png" width="480"> |
+| **Page 7** | **Page 7. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/absolute_edges/reference_0007.png" width="480"> | <img src="page/absolute_edges/result%23page_0007.verified.png" width="480"> |
+| **Page 8** | **Page 8. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/absolute_edges/reference_0008.png" width="480"> | <img src="page/absolute_edges/result%23page_0008.verified.png" width="480"> |
+| **Page 9** | **Page 9. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/absolute_edges/reference_0009.png" width="480"> | <img src="page/absolute_edges/result%23page_0009.verified.png" width="480"> |
+| **Page 10** | **Page 10. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/absolute_edges/reference_0010.png" width="480"> | <img src="page/absolute_edges/result%23page_0010.verified.png" width="480"> |
+
+
 ## page/absolute_header
 
 # page/absolute_header
@@ -6036,12 +6094,8 @@ Chromium repeats both, the same as it does for a table in flow. This engine repe
 walk that collects the groups to repeat went through a box's children, its floats and its lines, and
 not through the boxes positioned against it.
 
-The paragraph is in flow and ends above the table, on the first sheet. It is there because of the
-limit on this. Room for a repeated header is made by moving everything on the page down, and what an
-absolute table is drawn over is not part of the table, so Chromium leaves it where it was. Nothing
-here can move the table and not the text beside it, so the groups repeat only on a page the rest of
-the document does not reach. `RunningContentTests.AnAbsoluteTableMovesNothingBesideIt` keeps that
-half, since this engine and the browser do differ there.
+The paragraph is in flow and ends above the table, on the first sheet. The table has pages of its own,
+so room for its header moves nothing beside it. `page/absolute_edges` has one with text beside it.
 
 Neither band has a fill, so this measures the same thing `page/header_band` does as well: a row from
 the page before would show through the header, and the header would be under it.
@@ -6367,6 +6421,54 @@ being clipped to where it was declared.
 | <img src="page/float_break/reference_0002.png" width="480"> | <img src="page/float_break/result%23page_0002.verified.png" width="480"> |
 
 
+## page/float_edges
+
+# Floats at the end of a page
+
+A float goes on to the end of the paper and overleaf from there. It was cut where the next page's first line starts, so a
+strip of it was on both pages.
+
+1. **A float beside two paragraphs**, one of which goes over the page.
+2. **A border, and a float on the other side.** They end at the same place, whatever the lines do.
+3. **A float beside a paragraph with no room.** Both go overleaf.
+4. **The same, in a block of their own.**
+5. **A float with lines**, which breaks at its own.
+6. **One longer than a page.**
+
+What is not matched is in `page/height_edges`.
+
+**Residual**: none.
+
+**Boxes**: 46 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/float_edges/reference_0001.png" width="480"> | <img src="page/float_edges/result%23page_0001.verified.png" width="480"> |
+| **Page 2** | **Page 2. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/float_edges/reference_0002.png" width="480"> | <img src="page/float_edges/result%23page_0002.verified.png" width="480"> |
+| **Page 3** | **Page 3. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/float_edges/reference_0003.png" width="480"> | <img src="page/float_edges/result%23page_0003.verified.png" width="480"> |
+| **Page 4** | **Page 4. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/float_edges/reference_0004.png" width="480"> | <img src="page/float_edges/result%23page_0004.verified.png" width="480"> |
+| **Page 5** | **Page 5. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/float_edges/reference_0005.png" width="480"> | <img src="page/float_edges/result%23page_0005.verified.png" width="480"> |
+| **Page 6** | **Page 6. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/float_edges/reference_0006.png" width="480"> | <img src="page/float_edges/result%23page_0006.verified.png" width="480"> |
+| **Page 7** | **Page 7. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/float_edges/reference_0007.png" width="480"> | <img src="page/float_edges/result%23page_0007.verified.png" width="480"> |
+| **Page 8** | **Page 8. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/float_edges/reference_0008.png" width="480"> | <img src="page/float_edges/result%23page_0008.verified.png" width="480"> |
+| **Page 9** | **Page 9. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/float_edges/reference_0009.png" width="480"> | <img src="page/float_edges/result%23page_0009.verified.png" width="480"> |
+| **Page 10** | **Page 10. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/float_edges/reference_0010.png" width="480"> | <img src="page/float_edges/result%23page_0010.verified.png" width="480"> |
+| **Page 11** | **Page 11. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/float_edges/reference_0011.png" width="480"> | <img src="page/float_edges/result%23page_0011.verified.png" width="480"> |
+| **Page 12** | **Page 12. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/float_edges/reference_0012.png" width="480"> | <img src="page/float_edges/result%23page_0012.verified.png" width="480"> |
+
+
 ## page/float_in_paragraph
 
 # Floats in a paragraph that goes over a page
@@ -6454,6 +6556,50 @@ or its gap being repeated with it.
 | <img src="page/header_band/reference_0005.png" width="480"> | <img src="page/header_band/result%23page_0005.verified.png" width="480"> |
 | **Page 6** | **Page 6. AE 0.0000 · SSIM 1.0000** |
 | <img src="page/header_band/reference_0006.png" width="480"> | <img src="page/header_band/result%23page_0006.verified.png" width="480"> |
+
+
+## page/height_edges
+
+# What is still out at the end of a page
+
+**These differ from Chromium.** The document is laid out as one long page and then cut, so nothing below the cut can move
+because of it. Chromium lays out page by page. Every page here is right down to the line where it ends.
+
+1. **A box in flow with a height**, and lines of its own. The box keeps its height on both pages together, so what the
+   last line leaves empty comes out of the part overleaf. Here what follows is lower by that much, 30px.
+2. **A float that ends a little above the end of the paper.** The text overleaf is beside nothing, and has the whole width. Here
+   its first line was laid out beside the float.
+3. **A float that goes over the page.** One line more is beside it here.
+4. **A picture that floats and has no room.** It goes overleaf, and the text stays and has the whole width. Here the text
+   goes with it.
+5. **A float whose first line has no room**, though its padding has. It goes overleaf whole. Here its padding stays.
+
+The box geometry is exact, for a browser reports that from one long page too.
+
+**Boxes**: 30 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/height_edges/reference_0001.png" width="480"> | <img src="page/height_edges/result%23page_0001.verified.png" width="480"> |
+| **Page 2** | **Page 2. AE 0.0289 · SSIM 0.9842** |
+| <img src="page/height_edges/reference_0002.png" width="480"> | <img src="page/height_edges/result%23page_0002.verified.png" width="480"> |
+| **Page 3** | **Page 3. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/height_edges/reference_0003.png" width="480"> | <img src="page/height_edges/result%23page_0003.verified.png" width="480"> |
+| **Page 4** | **Page 4. AE 0.0066 · SSIM 0.9897** |
+| <img src="page/height_edges/reference_0004.png" width="480"> | <img src="page/height_edges/result%23page_0004.verified.png" width="480"> |
+| **Page 5** | **Page 5. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/height_edges/reference_0005.png" width="480"> | <img src="page/height_edges/result%23page_0005.verified.png" width="480"> |
+| **Page 6** | **Page 6. AE 0.0022 · SSIM 0.9954** |
+| <img src="page/height_edges/reference_0006.png" width="480"> | <img src="page/height_edges/result%23page_0006.verified.png" width="480"> |
+| **Page 7** | **Page 7. AE 0.0047 · SSIM 0.9893** |
+| <img src="page/height_edges/reference_0007.png" width="480"> | <img src="page/height_edges/result%23page_0007.verified.png" width="480"> |
+| **Page 8** | **Page 8. AE 0.0084 · SSIM 0.9839** |
+| <img src="page/height_edges/reference_0008.png" width="480"> | <img src="page/height_edges/result%23page_0008.verified.png" width="480"> |
+| **Page 9** | **Page 9. AE 0.0020 · SSIM 0.9985** |
+| <img src="page/height_edges/reference_0009.png" width="480"> | <img src="page/height_edges/result%23page_0009.verified.png" width="480"> |
+| **Page 10** | **Page 10. AE 0.0032 · SSIM 0.9953** |
+| <img src="page/height_edges/reference_0010.png" width="480"> | <img src="page/height_edges/result%23page_0010.verified.png" width="480"> |
 
 
 ## page/multi_page_flow
@@ -8795,6 +8941,38 @@ for the declaration, and `#justified` is the only row in the corpus where a last
 | <img src="text/align_last/reference_0001.png" width="480"> | <img src="text/align_last/result%23page_0001.verified.png" width="480"> |
 
 
+## text/break_all_cuts
+
+# Where `break-all` cuts a word
+
+It does not cut in front of a comma or a closing bracket, nor after an opening one. This engine cut anywhere.
+
+- **`#c26` to `#c45`** are `one,two` in boxes of 26 to 45 pixels. With no room for the comma the letter before it goes
+  down with it.
+- **`#par` to `#clos`** and **`#pct` to `#sol`** are brackets, quotes, full stops, percent and currency signs, spaces and
+  dashes.
+- **`#allp`** has nothing but full stops, and stays whole and sticks out. **`#allq` and `#allr`** have letters before
+  them.
+- **`#nar`, `#nar2` and `#nar3`** are narrower than what cannot be cut.
+- **`#e1` to `#ec`**, **`#pa` to `#pc`** and **`#p8`** have more than one element. The text BEFORE the place decides whether
+  there can be a cut, and what closes an element stays with what is before it.
+- **`#img`, `#jus`, `#shy`, `#pre`, `#ls`, `#kern`, `#fl`** and **`#y2` to `#z4`** have a picture, a justified line, a soft
+  hyphen, preserved spaces, letter spacing, kerning, a float, a `<wbr>` and an empty element.
+
+**Left out**: four letters with a mark on each, in a box that holds two. Chromium puts three of them on the first
+line, and this engine all four. And the end of a `nowrap` element inside a word, where Chromium cuts and this engine does
+not.
+
+**Residual**: a few pixels at the edge of the picture and of two letters with spacing.
+
+**Boxes**: 190 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0001 · SSIM 1.0000** |
+| <img src="text/break_all_cuts/reference_0001.png" width="480"> | <img src="text/break_all_cuts/result%23page_0001.verified.png" width="480"> |
+
+
 ## text/break_all_words
 
 # A `break-all` word that does not fit
@@ -8817,6 +8995,57 @@ was only cut there, which is what `break-word` does (**`#any`**).
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
 | <img src="text/break_all_words/reference_0001.png" width="480"> | <img src="text/break_all_words/result%23page_0001.verified.png" width="480"> |
+
+
+## text/break_widths
+
+# How narrow a column gets when its words can be cut
+
+As narrow as the widest piece that cannot be cut.
+
+- **`break-all`**: the widest group of letters and signs that stay together, without the kerning at a cut.
+- **`word-break: break-word`**: the widest letter.
+- **`overflow-wrap: break-word`**: the longest word. It cuts a word that sticks out and makes no column narrower.
+- **A soft hyphen** counts, with the letters before it. It was left out, so the hyphen stuck out of the column.
+
+Each is a table of one pixel, which makes the column as narrow as it gets.
+
+**Left out**: a soft hyphen in a word with `word-break: break-word`, where Chromium has one line more.
+
+**Residual**: none.
+
+**Boxes**: 135 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="text/break_widths/reference_0001.png" width="480"> | <img src="text/break_widths/result%23page_0001.verified.png" width="480"> |
+
+
+## text/break_word_cuts
+
+# Where `overflow-wrap: break-word` cuts a word
+
+Between any two letters, brackets and commas included, and only where the whole word has no room on a line of its own.
+A letter keeps its marks.
+
+- **`#markw` and `#markw2`** have marks. **`#bw1` to `#bw4`** have what `break-all` would not cut.
+- **`#n1` to `#na`** and **`#x1` to `#x4`** have a word that goes on from one element into the next, where only one of the
+  two can be cut. The line is filled again with a cut allowed, and takes the last one that fits. If none fits it takes
+  the first there is.
+- **`#i1` to `#ib`** have one property inside the other. `word-break` and `overflow-wrap` inherit by themselves, so
+  `word-break: normal` turns `break-all` off and `overflow-wrap: normal` does not. With both, a word is cut where
+  `break-all` says, and anywhere if that leaves nothing. `word-break: break-word` is `overflow-wrap: anywhere`.
+- **`#p1` to `#pd`** have padding. **`#w1` to `#w6`** have dashes, preserved spaces and kerning.
+
+**Residual**: two pixels, one shade out.
+
+**Boxes**: 205 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="text/break_word_cuts/reference_0001.png" width="480"> | <img src="text/break_word_cuts/result%23page_0001.verified.png" width="480"> |
 
 
 ## text/decorations
@@ -9535,10 +9764,8 @@ carries the token selector and inline ancestry, and an inline background reaches
 Stripping happens at tokenisation over one shaped run, the same arrangement dash breaking uses, so
 the segments sum to exactly what the whole word measured and the kerning across the join survives.
 
-**Known limitation.** The hyphen width is not part of the fit test, only of the line it ends. A line
-whose last segment leaves less than a hyphen of slack therefore overruns its box by up to that much,
-where a browser would move the segment down. None of the four rows here is in that condition, and
-correcting it needs the line breaker to back up over a decision it has already taken.
+The hyphen has to fit on the line it ends. None of the four rows here is short of that room, and
+`text/soft_hyphen_room` is about the ones that are.
 
 What to look at: the hyphens at the ends of the first two lines of `#narrow`, and the absence of one
 anywhere in `#wide`.
@@ -9549,6 +9776,29 @@ anywhere in `#wide`.
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
 | <img src="text/soft_hyphen/reference_0001.png" width="480"> | <img src="text/soft_hyphen/result%23page_0001.verified.png" width="480"> |
+
+
+## text/soft_hyphen_room
+
+# A soft hyphen with no room for its hyphen
+
+The line ends at an earlier place, if there is one. This engine drew the hyphen outside the box.
+
+- **`#h1` to `#h9`** are `one&shy;two` and longer words, in boxes a little too narrow for the hyphen and wide enough.
+- **`#i1` to `#i5`**, `#y1` and `#y3` also have `break-all` or `break-word`. The last cut that fits is taken, and where that is a soft hyphen
+  with no room the line is filled again in the room less the hyphen.
+- **`#i6`** is aligned right. **`#p1` and `#p2`** have padding, and `#p6` has the soft hyphen at the end of an element.
+
+**Left out**: a soft hyphen at the very start of an element's text, which offers no place to break here.
+
+**Residual**: none.
+
+**Boxes**: 63 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="text/soft_hyphen_room/reference_0001.png" width="480"> | <img src="text/soft_hyphen_room/result%23page_0001.verified.png" width="480"> |
 
 
 ## text/tabs

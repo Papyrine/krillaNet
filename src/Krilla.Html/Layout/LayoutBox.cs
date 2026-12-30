@@ -353,6 +353,12 @@ sealed class LayoutBox
     public (float X, float Y)? StaticPosition { get; set; }
 
     /// <summary>
+    /// What an absolute box is placed against: the box, or null for the first page, and the area.
+    /// Null for every other box.
+    /// </summary>
+    public (LayoutBox? Box, Rect Area)? Against { get; set; }
+
+    /// <summary>
     /// How much of the box lies before <see cref="StaticPosition"/> on each axis: 0 puts its start
     /// edge there, a half its middle and 1 its end edge.
     /// </summary>

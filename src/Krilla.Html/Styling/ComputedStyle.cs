@@ -448,23 +448,36 @@ enum TextAlignKind
     Justify
 }
 
-/// <summary>When a line may break INSIDE a word rather than only between words.</summary>
-/// <remarks>
-/// Two CSS properties collapse into this, because the engine treats their values by what they
-/// permit rather than by which property asked. <c>word-break: break-all</c> and
-/// <c>overflow-wrap: anywhere</c> both mean <see cref="Always"/>; <c>overflow-wrap: break-word</c>
-/// means <see cref="OnOverflow"/>.
-/// </remarks>
+/// <summary>Whether a line may break inside a word that would fit on the next one.</summary>
 enum WordBreaking
 {
     /// <summary>Only at the ordinary opportunities: spaces, dashes, atomic inlines.</summary>
     Normal,
 
-    /// <summary>Anywhere, but only for a word too wide to fit on a line of its own.</summary>
-    OnOverflow,
+    /// <summary>Between most letters and symbols.</summary>
+    BreakAll,
 
-    /// <summary>Anywhere, whether or not the word would overflow.</summary>
-    Always
+    /// <summary>
+    /// As <see cref="Normal"/>, with <see cref="OverflowWrapping.Anywhere"/> whatever <c>overflow-wrap</c> says.
+    /// </summary>
+    BreakWord
+}
+
+/// <summary>Whether a line may break inside a word that fits on no line at all.</summary>
+/// <remarks>
+/// A property of its own and not another degree of <see cref="WordBreaking"/>. Each inherits without the other,
+/// so <c>word-break: normal</c> inside a <c>break-all</c> element leaves what <c>overflow-wrap</c> said.
+/// </remarks>
+enum OverflowWrapping
+{
+    /// <summary>The word sticks out.</summary>
+    Normal,
+
+    /// <summary>It is cut, and a box sized by its content still asks for all of it.</summary>
+    BreakWord,
+
+    /// <summary>It is cut, and a box sized by its content asks for no more than one letter.</summary>
+    Anywhere
 }
 
 /// <summary>
@@ -972,8 +985,24 @@ sealed record ComputedStyle
     /// </remarks>
     public float? TabStop { get; init; }
 
-    /// <summary>When a line may break inside a word. Inherited, as both source properties are.</summary>
+    /// <summary>Whether a line may break inside a word. Inherited.</summary>
     public WordBreaking WordBreaking { get; init; }
+
+    /// <summary>Whether a line may break inside a word that fits on no line. Inherited.</summary>
+    public OverflowWrapping OverflowWrapping { get; init; }
+
+    /// <summary>Whether a line may break between most letters of the text.</summary>
+    public bool CutsWords => Wraps && WordBreaking == WordBreaking.BreakAll;
+
+    /// <summary>Whether a line may break between any two letters, where it can nowhere else.</summary>
+    public bool CutsLongWords =>
+        Wraps &&
+        (OverflowWrapping != OverflowWrapping.Normal || WordBreaking == WordBreaking.BreakWord);
+
+    /// <summary>Whether a box sized by the text asks for no more than its widest letter.</summary>
+    public bool ShrinksWords =>
+        CutsLongWords &&
+        (OverflowWrapping == OverflowWrapping.Anywhere || WordBreaking == WordBreaking.BreakWord);
 
     /// <summary>
     /// A raster image painted as the background, or null.

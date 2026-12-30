@@ -209,7 +209,7 @@ It records two independent measurements, and **asserts neither**:
 - **`reference.boxes.json`** — the browser's `getBoundingClientRect()` per element, against our box tree. Integer-exact, localising ("this paragraph is 14px low" is a defect report), and — the practical reason it leads — computable without the native library, so it works on a machine with no Rust toolchain.
 - **`reference_0001.png`** — pixels, via AbsoluteError and SSIM.
 
-**Box geometry currently sits at zero across all 309 scenarios, with nothing unmatched**, and 257
+**Box geometry currently sits at zero across all 316 scenarios, with nothing unmatched**, and 263
 read SSIM 1.0000. Several got there by finding a defect first, which is the argument for adding a
 scenario for anything the engine implements rather than only for what it implements well:
 `block/anonymous` found trailing inline content hoisted above a block sibling, `position/fixed`
@@ -233,7 +233,7 @@ fractional position. Some are the browser's rather than this engine's: `table/ce
 (0.9750), where its printer drops a margin the same layout keeps; `image/faded` (0.9998), where it writes a
 picture between two pixels; and `block/background_repeat`
 (0.9842), where it blurs a spaced background's tile edges. A scenario reading SSIM 1.0000 is not necessarily
-pixel-identical. A hundred and seventy-five are identical outright, compared pixel by pixel. `AE` shows most of
+pixel-identical. A hundred and seventy-nine are identical outright, compared pixel by pixel. `AE` shows most of
 the others, but it is rounded, and leaves out a difference of a few dozen pixels.
 
 **The unmatched count is an assertion, not a statistic.** `BaselineHealthTests.EveryElementIsMeasured`
@@ -439,8 +439,8 @@ Every rule here was measured out of headless Chrome before it was written, becau
 - **What the float leaves no room for goes down, and the float stays**, except where they cannot be parted:
   inside a word, inside `nowrap`, or at the start of the element that the word is in.
 - **For the width of a box sized by its content a float counts on its own line**, up to the next `<br>`.
-- **A box is cut at the page's edge where the next page starts at a LINE.** So a tall float beside the last
-  line shows a few pixels of itself on both pages. Known, and older than this.
+- **A float goes on to the end of the paper and overleaf from there**, whatever line the next page starts at.
+  See *Traps in what is beside a page break*.
 - **A float too wide to fit anywhere is placed at the top and allowed to overflow**, rather than descending forever looking for room that does not exist. The paragraph beside it then has no band at all, and its lines descend below it instead of being drawn in zero width.
 
 ## Traps in positioning
@@ -1209,9 +1209,8 @@ cannot express, each of which is about something NOT being repeated.
 - **A header repeats on a page that begins past the header's END**, not past the table's top. The two
   differ by half a rule or by a border and a gap, and a header that did not fit is itself the row
   the page begins at, so the second reading drew it twice, once above itself.
-- **A positioned table repeats its header only where nothing lies beside it.** Chromium repeats it
-  either way and leaves the text beside it alone. Here the band moves the whole slice, so that text
-  would move with it, and `RepeatedRows.Beside` is how far down the document it goes.
+- **An absolute table repeats its header in its OWN pages**, and moves nothing beside it. The band moved the
+  whole slice, so the header was left out where there was anything beside the table.
 - **It is a PAINTING change, and the corpus can only see it in pixels.** The box harvest runs
   against one continuous layout, so the browser reports the `thead` exactly once and an engine
   drawing it on page one alone matches the geometry comparison perfectly. Nothing in the tree moves:
@@ -1586,8 +1585,20 @@ the exceptions a careful reading of the specification suggests turn out not to e
 - **It breaks after U+2000 to U+200A and after U+200B, but not after U+2007.** To everything else those are
   letters. One stays at the end of a line and counts towards its width, and neither `justify` nor `word-spacing`
   widens it. `text/unicode_spaces` measures it.
-- **`break-all` has a table of its own, which is not followed here.** It does not cut in front of a comma or a
-  closing bracket, and this does.
+- **`break-all` has a table of its own, and it does not cut everywhere.** It keeps a comma and a closing bracket with
+  what is before them, and an opening one with what is after. `CutsBetween` is the rule, taken from the same pairs as
+  the other. It is not that one with more in it: nothing breaks between a dash and a letter that is not ASCII.
+  `text/break_all_cuts` measures it.
+- **The text BEFORE the end of an element decides whether a line may break there**, for `break-all` and for
+  `break-word`.
+- **Where `break-all` has no place to cut, the group sticks out whole.** `overflow-wrap: break-word` beside it cuts it
+  anywhere.
+- **`overflow-wrap: break-word` fills the line AGAIN with a cut allowed between any two letters**, over all the elements
+  that the word goes through. It takes the last cut that fits, and the first there is if none does.
+  `text/break_word_cuts` measures it.
+- **`word-break` and `overflow-wrap` inherit by themselves.** So `overflow-wrap: normal` inside `break-all` turns nothing
+  off. `word-break: break-word` is `overflow-wrap: anywhere`, which makes a column as narrow as its widest letter.
+  `overflow-wrap: break-word` makes no column narrower. `text/break_widths` measures it.
 - **A run of dashes needs no rule.** Every dash offers an opportunity and greedy line breaking takes the last that fits, so `a--b` keeps both dashes on the line above by arithmetic. Writing a rule for the run produces the same answer and hides that.
 - **A dash at the end of an inline element still breaks the next one.** `<span>page-</span><span>break</span>` breaks where `<span>page</span><span>break</span>` does not, so breakability crosses the element boundary even though the boundary itself is not an opportunity. That is what makes `breakable` and `trailing`, the last character, variables carried across items in `Tokenize` rather than reset per item.
 - **A break IS allowed before an atomic inline with no space.** Measured, and it is the rule that keeps the element-boundary fix from over-correcting: "adjacency is never an opportunity" would glue an image to the word before it.
@@ -1661,6 +1672,32 @@ against Chrome on geometry and the first two pixel-identical.
   block-level one was already right through `Paginator.Unbreakable`, but an inline image hangs off
   a line and so arrived as a line, which was stepped over and sliced.
 - **Both spellings have to be read.** The cascade does not alias them: a `page-break-after` declaration comes back under that name and nothing comes back under `break-after`. Reading one and not the other halves the documents the feature works on, while every test written in the spelling that was read still passes. The legacy spelling is the one that matters more in practice, being what reporting tools and mail merges emit.
+
+## Traps in what is beside a page break
+
+`page/absolute_edges` and `page/float_edges` measure these, both exact and pixel-identical on all their pages.
+`page/height_edges` has what is still out.
+
+- **A page ends at the first line with no room, and the paper goes on for a few pixels.** What is beside that
+  line uses them, and overleaf it goes on from the end of the PAPER. So one place where a page begins is not
+  enough: cut there, a float or an absolute box had the same strip on both pages. `PageFlows` gives each of
+  them pages of its own, and `PdfPainter.Enter` goes over to those.
+- **An absolute box is counted in whole pages from its containing block.** `top: 1100px` is 44px down the second
+  page, however early the first one ends. `bottom` is counted from where the block ends.
+- **It breaks at its own lines and moves none of those beside it.** The lines of an absolute box used to end the
+  page for the whole document.
+- **Nothing can move the box itself**, so what it begins with is broken where the paper ends: a table row, and a
+  box that asks not to be. One that comes after something else in it is moved whole. A picture is cut only
+  where it is the absolute box. A line and a picture inside are always moved.
+- **Its background stays on the first page** where its first line has no room there, and so does the background
+  of what it begins with. `PageFlow.Held` lists those.
+- **At the very place where a page begins, what is out of flow stays on the page BEFORE**, unless it is on the
+  line that was moved or in a block that was.
+- **A box with a `height` has that much on all its pages together.** `PageFlow.Shortened` takes off what was left
+  empty under its last line.
+- **All of this is painting.** The document is laid out as one long page, and what a browser moves because of a
+  break stays where it is: the lines beside a float that goes over the page, what follows a box in flow with
+  a height, and the text beside a picture that is moved. For those the layout has to know where pages end.
 
 ## Traps in the inline box model
 
@@ -1890,10 +1927,9 @@ and pixel-identical to Chrome.
 - **The drawn hyphen belongs to the ELEMENT that broke.** Chrome reports the span 5.33px wider than
   the text inside it, so the hyphen run carries the selector and the inline ancestry and a background
   reaches under it. The opposite was assumed first and measurement said otherwise.
-- **The hyphen's width is not in the fit test**, only in the line it ends. A line leaving less than a
-  hyphen of slack overruns by up to that much where a browser would move the segment down; correcting
-  it needs the line breaker to back up over a decision already taken. Known, and recorded in the
-  scenario's notes.
+- **The hyphen has to fit on the line it ends.** Where it does not, the line is filled again in the room less
+  the hyphen, and if nothing fits then it sticks out. It counts in the least width of a box as well.
+  `text/soft_hyphen_room` measures it.
 - **`break-word` and `break-all` differ, and a single long word cannot tell them apart.** The row
   that does — ordinary words before a long one — found a defect: the long word was MOVED to a fresh
   line by the ordinary break rule and added there directly, so nothing afterwards asked whether it
