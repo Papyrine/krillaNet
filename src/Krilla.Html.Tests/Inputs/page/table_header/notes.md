@@ -49,6 +49,9 @@ group is 61px tall, and the half pixel is the top rule the table draws above it.
 header's own height instead puts every horizontal rule on the page one device pixel high, which is
 what page two looked like before it was measured — 0.9185, against 0.9934 after.
 
+The rules are snapped to whole pixels too, as every filled rectangle is. That came later and took page
+two from 0.9921 to 0.9986.
+
 ## Residuals
 
 Sub-pixel glyph positioning, at 24 and 30px, and nothing else: no pixel on any of the three pages

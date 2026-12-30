@@ -1,0 +1,10 @@
+.f { width: 96px; height: 130px; margin: 0 0 2px; background: #eeeeee; overflow: hidden; }
+.f:nth-child(8n+2) { margin: -132px 0 2px 100px; }
+.f:nth-child(8n+3) { margin: -132px 0 2px 200px; }
+.f:nth-child(8n+4) { margin: -132px 0 2px 300px; }
+.f:nth-child(8n+5) { margin: -132px 0 2px 400px; }
+.f:nth-child(8n+6) { margin: -132px 0 2px 500px; }
+.f:nth-child(8n+7) { margin: -132px 0 2px 600px; }
+.f:nth-child(8n) { margin: -132px 0 2px 700px; }
+table { background: #ccf; border-spacing: 0; line-height: 16px; }
+td { padding: 0; background: #cdc; }

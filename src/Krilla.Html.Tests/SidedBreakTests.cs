@@ -60,6 +60,32 @@ public class SidedBreakTests
         await Assert.That(Inked(document, 2)).IsTrue();
     }
 
+    /// <summary>
+    /// A box that goes on over the blank page is not on it, and goes on after it.
+    /// </summary>
+    [Test]
+    public async Task AnAbsoluteBoxIsNotOnTheInsertedPage()
+    {
+        var html =
+            """
+            <!doctype html>
+            <html><head><style>
+              html, body { margin: 0; padding: 0; }
+              div { height: 40px; break-before: right; }
+              i { position: absolute; top: 1000px; left: 0; width: 200px; height: 300px; background: #c81e1e; }
+            </style></head>
+            <body><i></i><p>text</p><div></div></body></html>
+            """;
+
+        var pdf = await HtmlConverter.ConvertAsync(html, Options());
+        using var document = PdfiumDocument.Load(pdf);
+
+        await Assert.That(document.PageCount).IsEqualTo(3);
+        await Assert.That(Inked(document, 0)).IsTrue();
+        await Assert.That(Inked(document, 1)).IsFalse();
+        await Assert.That(Inked(document, 2)).IsTrue();
+    }
+
     [Test]
     public async Task ABreakAtTheStartOfTheDocumentIsStillDropped()
     {

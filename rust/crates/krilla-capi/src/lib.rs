@@ -46,7 +46,7 @@ pub mod types;
 /// The check exists because a published package can never mismatch (managed and native ship
 /// together) but a stale `src/Krilla/runtimes/` folder on a developer machine can, and does.
 /// Without it that surfaces as an `AccessViolationException` with no useful stack.
-pub const KRILLA_ABI_VERSION: u32 = 1;
+pub const KRILLA_ABI_VERSION: u32 = 2;
 
 /// Returns [`KRILLA_ABI_VERSION`].
 #[unsafe(no_mangle)]

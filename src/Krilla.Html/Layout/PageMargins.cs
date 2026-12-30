@@ -224,6 +224,9 @@ static class PageMargins
 
         box.Translate(0, slack * Fraction(style, slot));
 
+        // It is not in the document's tree, so the pass over that one never reaches it.
+        AbsoluteLayout.Place(box, area, fonts);
+
         return box;
     }
 

@@ -42,6 +42,54 @@ sealed class LayoutBox
     public string? Selector { get; init; }
 
     /// <summary>
+    /// The path of what stands for the elements round this one, where it is painted apart from them.
+    /// </summary>
+    public string Beside => field ??= SelectorPath.Beside(Selector!);
+
+    /// <summary>
+    /// Whether this box is only a run of its parent's inline content, wrapped because the run has a
+    /// block beside it.
+    /// </summary>
+    public bool IsAnonymous { get; init; }
+
+    /// <summary>
+    /// Whether this stands for an inline element, or an image on a line, that is painted apart from the
+    /// text around it.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// An inline element has no box, only what it puts on the lines of the block it is in. One that is
+    /// positioned or faded has to be moved, faded and stacked as a whole, and this is that whole. It is
+    /// not in <see cref="Children"/>, which describe the flow. The block has it in
+    /// <see cref="Apart"/>, and <see cref="AbsoluteLayout"/> fills it in once flow has finished: its
+    /// share of each line in <see cref="Lines"/>, and the blocks, floats and absolute boxes declared in
+    /// it, which the block still has as well.
+    /// </para>
+    /// <para>
+    /// <see cref="BorderBox"/> goes round all of it, and <see cref="ContentBox"/> is what an absolute
+    /// box in it is placed against.
+    /// </para>
+    /// </remarks>
+    public bool IsInline { get; init; }
+
+    /// <summary>
+    /// The innermost inline element painted apart that this box is in, short of the block round both.
+    /// </summary>
+    public LayoutBox? Within { get; init; }
+
+    /// <summary>
+    /// The inline elements painted apart in this box, except those inside another of them.
+    /// </summary>
+    public List<LayoutBox> Apart { get; } = [];
+
+    /// <summary>
+    /// Whether a child, a float or an absolute box of this one is painted with it, rather than with an
+    /// inline element between the two.
+    /// </summary>
+    public bool Paints(LayoutBox inner) =>
+        ReferenceEquals(inner.Within, IsInline ? this : null);
+
+    /// <summary>
     /// Whether this is the root element's box.
     /// </summary>
     /// <remarks>
@@ -51,6 +99,92 @@ sealed class LayoutBox
     /// document whose first element carries a top margin would start flush against the page edge.
     /// </remarks>
     public bool IsRoot { get; init; }
+
+    /// <summary>
+    /// Where this box's element comes in the document, counted as the tree is built.
+    /// </summary>
+    /// <remarks>
+    /// What settles two positioned boxes at one <c>z-index</c>. The tree cannot answer it: children,
+    /// floats, inline-blocks and absolute boxes hang off four different lists, and which of two came
+    /// first is not recorded in any of them. Zero for an anonymous box, which is never positioned.
+    /// </remarks>
+    public int Order { get; init; }
+
+    /// <summary>
+    /// Whether this box's <c>overflow</c> belongs to the page rather than to the box.
+    /// </summary>
+    /// <remarks>
+    /// CSS Overflow 3 §3.3: the root element's is taken by the viewport, and <c>body</c>'s when the
+    /// root has none, leaving the box itself <c>visible</c>. So <c>body { overflow: hidden }</c>
+    /// clips nothing on paper, however little of the content its height covers.
+    /// </remarks>
+    public bool GivesOverflowToPage { get; set; }
+
+    /// <summary>Whether this box clips what overflows it.</summary>
+    public bool ClipsOverflow =>
+        Style.Overflow != OverflowKind.Visible &&
+        !GivesOverflowToPage;
+
+    /// <summary>
+    /// Whether this box establishes a block formatting context of its own.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Only <c>overflow</c> and <c>display: flex</c> answer here. A float, an inline-block, an
+    /// absolute box, a flex item and a table cell establish one too, and each reaches it
+    /// structurally instead — by being laid out through a call that passes no
+    /// <see cref="FloatContext"/> — because each is already on a path of its own. This property is
+    /// for the one case that is an ordinary in-flow block and has to be recognised by looking at it.
+    /// </para>
+    /// <para>
+    /// Three consequences. The box grows to contain its own floats, and it is placed BESIDE a float
+    /// outside it rather than overlapping it, both measured by <c>float/overflow_bfc</c>. The second
+    /// is the reason the property is written at all in practice — a float with a text block beside
+    /// it is the pre-flexbox way to lay out a media object, and the text block is given
+    /// <c>overflow: hidden</c> for exactly this effect. And its children's margins stay inside it,
+    /// which <c>block/context_margins</c> measures.
+    /// </para>
+    /// <para>
+    /// A flex container establishes one as well, and for a reason of its own rather than by
+    /// analogy: a flex item is neither a block in normal flow nor an inline, so a float from
+    /// outside has nothing to shorten and a float declared inside has no line to sit beside.
+    /// </para>
+    /// </remarks>
+    public bool EstablishesContext =>
+        ClipsOverflow ||
+        Style.IsFlexContainer;
+
+    /// <summary>
+    /// Whether this box goes beside a float or below it, where an ordinary block goes under it.
+    /// </summary>
+    /// <remarks>
+    /// CSS 2.1 §9.5: a table, a replaced element, and any other box with a formatting context of its
+    /// own. <c>float/beside</c> measures it.
+    /// </remarks>
+    public bool AvoidsFloats =>
+        EstablishesContext ||
+        Image is not null ||
+        Style.Display == DisplayKind.Table;
+
+    /// <summary>
+    /// How tall the content came to, before a declared height or a limit replaced it.
+    /// </summary>
+    /// <remarks>
+    /// What a table cell centres. The margins its first and last children keep inside it are part
+    /// of the content and belong to no box, so this cannot be read back off the children.
+    /// </remarks>
+    public float FlowHeight { get; set; }
+
+    /// <summary>
+    /// Whether this is a collapsed table's cell, row or row group that is painted after the table's
+    /// rules, and so has to keep its background off them.
+    /// </summary>
+    /// <remarks>
+    /// A collapsed cell's border box reaches the middle of every rule around it. That is hidden
+    /// while the rules go down last, and covers half of each when the cell, or the row or group it
+    /// is in, is positioned. <see cref="CollapsedBorders"/> settles it.
+    /// </remarks>
+    public bool ClearsRules { get; set; }
 
     /// <summary>
     /// The image this box replaces its content with, when it is a block-level replaced element.
@@ -72,6 +206,12 @@ sealed class LayoutBox
     public ListMarker? Marker { get; init; }
 
     /// <summary>
+    /// The image an item has for a marker, where layout put it, when it is <c>outside</c>. An
+    /// <c>inside</c> one is on the item's first line.
+    /// </summary>
+    public InlineImage? MarkerImage { get; set; }
+
+    /// <summary>
     /// The grid lines a collapsed table paints, or null for every other box.
     /// </summary>
     /// <remarks>
@@ -79,6 +219,57 @@ sealed class LayoutBox
     /// either box beside it — two cells each painting their half seams at any odd width.
     /// </remarks>
     public List<CollapsedLine>? CollapsedLines { get; set; }
+
+    /// <summary>
+    /// The borders a collapsed table's boxes share, or null for every other box.
+    /// </summary>
+    /// <remarks>
+    /// Resolved when the tree is built and never again, because resolving REWRITES the borders it
+    /// reads: a second pass would share out what the first had already halved. A table is laid out
+    /// more than once whenever it sits in something that measures before it places, a flex item
+    /// being the ordinary case.
+    /// </remarks>
+    public CollapsedBorders? CollapsedBorders { get; set; }
+
+    /// <summary>
+    /// What a table cell measured at the border-box and containing widths it was last measured at.
+    /// </summary>
+    /// <remarks>
+    /// Kept for a cell that is laid out a second time once its height is known. A table nested in
+    /// one is laid out in both passes, and would otherwise measure its own cells again in the
+    /// second, which doubles the work for every level of nesting.
+    /// </remarks>
+    public (float Width, float ContainingWidth, CellHeight Height)? Measured { get; set; }
+
+    /// <summary>
+    /// Whether it collapses through itself, for the containing width and height it was last asked about.
+    /// </summary>
+    /// <remarks>
+    /// The answer takes all that is in the box, and every box around it asks again.
+    /// </remarks>
+    public (float ContainingWidth, float? ContainingHeight, bool Collapses)? SelfCollapsing { get; set; }
+
+    /// <summary>
+    /// How narrow and how wide its content wants to be, for the height it was last asked about.
+    /// </summary>
+    /// <remarks>
+    /// A box sized by its content asks this of all that is in it, and so does each such box around it.
+    /// </remarks>
+    public (float? Height, float Min, float Max)? Intrinsic { get; set; }
+
+    /// <summary>
+    /// What a flex item came to with each sizing it has been asked about.
+    /// </summary>
+    /// <remarks>
+    /// The same thing for a flex container, whose items are laid out more than once each time it is.
+    /// </remarks>
+    public Dictionary<FlexSizing, FlexExtent> Extents => field ??= [];
+
+    /// <summary>
+    /// What a flex item was last laid out with, while it is still at the origin, and null once its
+    /// container has put it in its place.
+    /// </summary>
+    public FlexSizing? Arrangement { get; set; }
 
     /// <summary>Child boxes, in document order.</summary>
     /// <remarks>
@@ -156,9 +347,36 @@ sealed class LayoutBox
     /// </summary>
     /// <remarks>
     /// Recorded during normal layout because that is the only moment it exists: the box takes no
-    /// space, so nothing afterwards can reconstruct where it would have gone.
+    /// space, so nothing afterwards can reconstruct where it would have gone. It is a position in
+    /// the box that declared it, so <see cref="Translate"/> moves it along with that box.
     /// </remarks>
     public (float X, float Y)? StaticPosition { get; set; }
+
+    /// <summary>
+    /// What an absolute box is placed against: the box, or null for the first page, and the area.
+    /// Null for every other box.
+    /// </summary>
+    public (LayoutBox? Box, Rect Area)? Against { get; set; }
+
+    /// <summary>
+    /// How much of the box lies before <see cref="StaticPosition"/> on each axis: 0 puts its start
+    /// edge there, a half its middle and 1 its end edge.
+    /// </summary>
+    /// <remarks>
+    /// Zero for every box but a child of a flex container, whose alignment places the box by its
+    /// middle or its end. The size that takes is not known until the box is laid out, in the pass
+    /// after flow.
+    /// </remarks>
+    public (float X, float Y) StaticShare { get; set; }
+
+    /// <summary>
+    /// How far <c>position: relative</c> moves this box, and zero for every other box.
+    /// </summary>
+    /// <remarks>
+    /// Not yet part of <see cref="BorderBox"/> while flow is running, and part of it once
+    /// <see cref="AbsoluteLayout"/> has been past.
+    /// </remarks>
+    public (float X, float Y) RelativeOffset { get; set; }
 
     /// <summary>
     /// The border box: the outer edge of the border, which is also the padding box's outer edge
@@ -166,8 +384,52 @@ sealed class LayoutBox
     /// </summary>
     public Rect BorderBox { get; set; }
 
+    /// <summary>
+    /// The part of a table its background and border go round, or null for every other box.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="BorderBox"/> without the caption, which is part of the table and outside its
+    /// border. <see cref="Frame"/> is what to paint from.
+    /// </remarks>
+    public Rect? GridBox { get; set; }
+
+    /// <summary>
+    /// How far under the top of a table's border box its baseline is, which is that of its first row.
+    /// Null for a table with no rows, and for every other box.
+    /// </summary>
+    public float? RowBaseline { get; set; }
+
+    /// <summary>
+    /// Whether this is a float written among words, which <see cref="InlineLayout"/> places beside its
+    /// line or under it. Any other goes where <see cref="BlockLayout"/> had got to.
+    /// </summary>
+    public bool IsOnLine { get; set; }
+
+    /// <summary>
+    /// Whether a table cell or a flex container is among what this box is laid out in.
+    /// </summary>
+    /// <remarks>
+    /// Such a box is measured with no limit on its width, so there a table does not ask for the extra
+    /// width its percentage columns would have it take. It still takes it when it is laid out, if there
+    /// is any.
+    /// </remarks>
+    public bool IsNested { get; set; }
+
+    /// <summary>What the box's background, border, radius and shadow go round.</summary>
+    public Rect Frame => GridBox ?? BorderBox;
+
     /// <summary>The content box, inset from <see cref="BorderBox"/> by border and padding.</summary>
     public Rect ContentBox { get; set; }
+
+    /// <summary>
+    /// The inline elements with nothing in them that this box stands for, where there is no line for
+    /// them to be on.
+    /// </summary>
+    /// <remarks>
+    /// Kept out of <see cref="Inlines"/>, because a box holding only these has no line and margins
+    /// collapse through it.
+    /// </remarks>
+    public List<InlineItem> Empties { get; } = [];
 
     /// <summary>Whether this box lays out inline content rather than block children.</summary>
     public bool IsInlineContainer => Inlines.Count > 0;
@@ -193,42 +455,44 @@ sealed class LayoutBox
     /// </remarks>
     public IReadOnlyList<(string Name, string Value)>? Strings { get; set; }
 
+    /// <summary>
+    /// This box and every one in it, whichever list it hangs off.
+    /// </summary>
+    /// <remarks>
+    /// One list of what is still to come, and not an enumerator inside another for every level, which
+    /// passes each box up through all of them.
+    /// </remarks>
     public IEnumerable<LayoutBox> Descendants()
     {
-        yield return this;
+        var open = new Stack<LayoutBox>();
+        open.Push(this);
 
-        foreach (var child in Children)
+        while (open.TryPop(out var box))
         {
-            foreach (var descendant in child.Descendants())
+            yield return box;
+
+            // Last to first, since what is pushed last is next.
+            for (var index = box.Positioned.Count - 1; index >= 0; index--)
             {
-                yield return descendant;
+                open.Push(box.Positioned[index].Box);
             }
-        }
 
-        foreach (var line in Lines)
-        {
-            foreach (var atomic in line.Boxes)
+            for (var index = box.Floats.Count - 1; index >= 0; index--)
             {
-                foreach (var descendant in atomic.Descendants())
+                open.Push(box.Floats[index].Box);
+            }
+
+            for (var index = box.Lines.Count - 1; index >= 0; index--)
+            {
+                foreach (var atomic in box.Lines[index].AllBoxes().Reverse())
                 {
-                    yield return descendant;
+                    open.Push(atomic);
                 }
             }
-        }
 
-        foreach (var floated in Floats)
-        {
-            foreach (var descendant in floated.Box.Descendants())
+            for (var index = box.Children.Count - 1; index >= 0; index--)
             {
-                yield return descendant;
-            }
-        }
-
-        foreach (var positioned in Positioned)
-        {
-            foreach (var descendant in positioned.Box.Descendants())
-            {
-                yield return descendant;
+                open.Push(box.Children[index]);
             }
         }
     }
@@ -236,10 +500,35 @@ sealed class LayoutBox
     /// <summary>Moves this box and everything under it by the given offset.</summary>
     public void Translate(float dx, float dy)
     {
+        // Worth a test, since whatever is laid out where it belongs already comes through here with
+        // everything inside it, once for every level.
+        if (dx == 0 && dy == 0)
+        {
+            return;
+        }
+
         BorderBox = BorderBox.Offset(dx, dy);
+        GridBox = GridBox?.Offset(dx, dy);
         ContentBox = ContentBox.Offset(dx, dy);
 
         Marker?.Translate(dx, dy);
+        MarkerImage = MarkerImage?.Offset(dx, dy);
+
+        // Neither of these is a box, so nothing below reaches them. A collapsed table's rules
+        // belong to the table rather than to its cells, and left behind they are drawn wherever
+        // the table was first laid out, which for most of what moves a table is the page origin.
+        if (CollapsedLines is {} rules)
+        {
+            for (var index = 0; index < rules.Count; index++)
+            {
+                rules[index] = rules[index] with {Bounds = rules[index].Bounds.Offset(dx, dy)};
+            }
+        }
+
+        foreach (var column in ColumnBoxes)
+        {
+            column.Bounds = column.Bounds.Offset(dx, dy);
+        }
 
         foreach (var line in Lines)
         {
@@ -260,11 +549,18 @@ sealed class LayoutBox
             floated.Box.Translate(dx, dy);
         }
 
-        // Moves with the box that declared it, which keeps a recorded static position meaningful
-        // while flow is still settling. Absolute layout runs afterwards and positions against a
-        // containing block, so anything it has already placed is unaffected by construction.
+        // The static position is what has to move here. These boxes are laid out after everything
+        // that moves the one declaring them, so there is nothing else in them to move yet, and one
+        // with no offsets goes wherever this says. Left behind, it said where flow had been before
+        // the float, cell, flex item or inline-block around it was put in place, which for most of
+        // them is the page origin.
         foreach (var positioned in Positioned)
         {
+            if (positioned.Box.StaticPosition is {} at)
+            {
+                positioned.Box.StaticPosition = (at.X + dx, at.Y + dy);
+            }
+
             positioned.Box.Translate(dx, dy);
         }
     }

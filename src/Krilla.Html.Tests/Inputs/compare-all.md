@@ -1,12 +1,17 @@
-# All scenarios (167)
+# All scenarios (316)
 
 The browser reference (left) beside the page Krilla.Html produced (right). `AE` is the fraction of pixels that differ and `SSIM` is structural similarity; neither is asserted. The worst offset is the largest positional disagreement in CSS pixels between the rendered element geometry and the browser's, and is the number to watch — it reaches zero exactly when the layout is right.
 
 <details>
 <summary>Contents</summary>
 
+- [block/alpha_steps](#block-alpha_steps)
 - [block/anonymous](#block-anonymous)
+- [block/anonymous_inherit](#block-anonymous_inherit)
 - [block/aspect_ratio](#block-aspect_ratio)
+- [block/aspect_ratio_content](#block-aspect_ratio_content)
+- [block/aspect_ratio_limits](#block-aspect_ratio_limits)
+- [block/aspect_ratio_width](#block-aspect_ratio_width)
 - [block/auto_margins](#block-auto_margins)
 - [block/auto_width](#block-auto_width)
 - [block/background_color](#block-background_color)
@@ -17,85 +22,162 @@ The browser reference (left) beside the page Krilla.Html produced (right). `AE` 
 - [block/border_radius](#block-border_radius)
 - [block/border_radius_sides](#block-border_radius_sides)
 - [block/border_styles](#block-border_styles)
+- [block/border_widths](#block-border_widths)
 - [block/box_model](#block-box_model)
 - [block/box_sizing](#block-box_sizing)
 - [block/calc](#block-calc)
+- [block/context_margins](#block-context_margins)
 - [block/counters](#block-counters)
+- [block/counter_scope](#block-counter_scope)
 - [block/counter_styles](#block-counter_styles)
+- [block/dashed_borders](#block-dashed_borders)
+- [block/dotted_borders](#block-dotted_borders)
+- [block/dot_fitting](#block-dot_fitting)
+- [block/empty_items](#block-empty_items)
 - [block/generated](#block-generated)
+- [block/generated_boxes](#block-generated_boxes)
+- [block/generated_media](#block-generated_media)
 - [block/gradients](#block-gradients)
 - [block/individual_transforms](#block-individual_transforms)
 - [block/inset_shadow](#block-inset_shadow)
+- [block/inside_markers](#block-inside_markers)
+- [block/inside_marker_blocks](#block-inside_marker_blocks)
+- [block/inside_marker_text](#block-inside_marker_text)
+- [block/limited_height_margins](#block-limited_height_margins)
+- [block/limited_widths](#block-limited_widths)
 - [block/list_image](#block-list_image)
 - [block/list_position](#block-list_position)
 - [block/logical](#block-logical)
 - [block/margin_collapse](#block-margin_collapse)
 - [block/margin_collapse_blocked](#block-margin_collapse_blocked)
 - [block/margin_collapse_parent](#block-margin_collapse_parent)
+- [block/marker_images](#block-marker_images)
+- [block/marker_images_floats](#block-marker_images_floats)
+- [block/marker_images_small](#block-marker_images_small)
+- [block/marker_images_words](#block-marker_images_words)
 - [block/max_width](#block-max_width)
 - [block/min_height](#block-min_height)
 - [block/min_width](#block-min_width)
 - [block/nested_blocks](#block-nested_blocks)
 - [block/opacity](#block-opacity)
 - [block/outline](#block-outline)
+- [block/outline_order](#block-outline_order)
 - [block/overflow_hidden](#block-overflow_hidden)
 - [block/overflow_paint](#block-overflow_paint)
+- [block/overflow_positioned](#block-overflow_positioned)
+- [block/patterned_corners](#block-patterned_corners)
 - [block/percentage_width](#block-percentage_width)
 - [block/percent_height](#block-percent_height)
+- [block/percent_height_flow](#block-percent_height_flow)
+- [block/percent_limits](#block-percent_limits)
 - [block/pseudo_block](#block-pseudo_block)
+- [block/rounded_backgrounds](#block-rounded_backgrounds)
 - [block/shadows](#block-shadows)
+- [block/shadow_clip](#block-shadow_clip)
+- [block/shrink_padding](#block-shrink_padding)
 - [block/transform](#block-transform)
 - [block/translucent](#block-translucent)
 - [block/viewport_units](#block-viewport_units)
 - [block/visibility](#block-visibility)
+- [flex/absolute_static](#flex-absolute_static)
 - [flex/align](#flex-align)
+- [flex/aspect_ratio](#flex-aspect_ratio)
+- [flex/automatic_minimum](#flex-automatic_minimum)
 - [flex/basic](#flex-basic)
 - [flex/column](#flex-column)
 - [flex/direction](#flex-direction)
+- [flex/image_sizes](#flex-image_sizes)
+- [flex/image_stretch](#flex-image_stretch)
 - [flex/justify](#flex-justify)
+- [flex/min_height](#flex-min_height)
 - [flex/min_size](#flex-min_size)
 - [flex/nested](#flex-nested)
+- [flex/paint_order](#flex-paint_order)
+- [flex/ratio_basis](#flex-ratio_basis)
+- [flex/table_items](#flex-table_items)
 - [flex/wrap](#flex-wrap)
 - [float/basic](#float-basic)
+- [float/beside](#float-beside)
+- [float/beside_margins](#float-beside_margins)
 - [float/clear](#float-clear)
 - [float/clearance](#float-clearance)
+- [float/context_margins](#float-context_margins)
+- [float/flow_position](#float-flow_position)
+- [float/full_width](#float-full_width)
+- [float/in_paragraph](#float-in_paragraph)
+- [float/in_paragraph_edges](#float-in_paragraph_edges)
+- [float/in_paragraph_elements](#float-in_paragraph_elements)
+- [float/in_paragraph_lines](#float-in_paragraph_lines)
+- [float/in_paragraph_sizes](#float-in_paragraph_sizes)
+- [float/line_descends](#float-line_descends)
 - [float/margins](#float-margins)
 - [float/mid_line](#float-mid_line)
 - [float/overflow_bfc](#float-overflow_bfc)
 - [float/shrink_to_fit](#float-shrink_to_fit)
 - [float/stacking](#float-stacking)
+- [float/trailing](#float-trailing)
 - [image/block_centred](#image-block_centred)
 - [image/data_uri](#image-data_uri)
+- [image/faded](#image-faded)
 - [image/inline_flow](#image-inline_flow)
 - [image/inline_surround](#image-inline_surround)
 - [image/inline_svg](#image-inline_svg)
 - [image/intrinsic](#image-intrinsic)
+- [image/limits](#image-limits)
+- [image/limits_sized](#image-limits_sized)
 - [image/max_width](#image-max_width)
 - [image/object_fit](#image-object_fit)
 - [image/object_position](#image-object_position)
 - [image/percent_width](#image-percent_width)
+- [image/rounded](#image-rounded)
+- [image/shrink_to_fit](#image-shrink_to_fit)
 - [image/sized](#image-sized)
 - [image/svg](#image-svg)
+- [image/svg_fit](#image-svg_fit)
+- [image/svg_sizes](#image-svg_sizes)
 - [inline/backgrounds](#inline-backgrounds)
+- [inline/background_picture](#inline-background_picture)
 - [inline/border_radius](#inline-border_radius)
+- [inline/break_pairs](#inline-break_pairs)
+- [inline/closing_edges](#inline-closing_edges)
+- [inline/closing_edge_kerning](#inline-closing_edge_kerning)
+- [inline/closing_edge_widths](#inline-closing_edge_widths)
+- [inline/edge_spaces](#inline-edge_spaces)
+- [inline/empty_elements](#inline-empty_elements)
+- [inline/empty_outline](#inline-empty_outline)
+- [inline/enclosing](#inline-enclosing)
 - [inline/font_size_em](#inline-font_size_em)
 - [inline/font_style](#inline-font_style)
 - [inline/font_weight](#inline-font_weight)
+- [inline/fractional_lines](#inline-fractional_lines)
+- [inline/generated_inherit](#inline-generated_inherit)
 - [inline/gradient](#inline-gradient)
 - [inline/hyphen_breaks](#inline-hyphen_breaks)
 - [inline/inline_block](#inline-inline_block)
+- [inline/inline_block_alone](#inline-inline_block_alone)
+- [inline/inline_block_margins](#inline-inline_block_margins)
 - [inline/inline_block_sizing](#inline-inline_block_sizing)
 - [inline/justify](#inline-justify)
 - [inline/line_height](#inline-line_height)
 - [inline/line_height_normal](#inline-line_height_normal)
 - [inline/nested_inline](#inline-nested_inline)
 - [inline/nowrap](#inline-nowrap)
+- [inline/nowrap_edges](#inline-nowrap_edges)
+- [inline/outline](#inline-outline)
+- [inline/outline_content](#inline-outline_content)
+- [inline/overhang](#inline-overhang)
 - [inline/padded](#inline-padded)
+- [inline/relative](#inline-relative)
+- [inline/relative_absolute](#inline-relative_absolute)
+- [inline/relative_layers](#inline-relative_layers)
+- [inline/shadows](#inline-shadows)
 - [inline/simple_text](#inline-simple_text)
 - [inline/text_align](#inline-text_align)
 - [inline/text_indent](#inline-text_indent)
 - [inline/vertical_align](#inline-vertical_align)
 - [inline/vertical_align_length](#inline-vertical_align_length)
+- [inline/vertical_align_nested](#inline-vertical_align_nested)
+- [inline/vertical_align_top](#inline-vertical_align_top)
 - [inline/white_space](#inline-white_space)
 - [inline/white_space_pre](#inline-white_space_pre)
 - [inline/word_joins](#inline-word_joins)
@@ -104,6 +186,7 @@ The browser reference (left) beside the page Krilla.Html produced (right). `AE` 
 - [link/fragment](#link-fragment)
 - [link/wrapped](#link-wrapped)
 - [page/absolute_break](#page-absolute_break)
+- [page/absolute_edges](#page-absolute_edges)
 - [page/absolute_header](#page-absolute_header)
 - [page/break_after](#page-break_after)
 - [page/break_avoid](#page-break_avoid)
@@ -113,7 +196,10 @@ The browser reference (left) beside the page Krilla.Html produced (right). `AE` 
 - [page/fixed_repeat](#page-fixed_repeat)
 - [page/flex_break](#page-flex_break)
 - [page/float_break](#page-float_break)
+- [page/float_edges](#page-float_edges)
+- [page/float_in_paragraph](#page-float_in_paragraph)
 - [page/header_band](#page-header_band)
+- [page/height_edges](#page-height_edges)
 - [page/multi_page_flow](#page-multi_page_flow)
 - [page/orphans_widows](#page-orphans_widows)
 - [page/page_size](#page-page_size)
@@ -124,38 +210,101 @@ The browser reference (left) beside the page Krilla.Html produced (right). `AE` 
 - [page/tall_image](#page-tall_image)
 - [page/trailing_margin](#page-trailing_margin)
 - [position/absolute](#position-absolute)
+- [position/absolute_table](#position-absolute_table)
 - [position/anchors](#position-anchors)
 - [position/auto_margins](#position-auto_margins)
 - [position/fixed](#position-fixed)
+- [position/paint_order](#position-paint_order)
 - [position/relative](#position-relative)
+- [position/relative_atomic](#position-relative_atomic)
+- [position/relative_collapsed](#position-relative_collapsed)
+- [position/relative_percent](#position-relative_percent)
+- [position/static_around](#position-static_around)
+- [position/static_display](#position-static_display)
+- [position/static_inline](#position-static_inline)
+- [position/static_margins](#position-static_margins)
+- [position/static_moved](#position-static_moved)
+- [position/static_wrapped](#position-static_wrapped)
+- [position/sticky_limits](#position-sticky_limits)
 - [position/z_index](#position-z_index)
+- [table/absolute_parts](#table-absolute_parts)
 - [table/anonymous](#table-anonymous)
 - [table/auto_widths](#table-auto_widths)
 - [table/bevelled_borders](#table-bevelled_borders)
+- [table/captions](#table-captions)
+- [table/caption_block](#table-caption_block)
+- [table/caption_frame](#table-caption_frame)
 - [table/caption_side](#table-caption_side)
 - [table/cell_baseline](#table-cell_baseline)
+- [table/cell_baseline_empty](#table-cell_baseline_empty)
+- [table/cell_limits](#table-cell_limits)
 - [table/collapse](#table-collapse)
+- [table/collapse_crossings](#table-collapse_crossings)
+- [table/collapse_group_borders](#table-collapse_group_borders)
+- [table/collapse_group_moved](#table-collapse_group_moved)
+- [table/collapse_layers](#table-collapse_layers)
+- [table/collapse_styles](#table-collapse_styles)
 - [table/columns](#table-columns)
 - [table/declared_cell_widths](#table-declared_cell_widths)
 - [table/empty](#table-empty)
 - [table/empty_cells](#table-empty_cells)
+- [table/empty_sections](#table-empty_sections)
+- [table/fixed_columns](#table-fixed_columns)
 - [table/fixed_layout](#table-fixed_layout)
+- [table/floats](#table-floats)
+- [table/float_columns](#table-float_columns)
+- [table/group_height](#table-group_height)
+- [table/group_shares](#table-group_shares)
+- [table/height](#table-height)
 - [table/hyphen_columns](#table-hyphen_columns)
+- [table/inline_table](#table-inline_table)
+- [table/inline_table_baseline](#table-inline_table_baseline)
+- [table/limits](#table-limits)
+- [table/mixed_columns](#table-mixed_columns)
+- [table/percent_columns](#table-percent_columns)
+- [table/percent_columns_inside](#table-percent_columns_inside)
+- [table/percent_content](#table-percent_content)
+- [table/percent_padding](#table-percent_padding)
+- [table/rowspan_heights](#table-rowspan_heights)
+- [table/row_backgrounds](#table-row_backgrounds)
 - [table/sections](#table-sections)
 - [table/spacing_borders](#table-spacing_borders)
 - [table/spans](#table-spans)
+- [table/stray_cells](#table-stray_cells)
+- [table/unstarted_columns](#table-unstarted_columns)
 - [text/align_last](#text-align_last)
+- [text/break_all_cuts](#text-break_all_cuts)
+- [text/break_all_words](#text-break_all_words)
+- [text/break_widths](#text-break_widths)
+- [text/break_word_cuts](#text-break_word_cuts)
 - [text/decorations](#text-decorations)
+- [text/decoration_nested](#text-decoration_nested)
+- [text/decoration_shorthand](#text-decoration_shorthand)
+- [text/decoration_sizes](#text-decoration_sizes)
 - [text/decoration_style](#text-decoration_style)
+- [text/element_kerning](#text-element_kerning)
 - [text/ex_ch](#text-ex_ch)
+- [text/float_kerning](#text-float_kerning)
 - [text/font_size_keywords](#text-font_size_keywords)
+- [text/hanging_spaces](#text-hanging_spaces)
+- [text/justify_preserved](#text-justify_preserved)
 - [text/kerning](#text-kerning)
 - [text/letter_spacing](#text-letter_spacing)
 - [text/ligatures](#text-ligatures)
+- [text/ligature_breaks](#text-ligature_breaks)
+- [text/ligature_kinds](#text-ligature_kinds)
+- [text/line_end_kerning](#text-line_end_kerning)
+- [text/line_end_widths](#text-line_end_widths)
+- [text/line_fit](#text-line_fit)
+- [text/no_break_spaces](#text-no_break_spaces)
+- [text/piece_runs](#text-piece_runs)
+- [text/piece_widths](#text-piece_widths)
 - [text/soft_hyphen](#text-soft_hyphen)
+- [text/soft_hyphen_room](#text-soft_hyphen_room)
 - [text/tabs](#text-tabs)
 - [text/text_transform](#text-text_transform)
 - [text/underline_offset](#text-underline_offset)
+- [text/unicode_spaces](#text-unicode_spaces)
 - [text/white_space_longhands](#text-white_space_longhands)
 - [text/word_break](#text-word_break)
 - [text/word_break_opportunity](#text-word_break_opportunity)
@@ -174,6 +323,23 @@ The browser reference (left) beside the page Krilla.Html produced (right). `AE` 
 - [ua/presentational_text](#ua-presentational_text)
 
 </details>
+
+## block/alpha_steps
+
+# The steps an alpha has
+
+A colour keeps its alpha in one of 255 steps, rounded to the nearest and a half upwards, and it is written to
+four decimals. With three, half of these came out one step too low, PDFium cutting what it reads.
+
+**Residual**: none.
+
+**Boxes**: 50 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="block/alpha_steps/reference_0001.png" width="480"> | <img src="block/alpha_steps/result%23page_0001.verified.png" width="480"> |
+
 
 ## block/anonymous
 
@@ -213,6 +379,27 @@ than 144px is a line count changing, which is a different bug from this one.
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0002 · SSIM 1.0000** |
 | <img src="block/anonymous/reference_0001.png" width="480"> | <img src="block/anonymous/result%23page_0001.verified.png" width="480"> |
+
+
+## block/anonymous_inherit
+
+# What an anonymous block inherits
+
+The text beside a block is in a box of its own, which inherits what the container has. It took the
+initial value of `text-indent`, `text-align-last` and `visibility`.
+
+- **`#indent`** indents the first line of the container only, not the text after the block.
+- **`#last`, `#hidden` and `#lineheight`** are the others.
+- **`#flex` and `#flexlast`** make the text a flex item, and each item is indented.
+- **`#table` to `#rowhide`** make it a cell.
+- **`#width`** sizes a float by it.
+
+**Boxes**: 31 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="block/anonymous_inherit/reference_0001.png" width="480"> | <img src="block/anonymous_inherit/result%23page_0001.verified.png" width="480"> |
 
 
 ## block/aspect_ratio
@@ -256,6 +443,100 @@ where the self-collapsing bug showed.
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
 | <img src="block/aspect_ratio/reference_0001.png" width="480"> | <img src="block/aspect_ratio/result%23page_0001.verified.png" width="480"> |
+
+
+## block/aspect_ratio_content
+
+# An aspect ratio with content taller than it allows
+
+An `aspect-ratio` set the height of a box whatever was in it, so content hung out of the bottom. The
+ratio's height is a least height, but only while `height` and `min-height` are both `auto` and
+`overflow` is `visible`.
+
+The blue bar after each box is where flow resumes.
+
+- **`#fits` and `#grows`** are the two cases.
+- **`#hidden` to `#min`, `#minpct` and `#clip`** switch the content's part off, with `overflow` or
+  with any `min-height` that was written, `0` included. **`#max`, `#maxratio` and `#maxpct`** cap it.
+- **`#padded`, `#sized` and `#height`** are the box model, and a declared `height`, which leaves the
+  ratio nothing to do.
+- **`#margins`, `#marginfits`, `#trailing` and `#trailmin`** have margins at the ends of the content,
+  which stay inside.
+- **`#float`, `#contains`, `#text` and `#empty`** have a float, which counts only in a box that
+  contains its floats, then text, then nothing.
+- **`#floated` to `#columnitem`** are the box itself floated, positioned and as a flex item.
+- **`#percent` and `#percentfits`** have a child with a percentage height, which is of the ratio's
+  height even where the content makes the box taller.
+- **`#flexbox` and `#flexrow` to `#flexcolumntall`** are a flex container with a ratio. Its items are
+  aligned and grow in the height the ratio gives it.
+- **`#minloose` and `#heightloose`** have a percentage with nothing to be of. The `min-height` still
+  switches the content's part off.
+
+**Boxes**: 191 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="block/aspect_ratio_content/reference_0001.png" width="480"> | <img src="block/aspect_ratio_content/result%23page_0001.verified.png" width="480"> |
+
+
+## block/aspect_ratio_limits
+
+# The limits on a width taken from an aspect-ratio
+
+`block/aspect_ratio_width` has the ordinary cases. These are the limits, and the boxes placed by rules
+of their own.
+
+- **`#minpercent` and `#maxpercentwidth`** are percentages of the container.
+- **`#words` to `#wordsinline`** are the least width, which is the longest word. `min-width: auto` is
+  the same as none, and a `max-width` beats it.
+- **`#max` to `#maxfloat`** are a `max-height` or a `min-height` with no height. A block stops at the
+  width the limit gives. A float is as wide as its content, held to the same.
+- **`#cell`** is a cell, which ignores the property.
+- **`#padded` to `#paddedauto`** are the height out of a width, under each `box-sizing`.
+- **`#minwide` to `#maxdeclared`** are more of those limits, with padding, with `margin: auto`, with a
+  word wider than the limit allows, and in percentages.
+- **`#floatpadded` and `#floatpercent`** are padded floats.
+- **`#absolutepercent` to `#absolutecentre`** are absolute boxes. With an offset on all four sides the
+  width is taken from the sides and the height from the ratio.
+- **`#inlinepercent` to `#shrinkpadded`** are inline-blocks, and floats round such a box.
+
+**Boxes**: 133 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="block/aspect_ratio_limits/reference_0001.png" width="480"> | <img src="block/aspect_ratio_limits/result%23page_0001.verified.png" width="480"> |
+
+
+## block/aspect_ratio_width
+
+# The width an aspect-ratio takes from a height
+
+`block/aspect_ratio` is the height out of a width. With a `height` and no `width` it goes the other
+way, and such a box filled its container.
+
+- **`#plain` to `#margin`** are a block. What it does not fill goes to its margins, so `auto` centres
+  it, as it does a box stopped by a `max-width`.
+- **`#padded` and `#sized`** are the box the ratio is of, which is the one `box-sizing` names.
+- **`#max` to `#minheight`** are the limits. Those on the height are applied before the ratio and those
+  on the width after.
+- **`#wide`** hangs out of its container and **`#both`** has a width, so there is nothing to take.
+- **`#percent` and `#loose`** are a percentage height, with and without something to be of.
+- **`#word` to `#childauto`** are the least width, the longest word in the box. An `overflow` or any
+  `min-width` turns it off.
+- **`#floated` to `#absoluteall`** are floats, inline-blocks and absolute boxes. An offset at each end
+  gives a height too, but only where the width is not settled the same way.
+- **`#item` to `#columnstart`** are flex items, and **`#shrink` and `#cell`** what sizes itself from one.
+- **`#minonly` to `#maxonlyfloat`** have no height, only a limit on one. It still bounds the width.
+- **`#flexbox` to `#aligned`** are other kinds of block, and **`#floatfree`** has only the ratio.
+
+**Boxes**: 135 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="block/aspect_ratio_width/reference_0001.png" width="480"> | <img src="block/aspect_ratio_width/result%23page_0001.verified.png" width="480"> |
 
 
 ## block/auto_margins
@@ -499,7 +780,7 @@ and it is the same cause `block/border_styles` records for its own mixed row.
 
 | Reference (Chrome) | Krilla.Html |
 | --- | --- |
-| **Page 1** | **Page 1. AE 0.0009 · SSIM 0.9990** |
+| **Page 1** | **Page 1. AE 0.0008 · SSIM 0.9993** |
 | <img src="block/bevelled_borders/reference_0001.png" width="480"> | <img src="block/bevelled_borders/result%23page_0001.verified.png" width="480"> |
 
 
@@ -525,11 +806,11 @@ Rounded corners, on a background alone and on a border, circular and elliptical,
 clamped. They were painted square before, which is one of the more visible gaps left — a rounded
 card is ordinary markup rather than a flourish.
 
-Pixel-identical to Chrome, and that is a consequence of one decision. A quarter arc is drawn as a
-cubic bezier with its control points 0.5522847498 of the way along each tangent, which is the
-standard circle constant and what every renderer uses, browsers included. Matching the browser's
-CONSTRUCTION is what makes the pixels agree; a more accurate arc would agree less. That is the same
-lesson `ListMarkers` records about stroking a circle rather than filling an annulus.
+Pixel-identical, and that is a consequence of drawing the corner the way Chromium does. A quarter circle
+is cut into several curves, more for a larger radius, and a ring of even width is stroked along its middle
+rather than filled between two contours. This said that one cubic for the whole corner was what a browser
+draws. PDFium flattens each curve on its own, and with one of them the corner was out by up to 8 levels.
+`CornerCurve` has the numbers.
 
 Five rows, each measuring something the others cannot:
 
@@ -551,11 +832,12 @@ Radii are read from the four longhands rather than from the shorthand, because t
 the shorthand into them — which also means the shorthand's own syntax, up to eight values split by
 a slash, never has to be parsed here.
 
-One limit, and it is reported rather than silent: a radius is honoured on the background always,
-and on a border only where the border is painted as one ring, which needs every edge solid and
-every edge the same colour. Anything else falls back to four mitred trapezia, which have square
-corners — so the fill underneath is rounded and the frame over it is not, and `UnsupportedCss` says
-so.
+One limit, and it is reported rather than silent: a dashed, dotted or double edge does not follow the
+curve. `block/border_radius_sides` has the edges that differ in colour or width.
+
+**Residual**: none. `#bordered` used to be out by up to nine levels. Under a border that hides it the background
+is filled only as far as the middle of the border, so none of it shows at the outer edge.
+`block/rounded_backgrounds` measures that.
 
 What to look at: the corners of `#pill` and `#bordered`. A `#pill` with circular ends of different
 sizes is the clamp applied per side rather than to the box.
@@ -564,7 +846,7 @@ sizes is the clamp applied per side rather than to the box.
 
 | Reference (Chrome) | Krilla.Html |
 | --- | --- |
-| **Page 1** | **Page 1. AE 0.0005 · SSIM 1.0000** |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
 | <img src="block/border_radius/reference_0001.png" width="480"> | <img src="block/border_radius/result%23page_0001.verified.png" width="480"> |
 
 
@@ -609,24 +891,30 @@ identical: the clip is reached only when a radius is actually asked for.
 | `#thick` | Radius under the border width, so the inner corner comes to a point |
 | `#groove` | Two bands per side, each a ring of its own |
 
+## How far a side reaches
+
+A curved corner reaches further in than its side is wide. With nothing on the side beside it, that part belongs
+to the bordered side as well, so the clip runs on along its diagonals past the inner corners. It stops where the
+curves do. Reaching across the box, it left a faint line of the left side's colour round the right-hand corners of
+`#one`.
+
+The background and the border are drawn together inside one rounded clip here, no border hiding the
+background's edge all the way round. `block/rounded_backgrounds` measures that.
+
 ## Residual
 
-SSIM 0.9988, and every border-coloured differing pixel is a thin seam at a corner transition —
-roughly a pixel wide, where Chromium carries one colour a fraction further around the arc than the
-outer-to-inner diagonal puts it. It is the same mechanism `block/bevelled_borders` records: two
-antialiased fills meeting on a diagonal do not composite to full coverage, and the corner is where
-that shows. The rest of the difference is sub-pixel glyph antialiasing in the six lines of text.
+SSIM 0.9996. Half of what differs is letters in another third of a pixel, PDFium cutting the widths of the
+glyphs to whole numbers. The other half is a seam a pixel wide where two sides meet: two antialiased fills on a
+diagonal do not add up to full coverage, as `block/bevelled_borders` records.
 
-This is the one place in the corpus where a rounded border is not pixel-exact, and it is why the
-report narrowed to **patterned** edges rather than disappearing: a dashed, dotted or double edge is
-stroked along its own centre line and deliberately runs past the corner, so there is no corner there
-for a radius to curve at all.
+A dashed, dotted or double side with a radius is still reported. It is drawn along its own centre line and does
+not follow the curve.
 
 **Boxes**: 8 matched, worst offset 0.00px, worst size 0.00px.
 
 | Reference (Chrome) | Krilla.Html |
 | --- | --- |
-| **Page 1** | **Page 1. AE 0.0019 · SSIM 0.9988** |
+| **Page 1** | **Page 1. AE 0.0017 · SSIM 0.9996** |
 | <img src="block/border_radius_sides/reference_0001.png" width="480"> | <img src="block/border_radius_sides/result%23page_0001.verified.png" width="480"> |
 
 
@@ -664,28 +952,50 @@ side — so the trapezium's purpose, joining two colours cleanly on a diagonal, 
 `#mixed` is what keeps the two paths honest: three patterned edges and one solid on the same box,
 so the solid edge still mitres while the others do not.
 
-**Residual**: SSIM 0.9995, and it is confined to the VERTICAL dotted edges. Every horizontal edge in
-the scenario is exact — dashes and dots alike, corner to corner, at both widths — and the dots on
-`#dotted`'s left and right sides are not.
+Three patterned edges that differ, as in `#mixed`, are each cut on the diagonal where they meet.
+`block/patterned_corners` measures that, and `block/dot_fitting` how dots fill a side. The dots of a vertical edge
+used to be the residual here. They are fitted in whole pixels, with what is left over at the ends.
 
-A horizontal dotted edge fits its pattern into the whole side, corner to corner, and the flush rule
-above reproduces it exactly. A vertical one does not: on a 30px box Chromium's left edge carries
-five dots at a pitch of 6.25 starting a pixel below the top corner, where the same rule applied to
-the full side gives six at 5.4. It is a different construction rather than an offset — probed at
-four heights, with and without adjacent horizontal borders, and no inset of the side reproduces it.
-The end of such an edge carries a solid square that no dot in the sequence accounts for, which is
-the shape of Blink filling a rect at each endpoint of a dashed line and dashing between them.
+**Residual**: 49 pixels, SSIM 0.9999. 40 are where a double border meets another side: the inner line of each side
+runs on to the outer edge here and stops at the inner line of the next side there. The rest are one level.
 
-What to look at: dash and dot SIZE and spacing along the HORIZONTAL edges, which should match
-exactly. A difference there is a real regression; a difference on a left or right dotted edge is
-the residual above.
+What to look at: dash and dot size and spacing along every edge, which should match exactly.
 
 **Boxes**: 7 matched, worst offset 0.00px, worst size 0.00px.
 
 | Reference (Chrome) | Krilla.Html |
 | --- | --- |
-| **Page 1** | **Page 1. AE 0.0002 · SSIM 0.9995** |
+| **Page 1** | **Page 1. AE 0.0001 · SSIM 0.9999** |
 | <img src="block/border_styles/reference_0001.png" width="480"> | <img src="block/border_styles/result%23page_0001.verified.png" width="480"> |
+
+
+## block/border_widths
+
+# Border widths that are not whole pixels
+
+A browser rounds the width of a border down to a whole pixel, but to no less than one where it is more
+than nothing. So `1pt`, which is 1.33px, is 1px, and `0.2px` is 1px as well. These were kept as they were
+written, so a table ruled in points had blurred lines and every box in it was a fraction out.
+
+Each letter is one width: `a` 0.5px, `b` 0.2px, `c` 1.5px, `d` 1pt, `e` 0.75pt, `f` 0.5pt, `g` 2.25pt,
+`h` 1.9px, `i` 0.1em, `j` 2.99px, `k` thin, `l` 1.5pt and `m` 0.04px. After it:
+
+- nothing is a border on a block, and **`s`** one on a span;
+- **`x`** is a collapsed table, where a rule is rounded before it is halved;
+- **`o`** is an outline, whose offset is cut to a whole pixel too, towards zero.
+
+**`#spacing`** and **`#pad`** are the control: `border-spacing` and padding are not rounded. **`#radius`**
+is a rounded border, **`#neg`** an outline inside the box, and **`#decor`** the thickness of an
+underline, which is rounded to the nearest instead.
+
+A `calc()` in the `border` shorthand is not here. AngleSharp drops the declaration.
+
+**Boxes**: 229 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="block/border_widths/reference_0001.png" width="480"> | <img src="block/border_widths/result%23page_0001.verified.png" width="480"> |
 
 
 ## block/box_model
@@ -797,6 +1107,32 @@ What to look at: `#mixed` at 480px. A frame-wide box there is the calc falling b
 | <img src="block/calc/reference_0001.png" width="480"> | <img src="block/calc/result%23page_0001.verified.png" width="480"> |
 
 
+## block/context_margins
+
+A box with a formatting context of its own keeps its children's margins inside it, at both ends (CSS
+2.1 §8.3.1). Everything here is a 17px block with `margin: 5px 0 9px` in a box that is therefore 31px
+tall, where an ordinary block would be 17.
+
+- **Rows 1 to 7** are the ways to get a context: a float, `overflow: hidden`, an inline-block, an
+  absolute box, a flex item, a caption and a cell. The red block in rows 2 and 5 is where flow
+  resumes: straight after the box, the margins having been spent inside it.
+- **Row 7** also centres one cell against a taller one, which centres the margins with the block.
+- **Row 8** is an ordinary block, whose margins still collapse out through it.
+- **Row 9** nests one ordinary block, whose margins collapse with its child's and then stop.
+- **Row 10** gives the box margins of its own, which do not collapse with its child's.
+- **Row 11** is an empty one between two margins. A box without a context would collapse through
+  itself and let its own two margins join.
+- **Rows 12 and 13** end on an empty block, whose margins collapse through it and stop at the edge.
+- **Row 14** clamps the height, which counts the margins before the limit is applied.
+
+**Boxes**: 61 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="block/context_margins/reference_0001.png" width="480"> | <img src="block/context_margins/result%23page_0001.verified.png" width="480"> |
+
+
 ## block/counters
 
 # block/counters
@@ -864,6 +1200,36 @@ numbered 1, 20, 21, with the middle one setting the counter it also incremented.
 | <img src="block/counters/reference_0001.png" width="480"> | <img src="block/counters/result%23page_0001.verified.png" width="480"> |
 
 
+## block/counter_scope
+
+# How long a counter lasts
+
+A counter lasts for the element that made it, what is in that, and what comes after it in the same parent. It
+ended with the element that made it here, so a numbered heading after another started again at nothing.
+
+- **`#sib` and `#sibe`** number an `h5` by the `h4` before it, which is what the rule is for.
+- **`#auto` and `#autod`** have no `counter-reset` at all. An increment makes a counter where there is none, and
+  that one ends with its parent as well.
+- **`#twice` and `#two`** reset one again beside the first, which starts it over and does not put a second in it.
+- **`#nest`, `#nesta`, `#ol` and `#deep`** reset one inside the element that has it, which does.
+- **`#set`** has a `counter-set` with nothing to set.
+- **`#bef` to `#noc`** change it in a `::before` or an `::after`. That is over at the end of the element, and
+  nothing happens at all where the pseudo-element has no `content`.
+- **`#img`, `#br` and `#svg`** count. **`#wbr`** and **`#none`** do not, the second being `display: none`.
+  **`#hid`** and **`#abs`** do.
+
+`b::before` shows the counter with `counters()`, which gives 0 where there is none.
+
+**Residual**: none.
+
+**Boxes**: 105 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="block/counter_scope/reference_0001.png" width="480"> | <img src="block/counter_scope/result%23page_0001.verified.png" width="480"> |
+
+
 ## block/counter_styles
 
 # block/counter_styles
@@ -899,6 +1265,100 @@ the marker left the text.
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
 | <img src="block/counter_styles/reference_0001.png" width="480"> | <img src="block/counter_styles/result%23page_0001.verified.png" width="480"> |
+
+
+## block/dashed_borders
+
+# Dashed borders from 1px to 5px
+
+- **`#d1w` to `#d5s`** are one box for each width, at three sizes: `w` is wide, `n` is 37px and `s` is
+  4px. A dash is twice the width with a gap of the width, except under 3px, where it is three widths
+  with a gap of two. The gap is then adjusted until a whole number of dashes fits.
+- **`#one` and `#short`** have a border on one side.
+- **`#span`** is a dashed border on an inline element, which was drawn solid.
+- **`#nostyle` and `#init`** ask for a border and give it no style, which is no border. `initial` was
+  taken for a style.
+- **`#hr` to `#hrd`** are rules with a border of the author's. An `<hr>` is grey in a browser, by a rule
+  of the user-agent sheet, so `border: 1px solid` on one is grey and not black. One inside coloured text
+  is grey as well.
+
+**Residual**: 46 pixels, none by more than one level. Chromium fills each dash as a rectangle and this
+engine strokes one dashed line. The lengths in the two PDFs are the same.
+
+**Boxes**: 53 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0001 · SSIM 1.0000** |
+| <img src="block/dashed_borders/reference_0001.png" width="480"> | <img src="block/dashed_borders/result%23page_0001.verified.png" width="480"> |
+
+
+## block/dotted_borders
+
+# Dotted borders with round dots
+
+A dot is square up to 3px across and round above that. Each `#d` is one width from 4px to 12px.
+
+Three things about how Chromium draws them had to be copied:
+
+- Each dot is a filled circle. The usual way to ask a PDF for dots is a line of dashes with no length and
+  a round cap, and PDFium makes such a dash a tenth of a pixel long, so every dot was that much further
+  out than the one before.
+- A circle is made of many short curves, by the rule `CornerCurve` has. PDFium draws a curve as straight
+  lines and may be half a pixel out, so a circle made of four is visibly less round.
+- The dots are a hundredth of a pixel nearer to each other than an even spacing comes to.
+
+**Residual**: 30 pixels, none by more than one level.
+
+**Boxes**: 14 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="block/dotted_borders/reference_0001.png" width="480"> | <img src="block/dotted_borders/result%23page_0001.verified.png" width="480"> |
+
+
+## block/dot_fitting
+
+# Dots and dashes along every length
+
+Each row is a border on the left and a rule of a collapsed table beside it, 40 to 51 pixels long, in dots and
+then dashes of 1, 2 and 3 pixels.
+
+A square dot and the space after it are both as wide as the border, in whole pixels. What the length leaves over
+goes to the ends, a pixel at a time and not always the same way: at 1px the first dot is longer, at 2px it is
+the first or the last space that is shorter or longer, and at 3px either. The table in `PdfPainter.SquareDots`
+is what these rows gave. Dashes are fitted by their spaces instead, which are all alike.
+
+**Residual**: 71 pixels, all by one level.
+
+**Boxes**: 506 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0001 · SSIM 1.0000** |
+| <img src="block/dot_fitting/reference_0001.png" width="480"> | <img src="block/dot_fitting/result%23page_0001.verified.png" width="480"> |
+
+
+## block/empty_items
+
+# List items and blocks with nothing in them
+
+- **`#liempty` to `#liinside`, and `#li`,** are items with nothing, white space, or an empty `<b>`.
+  The marker makes them a line tall, 18px. They had no height, and the next item was drawn on top.
+- **`#lifirst`** has a block after the empty element, and the marker goes on that block's line.
+- **`#divspace` to `#divmark`** are blocks. White space alone is nothing at all, so the margins of all
+  three collapse through.
+- **`#cellspace`** is a cell with a space in it under `empty-cells: hide`.
+
+The pixels that differ are the edges of bullets, by up to 4 levels.
+
+**Boxes**: 49 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0002 · SSIM 1.0000** |
+| <img src="block/empty_items/reference_0001.png" width="480"> | <img src="block/empty_items/result%23page_0001.verified.png" width="480"> |
 
 
 ## block/generated
@@ -954,6 +1414,57 @@ What to look at: the red `note` chip in `#styled`, and the quotation marks in `#
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
 | <img src="block/generated/reference_0001.png" width="480"> | <img src="block/generated/result%23page_0001.verified.png" width="480"> |
+
+
+## block/generated_boxes
+
+# A `::before` or `::after` that is a box of its own
+
+One with any `display` but `inline`, or with a `position` or a `float`, is laid out as an element with the
+same style would be. It was put in the line with the text whatever it said, unless it was a block in a block.
+
+- **`#abs` to `#badge`** are absolute, against the cell and against the element they belong to. **`#line`**,
+  **`#over`** and **`#under`** are stretched between offsets, the last under the text by its `z-index`, and
+  **`#arrow`** is nothing but a border.
+- **`#li`, `#num` and `#td`** are in a list item and in a table cell, `#num` with a counter it adds to.
+- **`#flex` to `#flexa`**, **`#fxt`** and **`#fxb`** are in a flex container, where one in flow is an item and
+  an absolute one is not.
+- **`#fl` to `#fli`**, **`#fla`** and **`#cnt`** float, from a block and from a `span`.
+- **`#ib` to `#ibr`** are inline-blocks. **`#ifl`** and **`#itb`** are an inline flex container and an inline
+  table, **`#tb`** is the table that ends floats, and **`#cell`** a lone cell.
+- **`#ibb` and `#ibba`** are blocks in a `span`.
+- **`#wid`, `#shr` and `#neg`** are about how wide an absolute one is and where it goes with no offset.
+- **`#ow` and `#owr`** have an `overflow` round them, which clips the second only.
+- **`#both` and `#bothr`** have a `position` on the element and the same one on its `::before`. The two agree
+  in every value and the second is still positioned: what counts is that a rule for it says so.
+
+**Residual**: none.
+
+**Boxes**: 111 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="block/generated_boxes/reference_0001.png" width="480"> | <img src="block/generated_boxes/result%23page_0001.verified.png" width="480"> |
+
+
+## block/generated_media
+
+# Generated content under a media query
+
+A `::before` or an `::after` whose rule is inside `@media print` or `@media screen`. A PDF is print, so
+the first kind applies and the second does not.
+
+AngleSharp answers for a pseudo-element with the device the document was opened on, which is a screen,
+and so it was the other way round: `#print` and `#box` had nothing generated, and `#screen` did. The
+style of the element itself was always asked for with the right one.
+
+**Boxes**: 8 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="block/generated_media/reference_0001.png" width="480"> | <img src="block/generated_media/result%23page_0001.verified.png" width="480"> |
 
 
 ## block/gradients
@@ -1093,10 +1604,10 @@ therefore leaves a band along the top and the left, which is what makes a box lo
 Pixel-identical to Chrome, and exact on all 8 boxes — which is expected rather than lucky, since
 nothing here moves a box.
 
-The clip is doing real work rather than tidying up: the offset copy of the padding box hangs OUT of
-it on the far side, and under the non-zero winding rule the region outside the outer contour but
-inside the inner one comes out filled. Without the clip the shadow leaks past the box's own edge in
-exactly the direction it was offset.
+The clip is doing real work rather than tidying up: what is filled is everything outside the offset copy, a
+pixel past the padding box on every side. Filling only up to the padding box is the same on a square box and
+leaves a faint ring on a rounded one, its edge being antialiased twice. `inline/shadows` and `image/rounded` show
+that.
 
 What to look at: which EDGES carry a band, and whether the band starts at the border's inner edge.
 Bands on the wrong sides is the offset's sign; a band starting at the box's outer edge is the border
@@ -1108,6 +1619,144 @@ box being used where the padding box belongs.
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
 | <img src="block/inset_shadow/reference_0001.png" width="480"> | <img src="block/inset_shadow/result%23page_0001.verified.png" width="480"> |
+
+
+## block/inside_markers
+
+# Where an inside marker goes
+
+At the start of the line's content, wherever that is. It was always drawn at the edge of the item.
+
+- **`#narrow`, `#two`, `#decimal`, `#indent` and `#image`** have no room for the word after the
+  marker, which keeps the first line for itself. In **`#two`** there is a shorter word that fits.
+- **`#nowrap`** does not wrap, so the word stays.
+- **`#beside`, `#besidewide`, `#floated` and `#floateddecimal`** are beside a float.
+- **`#intrinsic` and `#least`** size the list by its content.
+- **`#indented` to `#right`** have an indent, or are aligned, and the marker goes along.
+- **`#alone` and `#aloneright`** have a word wider than the list on the second line. Text that does
+  not fit starts at the edge however it is aligned.
+- **`#emptycentre` and `#emptyfloat`** have no content.
+- **`#outcentre` and `#outfloat`** are `outside` markers. A float moves one and an alignment does not.
+
+The pixels that differ are the edges of bullets, by up to 4 levels.
+
+**Boxes**: 103 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0003 · SSIM 1.0000** |
+| <img src="block/inside_markers/reference_0001.png" width="480"> | <img src="block/inside_markers/result%23page_0001.verified.png" width="480"> |
+
+
+## block/inside_marker_blocks
+
+# An inside marker before a block
+
+An `inside` marker is the first thing on the first line of its item. Where the item starts with a block
+there is no such line, so the marker gets one of its own, above. It was drawn beside the block.
+
+- **`#p` to `#flex`** start with a block of one kind or another, with margins, floats and nested lists.
+- **`#text` to `#textcentre`** have text first and share its line.
+- **`#shrink` to `#shrinktext`** are lists sized by their content.
+- **`#justify` to `#justifyspacedec`** stretch the gap after a number but not after a bullet, whose
+  gap is not a space.
+- **`#aloneright` to `#brdec`** leave the marker alone on its line. The space after a number is dropped
+  there like any other at the end of a line.
+- **`#emptyright` to `#emptybdec`** have nothing in them.
+
+The pixels that differ are the edges of bullets, by up to 4 levels.
+
+**Boxes**: 240 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0006 · SSIM 1.0000** |
+| <img src="block/inside_marker_blocks/reference_0001.png" width="480"> | <img src="block/inside_marker_blocks/result%23page_0001.verified.png" width="480"> |
+| **Page 2** | **Page 2. AE 0.0000 · SSIM 1.0000** |
+| <img src="block/inside_marker_blocks/reference_0002.png" width="480"> | <img src="block/inside_marker_blocks/result%23page_0002.verified.png" width="480"> |
+
+
+## block/inside_marker_text
+
+# An inside marker and the text after it
+
+The marker of a numbered list is text and takes part in the line like the rest.
+
+- **`#narrows` to `#righttextt`** have a string for a marker, with a space at its end and without.
+  Without one it is stuck to the word after it.
+- **`#pre` to `#prerightu`** preserve white space.
+- **`#last` to `#lastspaceu`** stretch the last line.
+- **`#spaced` to `#transformg`** space out letters and words, which a number follows and a bullet does
+  not.
+- **`#imageright` to `#imageoutempty`** have an image for a marker. An empty item is as tall as it.
+- **`#nowrap` to `#nowraps`** may not wrap.
+- **`#before` to `#wbru`** start with generated content, larger or raised text, or a break.
+- **`#comment` to `#clear`** start with a block, or with what comes to nothing.
+- **`#minimum` and `#minimumu`** have the least width there is.
+
+The pixels that differ are the edges of bullets and of the raised digits, by up to 7 levels.
+
+**Boxes**: 236 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0004 · SSIM 1.0000** |
+| <img src="block/inside_marker_text/reference_0001.png" width="480"> | <img src="block/inside_marker_text/result%23page_0001.verified.png" width="480"> |
+| **Page 2** | **Page 2. AE 0.0001 · SSIM 1.0000** |
+| <img src="block/inside_marker_text/reference_0002.png" width="480"> | <img src="block/inside_marker_text/result%23page_0002.verified.png" width="480"> |
+
+
+## block/limited_height_margins
+
+# A last child's margin, when a limit sets the height
+
+A box's bottom margin joins its last child's only when its height is its content's (CSS 2.1 §8.3.1).
+`min-height` and `max-height` were not looked at, so a margin stopped by either got out anyway.
+
+Each row is a 17px block with a 9px margin in a box, and the red bar is where flow resumes.
+
+- **Rows 1 to 5** raise `min-height`. The margin escapes until the limit is more than 17px, and after
+  that is gone: it is not added inside the box either, whose height is the limit.
+- **Rows 6 to 10** lower `max-height`, the same way.
+- **Row 11** has both, and **rows 12 to 15** give the box a margin of its own, which it keeps.
+- **Rows 16 and 17** add padding. Under the child it stops the margin by itself.
+- **Rows 18, 19 and 22** are limits that change nothing, or half a pixel.
+- **Rows 20 and 21** have an `aspect-ratio`, which stops the margin even where it asks for exactly
+  the content's height.
+- **Rows 23 to 25** nest a box inside the limited one and the other way round.
+- **Rows 26 and 27** hold an empty block, whose two margins collapse through it.
+
+**Boxes**: 113 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="block/limited_height_margins/reference_0001.png" width="480"> | <img src="block/limited_height_margins/result%23page_0001.verified.png" width="480"> |
+
+
+## block/limited_widths
+
+# A minimum or maximum beside a declared width
+
+`min-width` and `max-width` were ignored beside a `width` when a parent was sized by its content, so
+the parent was as wide as the declaration.
+
+- **`#plain` to `#padded`** are blocks in a float. A percentage limit counts for nothing while the
+  parent is being sized, and applies afterwards.
+- **`#image` to `#flexitem`** are the other boxes that can have one.
+- **`#cellmax` to `#cellnarrow`, `#cellmaxword` and `#cellminwide`** are table cells. A cell is no
+  narrower than its longest word.
+- **`#incell` and `#incellmin`** are inside a cell, **`#absolute`** and **`#table`** in and on others.
+- **`#percentwidth` and `#percentmin`** have a percentage for the width itself.
+- **`#fixedcell` and `#fixedmax`** are the fixed layout, where a cell's `max-width` counts and its
+  `min-width` does not.
+
+**Boxes**: 120 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="block/limited_widths/reference_0001.png" width="480"> | <img src="block/limited_widths/result%23page_0001.verified.png" width="480"> |
 
 
 ## block/list_image
@@ -1138,9 +1787,8 @@ The two placements differ only in the advance they take, and both numbers were m
 a square here. So the fallback is on the RESOLVED image rather than on the declaration, which is
 also what makes the counter style worth keeping in the box tree at all.
 
-An item whose entire content is a block has no line here to hang a marker from, and keeps the
-counter marker it would have had. That is a limitation rather than a rule: a browser puts the marker
-on the first line wherever it is, including inside a nested block.
+An item that starts with a block has its marker beside the first line in that block, which
+`block/marker_images` measures.
 
 **Residual**: SSIM 0.9999, and every differing pixel is a glyph edge or the antialiasing of the
 disc in `#symbol` — the marker positions and the item heights are exact.
@@ -1297,6 +1945,104 @@ its own height. The bottom margin escapes the same way.
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
 | <img src="block/margin_collapse_parent/reference_0001.png" width="480"> | <img src="block/margin_collapse_parent/result%23page_0001.verified.png" width="480"> |
+
+
+## block/marker_images
+
+# A marker image beside a block
+
+An `outside` `list-style-image` was not drawn on an item that starts with a block, there being no line in
+the item itself for it to hang from. Here the image is 32px tall, twice the height of the text.
+
+A browser lays the marker out on a line of its own, with the image standing on the baseline, and puts
+that line beside the item's first one so that the two baselines meet. Where the marker reaches higher it
+is the content that moves down, so an item with 16px text is 36px tall.
+
+- **`#text` to `#lipad`** are what the item can start with. In **`#h`** the first block has no line, and it
+  stays where it is while the one after it moves down.
+- **`#empty`, `#none`, `#abs` and `#hr`** have nothing for the image to stand beside, and it makes a line.
+- **`#table` to `#flex`** start with something that is not an ordinary block. **`#ulsame`** has two images
+  side by side, the inner item's and the outer one's.
+- **`#float` and `#floatdiv`** start with a float, which does not move the image.
+- **`#in`** is an `inside` image, and **`#center` to `#minh`** are the item's own properties.
+
+**Boxes**: 167 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="block/marker_images/reference_0001.png" width="480"> | <img src="block/marker_images/result%23page_0001.verified.png" width="480"> |
+
+
+## block/marker_images_floats
+
+# Markers beside a float
+
+An `outside` marker is moved by a float beside its line, but only by a float written BEFORE the item. One
+inside the item moves the text and leaves the marker where it was.
+
+`i` is an 8px image and `n` a number. After that:
+
+- **`in`**, **`indiv`** and **`midin`** have the float in the item, and nothing moves.
+- **`out`** to **`bfc`** have it before the list, 30px wide, and the marker goes with the text.
+- **`w`** to **`wtable`** have one 60px wide, which reaches past the list's own padding.
+- **`outpad`**, **`wpad`** and **`wdivpad`** have padding that puts the first line below the float, and
+  **`outs`** and **`wsmall`** a float that ends part of the way down it. What counts is whether the float
+  reaches the top of the marker's own line.
+- **`wover`** is an item with `overflow: hidden`, which goes beside the float whole.
+
+The rest are about inheritance: **`#nestnone`** to **`#nestol`** are lists inside an item with an image,
+and only `list-style` or `list-style-image` on the inner one gets rid of it.
+
+**Boxes**: 294 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="block/marker_images_floats/reference_0001.png" width="480"> | <img src="block/marker_images_floats/result%23page_0001.verified.png" width="480"> |
+
+
+## block/marker_images_small
+
+# A small marker image beside a block
+
+`block/marker_images` with an image 8px square, which is lower than the text beside it. Nothing moves
+down, and what is measured is where the image goes: with its bottom edge on the first baseline in the
+item, however deep that is and whatever the size of the text there.
+
+An item with nothing in it (**`#empty`**) is still a line tall.
+
+**Boxes**: 112 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="block/marker_images_small/reference_0001.png" width="480"> | <img src="block/marker_images_small/result%23page_0001.verified.png" width="480"> |
+
+
+## block/marker_images_words
+
+# A marker image that pushes the text down
+
+An outside marker image that reaches higher than the first line pushes that line down. A float that the line
+is beside is drawn as much lower. The lines after the first are laid out as though it had not moved, so
+the second is not beside a 20px float that ends below its top.
+
+- **`#m1` to `#n5`** have floats at the start of the text and in it, of several heights.
+- **`#m5` and `#m6`** have one that the first word does not fit beside. The line goes under it, and only the
+  line is pushed. **`#li9`** is the same with a wider one, and **`#li8`** has one that does fit.
+- **`#m7` to `#m9`** have the text in a block, and that block is what moves, with everything in it.
+- **`#li7`**, **`#li2`** and **`#ul0`** have a number inside the item and a bullet outside it, which push nothing.
+- **`#k1` to `#k3`** have an absolute box and an empty element in front of a word that goes down.
+
+The pixels that differ are the edges of two bullets, by up to 4 levels.
+
+**Boxes**: 168 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="block/marker_images_words/reference_0001.png" width="480"> | <img src="block/marker_images_words/result%23page_0001.verified.png" width="480"> |
 
 
 ## block/max_width
@@ -1485,6 +2231,32 @@ What to look at: the position of `#neighbour`. If it has moved, the outline is t
 | <img src="block/outline/reference_0001.png" width="480"> | <img src="block/outline/result%23page_0001.verified.png" width="480"> |
 
 
+## block/outline_order
+
+# Outlines over what comes after
+
+An outline is painted after all the content around it. It was painted with its own box, so the
+background of the next one covered it.
+
+- **`#sibling` to `#two`** are over a sibling, a child and text, and one over the other.
+- **`#float` to `#floatedtext`** and **`#float2`** have floats.
+- **`#relafter` to `#transform`** have boxes that are painted later still, which cover it.
+- **`#overflow` to `#overflowin`** clip. A box does not clip its own.
+- **`#ib` to `#visiblein`** are on other kinds of box, or hidden ones.
+- **`#radius`, `#radiusbig` and `#radiusin`** follow the rounded corners.
+- **`#fract` and `#fractoff`** have a width and an offset with a fraction, which are rounded down.
+- **`#inner`, `#text` and `#big`** are inside the box. One gets no further than the middle.
+
+The pixels that differ are the bullets in `#li`, by up to 4 levels, and the rounded corners, by 1.
+
+**Boxes**: 221 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="block/outline_order/reference_0001.png" width="480"> | <img src="block/outline_order/result%23page_0001.verified.png" width="480"> |
+
+
 ## block/overflow_hidden
 
 # block/overflow_hidden
@@ -1555,6 +2327,59 @@ float phase losing its.
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0003 · SSIM 1.0000** |
 | <img src="block/overflow_paint/reference_0001.png" width="480"> | <img src="block/overflow_paint/result%23page_0001.verified.png" width="480"> |
+
+
+## block/overflow_positioned
+
+# What `overflow` clips when the content paints apart
+
+A positioned box, and one with a transform, is painted after the rest of the page rather than inside
+the box holding it, and a float in a phase of its own. The clip around it has to go with it, and did
+not: every green box here hung out of its frame.
+
+- **Rows 1 to 6** are clipped to the 100x30 box: a relative child, a float, a float one level down, a
+  relative float, a relative inline-block, and a transformed child.
+- **Row 7** is an absolute box whose containing block is the clipping box, so it is clipped.
+- **Row 8** is the exception. The clipping box is static and the containing block is outside it, so
+  the clip is not on the way from one to the other and the box shows whole.
+- **Row 9** has one of each: clipped by the 80px box that contains it, and not by the static one
+  between them.
+- **Row 10** is clipped by two boxes, and **row 11** at the padding edge.
+- **`body`** has `overflow: hidden` and a height the rows overflow. Nothing is lost: with none on the
+  root element that value belongs to the page, and the body box clips nothing.
+
+**Boxes**: 39 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="block/overflow_positioned/reference_0001.png" width="480"> | <img src="block/overflow_positioned/result%23page_0001.verified.png" width="480"> |
+
+
+## block/patterned_corners
+
+# Where two dashed or dotted edges meet
+
+Two edges that are alike both paint the corner. Two that differ are each cut on the diagonal.
+
+- **`#dr`, `#or`, `#or2`, `#dd1` and `#dd2`** have edges in three colours. **`#dw`** and **`#od`** have two widths
+  as well, and **`#do`** a dashed edge beside a dotted one.
+- **`#da` to `#oa6`** are translucent and all of one colour, in both patterns and several widths. The border is
+  painted opaque and faded as one, or the corners would be painted twice and come out darker.
+- **`#ds`, `#dsr` and `#in`** have a solid or an inset edge beside a dashed one. The dashed edge is not cut, and
+  the other is painted over it.
+- **`#dn` and `#dl`** have a side with no border, where there is nothing to cut.
+- **`#bg`** has a background, **`#inl`** is an inline element and **`#hr`** a rule.
+
+**Residual**: 22 pixels. 8 are the two corners of `#dsr` where solid edges of one colour meet, by 22 levels: the
+edges are drawn apart here and as one shape there. The rest are one level.
+
+**Boxes**: 54 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="block/patterned_corners/reference_0001.png" width="480"> | <img src="block/patterned_corners/result%23page_0001.verified.png" width="480"> |
 
 
 ## block/percentage_width
@@ -1632,6 +2457,52 @@ Exact on all 32 boxes, and all three pages are pixel-identical.
 | <img src="block/percent_height/reference_0003.png" width="480"> | <img src="block/percent_height/result%23page_0003.verified.png" width="480"> |
 
 
+## block/percent_height_flow
+
+# What follows a box with a percentage height
+
+A box with nothing in it and `height: 50%` was taken for one with no height when its margins were
+worked out, so the next box was drawn on top of it. An image's percentage height was ignored.
+
+- **`#empty` and `#margins`** are the fault: one empty box, and two with margins between them.
+- **`#loose` and `#loosemin`** have nothing for the percentage to be of. The box really has no height
+  then, and its margins do collapse through it.
+- **`#min` and `#zero`** are a `min-height`, and `0%`.
+- **`#nested` and `#nestedloose`** chain one percentage to another, and break the chain.
+- **`#image` to `#imagepadded`** are an image: block and inline, with nothing to be of, with a width
+  of its own, limited by `max-width`, and with padding inside its box.
+- **`#tables`** has three tables, each filling the cell of the one outside it.
+
+**Boxes**: 71 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="block/percent_height_flow/reference_0001.png" width="480"> | <img src="block/percent_height_flow/result%23page_0001.verified.png" width="480"> |
+
+
+## block/percent_limits
+
+# A percentage limit on a box sized by its content
+
+`max-width: 50%` and `min-width: 50%` did nothing on such a box. The percentage is of the container, as
+everywhere.
+
+- **`#fmax` to `#fbox`** are on a float: the two limits, both with a margin, one with padding, and one
+  with `border-box`.
+- **`#imax` to `#ibox`** are the same on an inline-block, **`#tmax` to `#tbox`** on an inline-table and
+  **`#xmax` to `#xbox`** on an inline-flex.
+- **`#amax` to `#abox`** are on an absolute box, **`#almax` to `#albox`** on one with a `left`, and
+  **`#armax` to `#arbox`** on one between a `left` and a `right`.
+
+**Boxes**: 128 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="block/percent_limits/reference_0001.png" width="480"> | <img src="block/percent_limits/result%23page_0001.verified.png" width="480"> |
+
+
 ## block/pseudo_block
 
 # block/pseudo_block
@@ -1696,13 +2567,41 @@ height, and the position of everything below.
 | <img src="block/pseudo_block/reference_0001.png" width="480"> | <img src="block/pseudo_block/result%23page_0001.verified.png" width="480"> |
 
 
+## block/rounded_backgrounds
+
+# A background under a rounded border
+
+A background filled out to the edge of its box shows through where a rounded border covers half a pixel. A
+browser keeps it from there.
+
+- **`#r4` to `#r8`** have a border that hides the background all the way round, in five widths. It is filled only
+  as far as the middle of that border. So are **`#btn`** to **`#sh`**, **`#small`**, **`#big`**, **`#one`** and
+  **`#wid`**, and a gradient or an image (**`#grad`**, **`#img`**, **`#imgc`**).
+- **`#trans`** has a border that does not hide it, and **`#side`** a border on one side only. The background goes
+  to the edge, and the two are drawn together inside one rounded clip.
+- **`#nor`** has no radius, and nothing changes.
+- **`#clipp` and `#clipc`** say where the background ends themselves.
+- **`#inl`** is an inline element, and its background does go to the outer edge.
+- **`#two` and `#bev`** have edges of two colours.
+
+**Residual**: 1,907 pixels. 1,512 are the gradient, by no more than two levels. 135, 139 and 62 are where two
+edges of different colours or widths meet in `#two`, `#bev` and `#side`, by up to 19, and the rest are one level.
+
+**Boxes**: 59 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0022 · SSIM 1.0000** |
+| <img src="block/rounded_backgrounds/reference_0001.png" width="480"> | <img src="block/rounded_backgrounds/result%23page_0001.verified.png" width="480"> |
+
+
 ## block/shadows
 
 # block/shadows
 
 `text-shadow` and `box-shadow`, both of which were reported and neither painted. Geometry is exact —
-a shadow changes no box — and the page reads SSIM 0.9985 with no pixel differing by more than two of
-255, the residual being antialiasing on the rounded corner of `#rounded`.
+a shadow changes no box — and the page reads SSIM 1.0000. One pixel
+differs, by one level.
 
 **Offsets only. No blur, and no spread.** Those are two different limits with two different causes,
 and the second was found here rather than reasoned about:
@@ -1723,21 +2622,77 @@ and the second was found here rather than reasoned about:
 written first ends up on top — the reverse of the order they appear in, and invisible until two of
 them overlap, which is the only time anyone writes two.
 
-`#translucent` is why this scenario found a second feature. A shadow is behind the box that casts it
-INCLUDING behind its own background, so a translucent background shows the shadow through — and
-`rgba()` was not honoured at all. `background-color` and `color` now carry their alpha, which
+`#translucent` is why this scenario found a second feature: `rgba()` was not honoured at all.
+`background-color` and `color` now carry their alpha, which
 `Krilla.Color` cannot hold: krilla models opacity as a fill property rather than as a fourth channel,
-so the alpha travels alongside. Every other colour property is still drawn opaque and is reported.
+so the alpha travels alongside. So does the alpha of every other colour, which `block/translucent` measures.
 
-What to look at: the green band under `#translucent`, which should show through the panel rather than
-stopping at its edge.
+What to look at: the green band beside `#translucent`, which should stop at the panel's edge. This
+said for a long time that it should show through the panel, and the page read 0.9985 for it. CSS clips
+an outer shadow to outside the border box, and `block/shadow_clip` measures that.
 
 **Boxes**: 8 matched, worst offset 0.00px, worst size 0.00px.
 
 | Reference (Chrome) | Krilla.Html |
 | --- | --- |
-| **Page 1** | **Page 1. AE 0.0057 · SSIM 0.9985** |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
 | <img src="block/shadows/reference_0001.png" width="480"> | <img src="block/shadows/result%23page_0001.verified.png" width="480"> |
+
+
+## block/shadow_clip
+
+# An outer shadow is never under its own box
+
+An outer `box-shadow` was drawn as a whole rectangle and the box painted over it. Under a box with no
+background, or a translucent one, the shadow showed through. CSS clips it to outside the border box.
+
+- **`#clear`, `#translucent` and `#opaque`** are the three kinds of background. Only the last one
+  looks the same either way.
+- **`#border` to `#dashed`** are the other places it showed: inside a border, through a translucent
+  one, and through the gaps of a dashed one.
+- **`#radius`, `#radiusfill`, `#radiushalf` and `#ellipse`** cut the shadow to a curve.
+- **`#far`, `#back`, `#two` and `#layers`** are the offset, which may take the shadow clear of the
+  box, and more than one shadow.
+- **`#text`, `#table`, `#cell`, `#float` and `#moved`** are other boxes that cast one.
+- **`#clipped`** is the odd one. Under an opaque background colour Chromium cuts the shadow one pixel
+  inside the border box, to hide the seam. It does so even where `background-clip` keeps that colour
+  away from the edge, and the pixel shows.
+- **`#fraction`, `#fractionfill` and `#half`** put the box or the offset between two pixels. The box
+  is snapped before the shadow is moved.
+
+Geometry is exact. What is left of the pixels is antialiasing along the curves and the rotated edge,
+at most 7 of 255.
+
+**Boxes**: 65 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0002 · SSIM 1.0000** |
+| <img src="block/shadow_clip/reference_0001.png" width="480"> | <img src="block/shadow_clip/result%23page_0001.verified.png" width="480"> |
+
+
+## block/shrink_padding
+
+# Percentage padding on a box sized by its content
+
+A percentage padding was measured as nothing, and then taken out of the width that gave. The content
+was left too little room and wrapped.
+
+- **`#float`, `#inline`, `#absolute`, `#item` and `#column`** are the boxes sized that way. The
+  padding goes round the content.
+- **`#itemgrown`** is flexed, so its padding comes out of a width already settled.
+- **`#declared` and `#sized`** declare a width, under each `box-sizing`.
+- **`#narrow` and `#max`** have less room than the content and the padding want.
+- **`#nested`** has the padding on a child. The float does not know its own width yet when it measures
+  that, so the padding does count as nothing there and the words wrap.
+- **`#one`** is padded on one side.
+
+**Boxes**: 32 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="block/shrink_padding/reference_0001.png" width="480"> | <img src="block/shrink_padding/result%23page_0001.verified.png" width="480"> |
 
 
 ## block/transform
@@ -1837,17 +2792,16 @@ this it is a different colour entirely, so a property that lost its alpha is unm
   side of them and are painted from a list of their own. They needed the alpha carried through that
   list as well as through the cells' styles.
 
-**Residual**: SSIM 1.0000, and the `AE` is high and means nothing — the same situation
-`block/gradients` records. Almost every pixel in the scenario is a translucent colour composited
-over a backdrop, and this engine and the browser round that composite differently by ONE of 255
-across large flat areas. `AE` counts any nonzero difference, so a scenario that is visually exact
-reports a large one.
+**Residual**: SSIM 1.0000. Two things are left. The top and the right of `#sides` are out by one level:
+Chromium paints a border of several alphas as groups inside groups, which rounds more than once. On its
+corner diagonals two antialiased trapezia meet and composite to more than either alpha, the same shortfall
+`block/bevelled_borders` records: 24 pixels, by up to 44 levels. The grid lines of the table used to be a third,
+overlapping where they cross. `table/collapse_crossings` measures that.
 
-Two places differ by more than that, both of them constructions rather than colours: twenty-four
-pixels on `#sides`' corner diagonals, where two antialiased trapezia meet and composite to more
-than either alpha — the same shortfall `block/bevelled_borders` records — and the junctions of the
-table's grid lines, where the crossing lines deliberately overlap so that no corner is left
-unpainted.
+Every translucent pixel here used to be out by one of 255, which was put down to the two engines rounding a
+composite differently. They do not. Chromium keeps an alpha as one of 255 steps and writes it to four
+decimals, so `0.5` is written as `.502`, and PDFium cuts what it reads down to a step. Written as `0.5`
+it came out one step lower.
 
 What to look at: whether each row's colour is the browser's colour at all. A row that comes out
 saturated is its alpha being dropped; a row that comes out too dark is an alpha applied twice.
@@ -1856,7 +2810,7 @@ saturated is its alpha being dropped; a row that comes out too dark is an alpha 
 
 | Reference (Chrome) | Krilla.Html |
 | --- | --- |
-| **Page 1** | **Page 1. AE 0.0112 · SSIM 1.0000** |
+| **Page 1** | **Page 1. AE 0.0026 · SSIM 1.0000** |
 | <img src="block/translucent/reference_0001.png" width="480"> | <img src="block/translucent/result%23page_0001.verified.png" width="480"> |
 
 
@@ -1932,6 +2886,36 @@ as `display: none`. If `#child` disappears, the check has been put on the box in
 | <img src="block/visibility/reference_0001.png" width="480"> | <img src="block/visibility/result%23page_0001.verified.png" width="480"> |
 
 
+## flex/absolute_static
+
+# Where a flex container leaves an absolute child
+
+An absolute child is not a flex item, and with no offsets it still goes where one would: aligned by
+the container as though it were the only item in it (CSS Flexbox §4.1). It used to go to the corner
+of the content box whatever the container said.
+
+- **`#start` to `#evenly`** are the values of `justify-content` and `align-items`. With one item,
+  `space-between` is `flex-start`, and `space-around` and `space-evenly` are `center`.
+- **`#self` and `#selfend`** take `align-self` over the container's `align-items`.
+- **`#rrev` to `#colrev`** and the three `#wrap` rows turn the axes. `align-content` reaches nothing.
+- **`#margins` and `#mend`** align the MARGIN box, and **`#mauto`** shows an auto margin to be zero.
+- **`#big` to `#bigbetween`** are larger than the container. The negative space is still shared, so
+  a centred one hangs out at both ends.
+- **`#left` and `#top`** give one offset, and the other axis keeps its alignment.
+- **`#items`** has a real item in it, which changes nothing.
+- **`#pad`** aligns in the content box, and **`#rel`** in a container that is not the containing block.
+- **`#grow` and `#least`** align in the height the container ends up with, which is not known until
+  its items have been laid out.
+- **`#float`** moves the whole container afterwards.
+
+**Boxes**: 66 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="flex/absolute_static/reference_0001.png" width="480"> | <img src="flex/absolute_static/result%23page_0001.verified.png" width="480"> |
+
+
 ## flex/align
 
 # flex/align
@@ -1962,6 +2946,59 @@ auto margins that outrank all of them. Geometry-exact on all 24 boxes and pixel-
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
 | <img src="flex/align/reference_0001.png" width="480"> | <img src="flex/align/result%23page_0001.verified.png" width="480"> |
+
+
+## flex/aspect_ratio
+
+# aspect-ratio on a flex item
+
+- **`#word` and `#basis`** are a row item with a height. Its width comes from it, and it is no
+  narrower than its longest word.
+- **`#stretch`** is stretched across a container with a height, and that height counts as its own. In
+  **`#stretchmin`** the container has only a `min-height`, and it does not. Nor does it in
+  **`#start`**, which is not stretched, or **`#wrap`**, where the line could have been any height.
+- **`#shrink` to `#shrinkzero`** are squeezed. The width the ratio gives is a floor until a
+  `min-width` is written.
+- **`#max` to `#width`** are the limits and a declared width.
+- **`#columnmin` to `#columnwidth`** are a column, where the ratio decides the cross size of an item
+  that is not stretched.
+
+**Boxes**: 53 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="flex/aspect_ratio/reference_0001.png" width="480"> | <img src="flex/aspect_ratio/result%23page_0001.verified.png" width="480"> |
+
+
+## flex/automatic_minimum
+
+# How far a flex item can be squeezed
+
+The least size of an item is that of its content, or its declared size where that is smaller. In a
+column the content was not measured when a height was declared, so such an item did not shrink.
+
+- **`#declared` to `#ratio`** declare a height, on items with no content, less content than that, and
+  content of several kinds. A picture keeps the height it declares.
+- **`#basis`, `#minimum` and `#none`** are a `flex-basis`, a `min-height` and `flex-shrink: 0`.
+- **`#hidden`, `#hiddenauto` and `#row`** clip. Nothing holds up an item with an `overflow`, on either
+  axis, and **`#rowvisible`** is the same row without one.
+- **`#zero` to `#grown`** grow from a basis, past the height that was declared.
+- **`#limit`** is squeezed by a `max-height`.
+- **`#percent` to `#percentdefinite`** have a percentage inside an item that has been grown or shrunk.
+  It is of the final height where the container has one, or where the item declared one. Otherwise
+  the item's height is not one a percentage can be of.
+- **`#growncentre` and `#grownend`** put a flex container in such an item. It aligns its own items in
+  that height all the same.
+- **`#lines` to `#linesmaximum`** are wrapped lines in a container with a height. They share the room
+  out first, and items are stretched to the result.
+
+**Boxes**: 138 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="flex/automatic_minimum/reference_0001.png" width="480"> | <img src="flex/automatic_minimum/result%23page_0001.verified.png" width="480"> |
 
 
 ## flex/basic
@@ -2011,7 +3048,7 @@ exact.
 
 | Reference (Chrome) | Krilla.Html |
 | --- | --- |
-| **Page 1** | **Page 1. AE 0.0000 · SSIM 0.9996** |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
 | <img src="flex/basic/reference_0001.png" width="480"> | <img src="flex/basic/result%23page_0001.verified.png" width="480"> |
 
 
@@ -2086,6 +3123,62 @@ content, which is the branch that worked.
 | <img src="flex/direction/reference_0001.png" width="480"> | <img src="flex/direction/result%23page_0001.verified.png" width="480"> |
 
 
+## flex/image_sizes
+
+# Images and boxes that shrink, or are limited, in a flex container
+
+- **`#dmax` to `#dwrapauto`** are blocks in a column. A limit counts on the width a stretch gives, and
+  a wrapping column sizes them by their content first.
+- **`#ishrinkrow` to `#ishrinkcolh`** are images squeezed. The other side follows the ratio when it is
+  not declared.
+- **`#ibasisrow` to `#ibasisheight`** have a `flex-basis`.
+- **`#ipercenth` to `#imaxpercent`** have percentages, and `#irowratio` to `#icolfit` an `aspect-ratio`
+  or an `object-fit`.
+- **`#isvgcolstart` to `#isvgsized`, and `#vrow` to `#vfloat`,** are drawings. One with only a
+  `viewBox` takes all the room there is and does not shrink below it.
+- **`#vsvg`** is written into the document, and does shrink.
+
+The pixels that differ are one edge in `#vrowmin`, which falls on half a pixel and is rounded the
+other way.
+
+**Boxes**: 198 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="flex/image_sizes/reference_0001.png" width="480"> | <img src="flex/image_sizes/result%23page_0001.verified.png" width="480"> |
+| **Page 2** | **Page 2. AE 0.0001 · SSIM 0.9993** |
+| <img src="flex/image_sizes/reference_0002.png" width="480"> | <img src="flex/image_sizes/result%23page_0002.verified.png" width="480"> |
+
+
+## flex/image_stretch
+
+# An image stretched in a flex container
+
+An image stretched to the width of a column keeps its proportions. It kept its own height instead,
+190x32 where a browser has 190x95.
+
+- **`#col` to `#colratio`** are the stretch with a height on the container, on the image, and limits,
+  padding, margins and an `aspect-ratio`.
+- **`#colstart` to `#colauto`** are not stretched, and `#colself` is by its own `align-self`.
+- **`#colgrow` to `#colnoshrink`** grow and shrink as well.
+- **`#coltext` to `#colfloat`** have a second item, and are sized by their content.
+- **`#colwrap`** wraps. The line is as wide as the image and is stretched afterwards, and the height
+  does not follow.
+- **`#row` to `#rowbasis`** are the other direction. The width follows when the container's height is
+  definite, and not from a taller neighbour or a `min-height`.
+- **`#svgcol` and `#svgrow`** are drawings with a ratio and no size.
+
+**Boxes**: 140 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="flex/image_stretch/reference_0001.png" width="480"> | <img src="flex/image_stretch/result%23page_0001.verified.png" width="480"> |
+| **Page 2** | **Page 2. AE 0.0000 · SSIM 1.0000** |
+| <img src="flex/image_stretch/reference_0002.png" width="480"> | <img src="flex/image_stretch/result%23page_0002.verified.png" width="480"> |
+
+
 ## flex/justify
 
 # flex/justify
@@ -2124,6 +3217,38 @@ puts 40 at each edge and 80 between, and `space-evenly` puts 60 everywhere.
 | <img src="flex/justify/reference_0001.png" width="480"> | <img src="flex/justify/result%23page_0001.verified.png" width="480"> |
 
 
+## flex/min_height
+
+# min-height and max-height on a flex container
+
+Items were aligned in the height the content came to, and the limits were applied to the container
+afterwards. So `min-height: 60px` with `align-items: center`, which is how a banner is centred, left
+the item at the top.
+
+- **`#centre` to `#baseline`** are the four alignments, and **`#small` to `#loose`** the ways the
+  limit can be given or come to nothing.
+- **`#column` to `#columnreverse`** are the main axis of a column. An item can grow into the room, and
+  a reversed one starts from its end.
+- **`#wrap` to `#wrapone`** are lines, which share the room out before anything is stretched.
+- **`#max` to `#maxwrap`** are the other limit. A row's items are aligned in it and a column's are
+  shrunk or wrapped to it.
+- **`#both`** has a minimum above its maximum, and the minimum wins.
+- **`#inline` to `#absolute`** are the same container placed in other ways.
+- **`#child` to `#childgrow`** have a percentage inside. A `min-height` is not a height for one to be
+  of, and nor is what an item grows to. An item stretched across a row is.
+- **`#margins`, `#text` and `#static`** are an auto margin, bare text and an absolute child.
+
+Geometry is exact. `#maxstretch` differs in pixels: Chromium lays its stretched item out 30px tall and
+prints it 50px tall, so its printer disagrees with its own layout.
+
+**Boxes**: 158 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0007 · SSIM 0.9992** |
+| <img src="flex/min_height/reference_0001.png" width="480"> | <img src="flex/min_height/result%23page_0001.verified.png" width="480"> |
+
+
 ## flex/min_size
 
 # flex/min_size
@@ -2155,15 +3280,15 @@ default disturbed nothing.
   is short, so this row shrinks to its share and wraps and the floor never fires — which is what
   says the rule is about unbreakable content rather than about text in general.
 
-**Residual**: SSIM 0.9994 on 993 pixels, all of them inside the two overflowing words in `#floored`
-and `#released`. Sub-pixel glyph positioning, the same cause as `text/kerning`, and not a geometry
-difference: all 17 boxes are exact.
+It was at SSIM 0.9994, on 993 pixels inside the two overflowing words in `#floored` and `#released`, and
+that was put down to sub-pixel glyph positioning. It was paint order: an item is painted whole, so the
+background of the next one goes over the word. `flex/paint_order` measures that, and this is identical.
 
 **Boxes**: 17 matched, worst offset 0.00px, worst size 0.00px.
 
 | Reference (Chrome) | Krilla.Html |
 | --- | --- |
-| **Page 1** | **Page 1. AE 0.0012 · SSIM 0.9994** |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
 | <img src="flex/min_size/reference_0001.png" width="480"> | <img src="flex/min_size/result%23page_0001.verified.png" width="480"> |
 
 
@@ -2208,6 +3333,73 @@ scenario cannot tell them apart. Recorded in the todo.
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0001 · SSIM 1.0000** |
 | <img src="flex/nested/reference_0001.png" width="480"> | <img src="flex/nested/result%23page_0001.verified.png" width="480"> |
+
+
+## flex/paint_order
+
+# Flex items over one another
+
+Each item is painted whole before the next, as an inline-block is. They were painted in phases, so the
+text of one was over the background of the next.
+
+- **`#text` to `#order`** overlap by overflowing, by a margin, and in the order `order` gives.
+- **`#sib` and `#sibafter`** are blocks beside a flex container, where the phases do apply.
+- **`#float` and `#floatin`** have a float outside and inside.
+- **`#nested` to `#inlineflex`** have a flex container in an item, a moved box, bare text, a column, an
+  item that clips, and an inline-flex.
+
+**Boxes**: 66 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="flex/paint_order/reference_0001.png" width="480"> | <img src="flex/paint_order/result%23page_0001.verified.png" width="480"> |
+
+
+## flex/ratio_basis
+
+# Growing, shrinking and a flex-basis with an aspect ratio
+
+- **`#dbasis` to `#dgrowstretch`** are blocks with a ratio in a column. An item that is not stretched
+  takes its width from the height it was flexed to.
+- **`#igrow` to `#iwrapgrowstart`** are images.
+- **`#zero` to `#two`** have a `flex-basis` below the height of their content, in a column with no
+  height. They are raised to their content.
+- **`#ratioshort` to `#ratiowordhidden`** put limits, padding and a long word against the ratio.
+
+Two rows were measured and left out, because the browser's printed page disagrees with its own layout
+there: a `flex-basis: 10px` with `overflow: hidden` or `min-height: 0` is 10px tall in its layout and
+36px on paper. This engine agrees with the layout.
+
+**Boxes**: 87 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="flex/ratio_basis/reference_0001.png" width="480"> | <img src="flex/ratio_basis/result%23page_0001.verified.png" width="480"> |
+
+
+## flex/table_items
+
+# A table as a flex item
+
+It takes the width and the height the container gives it. It kept its own, whatever `flex` said.
+
+- **`#plain` to `#maxw`** are in a row: they grow, shrink, and have a width, margins and limits.
+- **`#col` to `#colh`** are in a column, stretched across it or not.
+- **`#absboth` to `#absstatic`** are absolute tables, which are not stretched between two offsets.
+- **`#iflex`** is in an inline-flex.
+
+In `#shrink`, `#noshrink` and `#two` one letter each differs. PDFium cuts the widths in the PDF written here
+down to whole numbers, which leaves some letters a hundredth of a pixel to the left, and it draws those a
+third of a pixel over. `text/kerning` has the whole of it.
+
+**Boxes**: 240 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0002 · SSIM 1.0000** |
+| <img src="flex/table_items/reference_0001.png" width="480"> | <img src="flex/table_items/result%23page_0001.verified.png" width="480"> |
 
 
 ## flex/wrap
@@ -2279,6 +3471,67 @@ pixels rather than only in the geometry.
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0001 · SSIM 1.0000** |
 | <img src="float/basic/reference_0001.png" width="480"> | <img src="float/basic/result%23page_0001.verified.png" width="480"> |
+
+
+## float/beside
+
+# A table or a formatting context beside a float
+
+A table was drawn over the float. It goes beside it, as a box with an `overflow` does, and below it
+when it does not fit.
+
+- **`#table` to `#rightwide`** are tables with and without a width. A percentage is of the container.
+- **`#margin` to `#autoleft`** have margins, which are measured from the container, with the float
+  inside them.
+- **`#caption`** has one, **`#below`** starts part of the way down the float, and **`#cleared`** is
+  below it whatever its size.
+- **`#hidden` to `#almost`** are the same with an `overflow` box, and its padding and limits.
+- **`#flex` to `#hr`** are the other boxes that go beside: a flex container, an image, and a rule,
+  which has `overflow: hidden` in a browser's own sheet.
+- **`#stairs` and `#stairsfixed`** are beside two floats of different widths.
+- **`#margins` to `#wrappedfits`** have a top margin. When the box moves down, its margin stops
+  collapsing with its parent's.
+- **`#centred` and `#rightalign`** are aligned in what the float leaves.
+- **`#ratio` and `#ratiotall`** have an `aspect-ratio`, and **`#two`** is three tables in a row.
+
+The pixels that differ are the edges of one bullet, by up to 4 levels.
+
+**Boxes**: 243 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="float/beside/reference_0001.png" width="480"> | <img src="float/beside/result%23page_0001.verified.png" width="480"> |
+| **Page 2** | **Page 2. AE 0.0000 · SSIM 1.0000** |
+| <img src="float/beside/reference_0002.png" width="480"> | <img src="float/beside/result%23page_0002.verified.png" width="480"> |
+
+
+## float/beside_margins
+
+# Margins beside a float
+
+What `float/beside` leaves out, all identical to the browser's pixels.
+
+- **`#mrfit` to `#mlover`** have a margin on one side that fits, or does not.
+- **`#autoright` to `#autopast`** have an `auto` margin on the other, which takes what is left.
+- **`#negative` to `#negativefit`** have a negative margin, which counts as nothing here.
+- **`#hr` to `#hrauto`** are rules. One with `overflow: visible` lies under the float.
+- **`#inside` to `#insidehidden`** have the float in the same block as the box, and **`#wrappedpad`
+  to `#wrappedsecond`** have it outside. The box's top margin leaves through its parent's only while
+  the box fits where that margin puts it.
+- **`#previous` and `#previousfits`** follow a paragraph's bottom margin.
+- **`#emptyafter` to `#empty`** have no height, which does not excuse them.
+- **`#imagemargin` to `#tablefull`** are images and tables with percentages and limits.
+- **`#three` to `#heighttaller`** are beside several floats, where the height decides as well.
+
+**Boxes**: 182 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="float/beside_margins/reference_0001.png" width="480"> | <img src="float/beside_margins/result%23page_0001.verified.png" width="480"> |
+| **Page 2** | **Page 2. AE 0.0000 · SSIM 1.0000** |
+| <img src="float/beside_margins/reference_0002.png" width="480"> | <img src="float/beside_margins/result%23page_0002.verified.png" width="480"> |
 
 
 ## float/clear
@@ -2393,6 +3646,243 @@ Exact on all 34 boxes and pixel-identical.
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0001 · SSIM 1.0000** |
 | <img src="float/clearance/reference_0001.png" width="480"> | <img src="float/clearance/result%23page_0001.verified.png" width="480"> |
+
+
+## float/context_margins
+
+# The margins of a box beside a float
+
+A box with an `overflow` goes beside a float. Its margins were taken out of the room that was left, on
+both sides, and it was not moved by the left one.
+
+A margin on the side of the float is measured from the container, and the float is inside it. So it
+does nothing until it reaches past the float.
+
+- **`#plain` to `#negative`** are that margin: none, less than the float, more, and below zero.
+- **`#far` and `#both`** are the margin on the other side, which does come out of the width.
+- **`#auto`** is nothing.
+- **`#right` to `#rightnegative`** are the same with the float on the right.
+- **`#ratio` and `#padded`** are a box that does not fill the room, and one with padding.
+
+**Boxes**: 38 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="float/context_margins/reference_0001.png" width="480"> | <img src="float/context_margins/result%23page_0001.verified.png" width="480"> |
+
+
+## float/flow_position
+
+# Where a float starts, and one with no height
+
+- **`#after`** follows a box with a bottom margin and starts below that margin. It started at the
+  box's bottom edge, which for a float after a paragraph is a whole margin too high.
+- **`#between`** is the same with a box after it, and `#next` shows the two margins around the float
+  still collapsing into the larger.
+- **`#escaping`** is ahead of the first child of a box whose margin leaves through the top. That
+  margin has already moved the box and is not added again.
+- **`#empty`** has no height and is still placed beside the float before it. A range with no extent
+  overlaps nothing, so it went to the edge as though the line were clear. **`#second`** is beside
+  the same float rather than beside `#empty`, which takes up no room, and **`#unmoved`** agrees.
+- **`#right`** is that on the other side, and **`#dropped`** has no room beside the float and goes
+  below it, empty or not.
+- **`#cancelled`** has a height and a margin that cancels it. The MARGIN box is what is placed.
+
+**Boxes**: 27 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="float/flow_position/reference_0001.png" width="480"> | <img src="float/flow_position/result%23page_0001.verified.png" width="480"> |
+
+
+## float/full_width
+
+# A float as wide as its container, or wider
+
+- **`#closed` and `#closedbr`** leave no room, and everything is below, a line with nothing but a
+  `<wbr>` included.
+- **`#overwide` to `#overempty`** have a float wider than the container, which is the same.
+- **`#order`** has three floats. The second does not fit beside the first and drops, and the third,
+  which would fit higher up, starts no higher than the second.
+
+**Boxes**: 27 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="float/full_width/reference_0001.png" width="480"> | <img src="float/full_width/result%23page_0001.verified.png" width="480"> |
+
+
+## float/in_paragraph
+
+# A float in the middle of a paragraph
+
+A float starts no higher than the line it was written on. It started at the top of the paragraph, with
+the text above it wrapped around it.
+
+It goes beside its own line if there is room for it next to what is on the line already. Otherwise it goes
+under that line, and the text after it stays on the line as long as it fits.
+
+- **`#w4` to `#w120`** are floats of those widths after `one two `, which leaves 40px. The space before a
+  float does not count, so 43px fits. **`#b43_9` to `#b45`** are either side of that.
+- **`#p92` to `#p126`** have the same float in paragraphs of those widths. A word that no longer fits goes
+  down, and the float stays.
+- **`#nosp`** has the space after the float. **`#r30`**, **`#h40`** and **`#h10`** are on the right, taller, and
+  shorter than the line.
+- **`#two` to `#droplr`** have two of them. Once one has gone under the line, every later one on that line does.
+- **`#margin` to `#neg2`** have margins, and are measured with them. One that comes to no width fits always.
+- **`#clear` to `#clearn`** have `clear`. One that has to pass a float beside the same line goes under it.
+- **`#center` to `#justify`** are aligned in what the float leaves.
+
+**Boxes**: 337 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="float/in_paragraph/reference_0001.png" width="480"> | <img src="float/in_paragraph/result%23page_0001.verified.png" width="480"> |
+
+
+## float/in_paragraph_edges
+
+# What is next to a float in a line
+
+- **`#op15` and `#op43`** have an element that opens after the float, which does not count.
+- **`#twof3`** and **`#absf4`** have another float and an absolute box between the float and the end of its
+  element. The end still counts.
+- **`#holc33` and `#holc34`** and **`#hs33` to `#clsp4`** are either side of the width that is left.
+- **`#neg50` and `#neg54`** have an element that ends with a negative margin.
+- **`#sub1`, `#comma35` and `#comma36`** have a letter straight after the element.
+- **`#spc43` to `#spd44`** have two spaces around it, and **`#imgs4`** a picture before it.
+- **`#lead2`** and **`#lead9`** start a line with one inside an element.
+- **`#empty1`** has nothing but a float in the paragraph.
+- **`#wbr` and `#shy`** have one next to a `<wbr>` and a soft hyphen.
+- **`#openc` to `#fopenf`** have it at the start of an element with nothing, a space, an empty element or a second
+  float after it.
+- **`#dopen` and `#dopenw`** are after a dash and in a word.
+- **`#closep`** has an element that ends before it.
+- **`#cen`, `#ind`, `#jus` and `#va`** are centred, have a negative indent, are justified, and have a `<sup>`.
+
+**Boxes**: 275 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="float/in_paragraph_edges/reference_0001.png" width="480"> | <img src="float/in_paragraph_edges/result%23page_0001.verified.png" width="480"> |
+
+
+## float/in_paragraph_elements
+
+# A float in a word and in an element
+
+- **`#inword` to `#first2`** and **`#eword` to `#eword3`** have the float inside a word. No line can break
+  there, so if the word does not fit beside the float they both go down.
+- **`#span` to `#ein`** have it in an element, some with padding. Padding that closes the element right after
+  the float has to fit beside it as well: `#e3` does and `#e4` does not.
+- **`#open` to `#opendw`** and **`#nestb`** have it at the start of an element. A line that breaks in front of
+  the element takes the float down with it.
+- **`#wordd`** has one in a word that is too wide for what is left.
+- **`#hollow` to `#hollow3`** have nothing else in the element.
+- **`#img` to `#imgb`** have a picture before and after.
+- **`#nest3` to `#hol4`** are 3px and 4px floats where 3px is what is left, with two elements that end
+  together, a space in front of the end and behind the float, an empty element, and a padded empty element.
+  A space or an element after the float is not part of the sum.
+- **`#holb22` and `#holb24`** have a padded empty element after the float.
+
+**Boxes**: 287 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="float/in_paragraph_elements/reference_0001.png" width="480"> | <img src="float/in_paragraph_elements/result%23page_0001.verified.png" width="480"> |
+
+
+## float/in_paragraph_lines
+
+# What the lines do around a float in them
+
+- **`#justr`** is justified beside a float on the right.
+- **`#br` to `#brd`** have a `<br>` before the float, straight after it, and after one that has gone down.
+  Straight after a `<br>` the float begins a line, and goes in before any of its words.
+- **`#indent` and `#indent2`** and **`#ind53` and `#ind54`** count the indent.
+- **`#end` to `#endd`** end with a float. The paragraph is as tall as its lines, and the float hangs out.
+- **`#ws` to `#pre2`** and **`#ell`** have other values of `white-space`. A space that is preserved does count
+  where it is before a float.
+- **`#big`, `#big2` and `#tall`** have a taller word on the line. A float beside the line starts at its top,
+  and one that goes under it starts at its bottom.
+- **`#long` to `#long4`** and **`#above` to `#above3`** have a word that fits beside no float.
+- **`#dash` and `#dashd`** have the float after a dash, and **`#nwin`** and **`#nwin2`** where a line may not break.
+- **`#pct`** has a width in percent. **`#zero` and `#zeroh`** have no width and no height, and nothing goes
+  round them.
+- **`#r5`** has two floats before the line and one in it, and **`#clr4`** clears a side with nothing on it.
+
+**Boxes**: 267 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="float/in_paragraph_lines/reference_0001.png" width="480"> | <img src="float/in_paragraph_lines/result%23page_0001.verified.png" width="480"> |
+
+
+## float/in_paragraph_sizes
+
+# Boxes with a float in their text
+
+- **`#m0` to `#m9`** are sized by their content. A float counts on the line it was written on, and a `<br>` ends
+  that line. In `#m9` the second float clears the first, so the widths of the two are not added up.
+- **`#c1` and `#c2`** are cells, the second as narrow as it can be.
+- **`#d1` to `#d8`** and **`#bi`** have blocks after the text. A float hanging out of the text is beside those,
+  and a box with `overflow` contains it.
+- **`#r1`** and **`#r2`** have the float in an element with a position and one with `opacity`. It moves and fades
+  with the element.
+- **`#fl`**, **`#ibin`**, **`#ibf`** and **`#jn`** are in a flex item and next to an inline-block.
+- **`#two2`, `#sec`, `#neg3`, `#blk2` and `#lh`** have more lines, a second paragraph, a negative margin at the top,
+  a float before the text, and a tall line.
+- **`#ff`** has a float in a float.
+- **`#brf`** has one on either side of a `<br>`.
+- **`#osp` and `#osp3`** have a space after it in the element it starts.
+
+The one letter that differs, in `#r2`, is a third of a pixel to the left, for the reason `text/justify_preserved`
+gives.
+
+**Boxes**: 321 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0001 · SSIM 1.0000** |
+| <img src="float/in_paragraph_sizes/reference_0001.png" width="480"> | <img src="float/in_paragraph_sizes/result%23page_0001.verified.png" width="480"> |
+
+
+## float/line_descends
+
+# A line that does not fit beside a float
+
+A line goes into the first gap beside the floats that it fits by width and by height. A first word
+too wide for the gap was left there, sticking out of it.
+
+- **`#tall` to `#tallfont`** fit by width and not by height, in one of the steps two floats make.
+- **`#first` to `#stairs`** are too wide, on either side and between two floats.
+- **`#nowrap` and `#pre`** do not wrap, and stay. That is asked of the block: **`#nowrapspan`** has it
+  on an element inside, and moves.
+- **`#breakword` to `#breakwide`** may be cut, and are cut beside the float rather than moved.
+- **`#indent`, `#padded` and `#inside`** count the indent and the padding, and a float in the middle
+  of the paragraph.
+- **`#brfirst` to `#para`** have a line before the one that moves, and that one stays where it is.
+- **`#li`** has an `inside` marker, which keeps a line of its own beside the float when the word
+  after it has to move.
+- **`#zeroheight`** has a float with no height, which nothing has to avoid.
+
+The pixels that differ are the edges of one bullet, by up to 4 levels.
+
+**Boxes**: 229 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="float/line_descends/reference_0001.png" width="480"> | <img src="float/line_descends/result%23page_0001.verified.png" width="480"> |
+| **Page 2** | **Page 2. AE 0.0000 · SSIM 1.0000** |
+| <img src="float/line_descends/reference_0002.png" width="480"> | <img src="float/line_descends/result%23page_0002.verified.png" width="480"> |
 
 
 ## float/margins
@@ -2560,6 +4050,32 @@ covering only `#fit` would never notice.
 | <img src="float/stacking/reference_0001.png" width="480"> | <img src="float/stacking/result%23page_0001.verified.png" width="480"> |
 
 
+## float/trailing
+
+# Out-of-flow boxes after the last child
+
+A float or an absolute box written after two or more siblings, with nothing in flow behind it, was
+never placed. It came out at the corner of the page with no size. The loop that places them was
+handed the number of floats where it wanted the number of children, and the two agree only when
+there is about one of each.
+
+- **Rows 1 to 3** put a float after one, two and three blocks. Only the first was right.
+- **Row 4** ends on one to each side.
+- **Rows 5 and 6** end on an absolute box, alone and behind a float.
+- **Row 7** has one part way down as well as one at the end.
+- **Row 8** nests the arrangement in a box with a margin.
+- **Row 9** has a block after the floats, which was always right.
+- **Row 10** clears.
+- **The last four boxes** are the same thing at the end of the document.
+
+**Boxes**: 59 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="float/trailing/reference_0001.png" width="480"> | <img src="float/trailing/result%23page_0001.verified.png" width="480"> |
+
+
 ## image/block_centred
 
 A block-level image centred by auto margins. The width comes from the image rather than from the
@@ -2585,6 +4101,29 @@ is otherwise identical to a file source, so this measures the decoding path rath
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
 | <img src="image/data_uri/reference_0001.png" width="480"> | <img src="image/data_uri/result%23page_0001.verified.png" width="480"> |
+
+
+## image/faded
+
+# A picture with `opacity`, between two pixels
+
+**`#between`** is 7px across and 5px down, where no edge of the picture is on a whole unit of the browser's PDF,
+which has 300 to the inch. The pixels that differ are the browser's.
+
+It puts the group that is faded on a whole unit, and what is left over goes on the picture inside the group.
+PDFium then draws the picture one pixel larger, and its right and top edges are cut off by the group. Moving
+that rest from the picture to the group, in the browser's own file and with nothing else changed, gives
+exactly the page this engine draws. The size of the group makes no difference.
+
+**`#nearly`** has an opacity of `.999` and is the same. **`#whole`** is at the corner of the page and has nothing
+left over, and **`#opaque`** has no group.
+
+**Boxes**: 10 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0002 · SSIM 0.9998** |
+| <img src="image/faded/reference_0001.png" width="480"> | <img src="image/faded/result%23page_0001.verified.png" width="480"> |
 
 
 ## image/inline_flow
@@ -2712,6 +4251,59 @@ page.
 | <img src="image/intrinsic/reference_0001.png" width="480"> | <img src="image/intrinsic/result%23page_0001.verified.png" width="480"> |
 
 
+## image/limits
+
+# min and max limits on an image
+
+A limit on an image's height did not rescale its width, so `max-height` on a photograph squashed it.
+And an `aspect-ratio` on an image was ignored.
+
+- **`#maxheight` to `#minbothwidth`** are CSS 2.1 §10.4's table. Of two limits on the same side, the
+  one broken by more decides, and the other dimension follows it.
+- **`#minwidthmaxheight` and `#maxwidthminheight`** pull opposite ways. Both are kept and the picture
+  is distorted.
+- **`#widthmax` to `#widthmaxwidth`** give one dimension. The other follows it, after its own limits,
+  and then takes its limits without changing the first.
+- **`#padded` to `#looseminimum`** are padding, `border-box` and percentages, one of which has nothing
+  to be of.
+- **`#block` to `#shrink`** are the places an image can be.
+- **`#ratio` to `#ratioblock`** give a ratio, which replaces the picture's own. Under `border-box` it
+  is the ratio of the border box, where the picture's own is always of the picture.
+- **`#zero` and `#maxzero`** limit it to nothing.
+- **`#svg` to `#svgminimum`** are drawings, with and without a size of their own.
+
+Two of the drawings carry `preserveAspectRatio="none"`. A drawing in a box of another shape is
+otherwise fitted inside it by a browser and stretched here, which is not what this measures.
+
+**Boxes**: 102 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="image/limits/reference_0001.png" width="480"> | <img src="image/limits/result%23page_0001.verified.png" width="480"> |
+
+
+## image/limits_sized
+
+# Limits on an image, combined
+
+`image/limits` takes the limits one or two at a time. These are the combinations left over.
+
+- **`#bothmax` to `#three`** are two on one side, two on opposite sides, and three with a height.
+- **`#sized` to `#sizedwidth`** are `border-box`, with the picture's own ratio and with one given.
+- **`#percentmax` and `#percentwidth`** mix a percentage of the width with a limit on the height.
+- **`#heightmax`** has a height and a `max-width`, and is distorted.
+- **`#autoratio`** is `aspect-ratio: auto 1/1`, which is only for a picture with no ratio of its own.
+- **`#line`** has an image limited both ways between words.
+
+**Boxes**: 27 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="image/limits_sized/reference_0001.png" width="480"> | <img src="image/limits_sized/result%23page_0001.verified.png" width="480"> |
+
+
 ## image/max_width
 
 max-width clamping with the height left auto. The declared 600px width is clamped to the 150px
@@ -2834,6 +4426,61 @@ the bug this scenario caught while it was being written.
 | <img src="image/percent_width/reference_0001.png" width="480"> | <img src="image/percent_width/result%23page_0001.verified.png" width="480"> |
 
 
+## image/rounded
+
+# A picture with rounded corners
+
+`border-radius` did nothing to a picture. It clips it now, to the content box, with the radii less whatever
+border and padding there is.
+
+- **`#plain` to `#sq`** and **`#one` to `#none`** are the radii: one, percentages, one corner, an ellipse, and
+  each with an `object-fit`.
+- **`#bord` to `#padb`** have a border or padding. **`#padp`** has enough padding above for no corner to be left
+  there.
+- **`#flt`, `#abs`, `#fxi` and `#txt`** float, are absolute, are in a flex container and are in a line.
+- **`#sh`, `#shb`, `#shin`, `#ol` and `#rot`** have a shadow, an inset one, an outline or a transform.
+- **`#big`** asks for more than fits, and **`#side`** has a border on one side only.
+- **`#svg` and `#svgb`** are drawings in the document.
+- **`#bgi` and `#clip`** are not pictures: a background image, and an `overflow` box with a picture in it, are
+  clipped by the same curve.
+
+**Residual**: 202 pixels, none by more than eight levels, all on a rounded edge.
+
+**Boxes**: 64 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0002 · SSIM 1.0000** |
+| <img src="image/rounded/reference_0001.png" width="480"> | <img src="image/rounded/result%23page_0001.verified.png" width="480"> |
+
+
+## image/shrink_to_fit
+
+# An image with a percentage in a box sized by its content
+
+A percentage width on an image in a float, or in a table with no width, is of something that is
+itself sized by the image. It came to nothing, and the picture was not drawn.
+
+- **`#width` to `#blockhalf`** are a float. The image counts at its own size, as though the percentage
+  were not there, and the percentage is then of the result.
+- **`#capped` to `#narrowheight`** are a float with less room than that. The least width of an image
+  with a percentage is nothing, so `max-width: 100%` keeps it inside, where **`#narrowplain`** hangs
+  out.
+- **`#table` to `#itemnarrow`** are the same in a cell and in a flex item.
+- **`#limited` to `#padded`** are a second limit, two images, and margins and padding, which are
+  added to the image and not taken from it.
+- **`#vector` to `#vectorcell`** are drawings with a `viewBox` and no size. Such a drawing asks for
+  nothing, so it is only there where a height gives it a width.
+- **`#vectorwidth` to `#vectorlimited`** give one a percentage width, and it then asks for 300px.
+
+**Boxes**: 135 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="image/shrink_to_fit/reference_0001.png" width="480"> | <img src="image/shrink_to_fit/result%23page_0001.verified.png" width="480"> |
+
+
 ## image/sized
 
 The three sizing paths. Width alone gives 192x96 from the 2:1 ratio; height alone gives 192x96 the
@@ -2902,6 +4549,66 @@ block-level, so it takes the fixed path.
 | <img src="image/svg/reference_0002.png" width="480"> | <img src="image/svg/result%23page_0002.verified.png" width="480"> |
 
 
+## image/svg_fit
+
+# Fitting an SVG into its box
+
+An SVG with a `viewBox` is fitted into its box the way its `preserveAspectRatio` says. It was
+stretched.
+
+- **`#boxtall` to `#originwide`** are a tall and a wide box, for a drawing with a `viewBox` alone, with
+  a size as well, with no `viewBox`, with `none`, with two kinds of `slice`, with a size of another
+  shape than its `viewBox`, and with a `viewBox` that does not start at zero.
+- **`#percenttall` and `#percentwide`** have `width="100%"`.
+- **`#xminymin` to `#xminymidwide`** are the alignments.
+- **`#fitcontain` to `#sizednone`** have an `object-fit`, which decides the size of the box the drawing
+  is then fitted into.
+- **`#inline` to `#inlineplain`** are written into the document. With no `viewBox` one is not scaled.
+- **`#back` to `#backauto`** are backgrounds.
+- **`#ipercent` to `#icss`** are written into the document with percentages.
+- **`#ifit` to `#ifitpos`** give one an `object-fit` or `object-position`, which do nothing there.
+
+The drawings have straight edges only. A curve in an SVG is up to 15 levels different along its edge.
+
+**Boxes**: 121 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="image/svg_fit/reference_0001.png" width="480"> | <img src="image/svg_fit/result%23page_0001.verified.png" width="480"> |
+
+
+## image/svg_sizes
+
+# The size of an SVG that does not say
+
+- **`#boxauto` to `#zeroauto`** are drawings at their own size. With a `viewBox` alone one is as wide as
+  there is room for. With one side given as well, the other follows. With no `viewBox` a missing side
+  is 300 or 150. A percentage counts as missing.
+- **`#nonew` to `#widthnoneh`** have one side set by the stylesheet. There is no ratio to give the other
+  without a `viewBox`, or with `preserveAspectRatio="none"` and no size.
+- **`#barewide` to `#outsidetall`** have both set. What lies outside the `viewBox` shows where the
+  drawing does not fill the box.
+- **`#nonefitnone` to `#coverpos`** have an `object-fit`.
+- **`#bautowide` to `#bsizednone`** are backgrounds.
+- **`#iplain` to `#iplainpercent`** are written into the document, where the ratio of the `viewBox`
+  counts even with `none`.
+- **`#markboxout` to `#marksizedin`** are list markers. One with no size is fitted into half the font's
+  ascent, 7px here and 14.5px at twice the size.
+
+A `viewBox` with no extent is left out: a browser draws nothing for one, and this engine draws it
+unscaled.
+
+**Boxes**: 200 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="image/svg_sizes/reference_0001.png" width="480"> | <img src="image/svg_sizes/result%23page_0001.verified.png" width="480"> |
+| **Page 2** | **Page 2. AE 0.0000 · SSIM 1.0000** |
+| <img src="image/svg_sizes/reference_0002.png" width="480"> | <img src="image/svg_sizes/result%23page_0002.verified.png" width="480"> |
+
+
 ## inline/backgrounds
 
 # inline/backgrounds
@@ -2943,11 +4650,9 @@ both ends; left as a fractional rectangle it picked up one whole extra column of
 right, because the rasteriser reading the PDF snaps outward where the browser snaps to nearest.
 That single column was the whole of the difference between 0.9999 and 1.0000.
 
-Padding and a border on an inline element are still not drawn, and are reported. That is a layout
-question rather than a painting one: horizontal padding advances the text after it.
-
-Geometry is exact on all sixteen boxes and the page reads SSIM 1.0000, with the residual confined
-to glyph edges at 24px.
+Geometry is exact on all sixteen boxes and the page reads SSIM 1.0000, and one letter in `#wrapped` differs.
+PDFium cuts the widths in the PDF written here down to whole numbers, which leaves some letters a hundredth
+of a pixel to the left, and it draws those a third of a pixel over. `text/kerning` has the whole of it.
 
 What to look at: the left and right ends of each highlight, and the gap between the fill and the
 paragraph edge in `#leading`.
@@ -2956,8 +4661,42 @@ paragraph edge in `#leading`.
 
 | Reference (Chrome) | Krilla.Html |
 | --- | --- |
-| **Page 1** | **Page 1. AE 0.0002 · SSIM 1.0000** |
+| **Page 1** | **Page 1. AE 0.0001 · SSIM 1.0000** |
 | <img src="inline/backgrounds/reference_0001.png" width="480"> | <img src="inline/backgrounds/result%23page_0001.verified.png" width="480"> |
+
+
+## inline/background_picture
+
+# A background picture on an inline element
+
+It was not painted. It is placed in all the lines of the element laid end to end, the way a gradient is, so
+each line shows its own part.
+
+- **`#once` to `#wrapright`** do not repeat. The picture is on the first line only, or on the last one where
+  it is placed at the right.
+- **`#size` to `#contain`** are the sizes.
+- **`#pad` to `#borderonce`**, **`#clip`** and **`#origin`** have padding and a border, and say what the picture
+  is placed in and cut by. **`#radius`** cuts its corners.
+- **`#colour`** has a colour under it, and **`#nested`** another background over it.
+- **`#icon`** and **`#wrapicon`** are the usual case, a small picture beside the text.
+- **`#wrapsurround`** has a border that is open where the line breaks.
+- **`#repx` to `#round`** are the other ways to repeat.
+
+The pixels that differ are how the browser writes the picture in its PDF, and a block has the same ones:
+
+- **`#right`** and **`#cover`** show part of the picture. The browser cuts that part out of it with a fraction of
+  a pixel, which moves one column or row.
+- **`#contain`** and **`#repx`** need a single row of the picture, and the browser draws its last row of pixels
+  on past the end.
+- **`#round`** is scaled twice, first as a picture and then as a pattern.
+- **`#border`**, **`#radius`** and **`#image`** are up to 8 levels out along an edge.
+
+**Boxes**: 95 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0012 · SSIM 0.9997** |
+| <img src="inline/background_picture/reference_0001.png" width="480"> | <img src="inline/background_picture/result%23page_0001.verified.png" width="480"> |
 
 
 ## inline/border_radius
@@ -2987,7 +4726,8 @@ surround, to its closing edge.
   over-large radius, where CSS Backgrounds 3 §5.5 scales every radius on the box by one factor —
   giving a pill rather than a rectangle with two circular ends.
 - `#six` is a gradient under a rounded fill. The ramp's box is the element's whole advance laid end
-  to end, which the rounding does not change: the fragment shows the same slice it showed before.
+  to end, which the rounding does not change: the fragment shows the same slice it showed before. It is
+  the pixels that differ most often, by up to 7 levels.
 - `#seven` is the case with no single ring to draw. Its four edges disagree, so each is painted
   inside the MITRE SECTOR its two diagonals bound, cut to the same ring `#two` is drawn as.
 
@@ -3003,23 +4743,237 @@ surround, to its closing edge.
   last one drawn took the whole of it, putting `border-right-color` on both right-hand corners.
   Eighty pixels of the frame were wrong by up to 210 of 255, and twenty more by up to 71.
 
-  What is left is eight pixels at up to 27 of 255, on the mitre diagonals: two antialiased sectors
-  meeting there do not composite to full coverage, which is the residual `block/bevelled_borders`
-  records for the same reason and the reason a uniform border is still drawn as one ring instead.
-  The scenario reads SSIM 1.0000 and reports nothing.
+  What is left is 74 pixels at up to 9 of 255. Two antialiased sectors meeting on a diagonal do not
+  composite to full coverage, which is the residual `block/bevelled_borders` records for the same reason
+  and the reason a uniform border is still drawn as one ring instead. The scenario reads SSIM 1.0000 and
+  reports nothing.
 
-Painting a fragment as a unit had to leave the paint ORDER alone, and does: a fragment is drawn at
-the first run inside it, which is exactly where the per-run fill it replaces would have happened. So
-a rounded element sits in the same place among its neighbours' backgrounds as an unrounded one, and
-the pre-pass is built at all only for a box whose inline content is rounded — every other document
-keeps the painting path it had, which is what the rest of the corpus staying identical says.
+Every fragment is painted like this now, rounded or not: the element's whole background on a line, and then
+its words. It used to be only where a corner was rounded, everything else being painted a run at a time, and
+the background of one run then covered the part of a letter that hung over from the one before.
 
 **Boxes**: 18 matched, worst offset 0.00px, worst size 0.00px.
 
 | Reference (Chrome) | Krilla.Html |
 | --- | --- |
-| **Page 1** | **Page 1. AE 0.0018 · SSIM 1.0000** |
+| **Page 1** | **Page 1. AE 0.0010 · SSIM 1.0000** |
 | <img src="inline/border_radius/reference_0001.png" width="480"> | <img src="inline/border_radius/result%23page_0001.verified.png" width="480"> |
+
+
+## inline/break_pairs
+
+# Where a line breaks depends on both characters
+
+A line broke after every dash and nowhere else but at a space. It depends on what comes next as well:
+`one-)two` stays together. And there are more places: after `?` and an ellipsis, and in front of an em dash.
+
+- **`#paren` to `#dig`** have an em space and then each of those.
+- **`#dparen` to `#dnbs`** have a hyphen, **`#dem` and `#dem2`** an em dash, and **`#zp`** a zero-width space,
+  after which anything can start a line.
+- **`#q` to `#hl`** have a question mark and an ellipsis, and **`#bef`** is before an em dash.
+- **`#pp`, `#pc` and `#cur`** have a bracket after a bracket, and a percent sign before a bracket and a pound sign.
+- **`#bar`**, **`#sol2`** and **`#cyr`** are a bar and a solidus. After one a line can break in front of a letter
+  that is not ASCII.
+- **`#qd`** has quotes round the words on both sides of an em dash.
+- **`#num`** has digits, which are no different.
+- **`#el` to `#el4`** have the two characters in two elements.
+
+The rule comes from every pair of the characters up to U+00FF and from U+2000 to U+205F, some 83,000,
+measured one at a time. What differs in `#cyr` is five pixels, by one level.
+
+**Boxes**: 115 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="inline/break_pairs/reference_0001.png" width="480"> | <img src="inline/break_pairs/result%23page_0001.verified.png" width="480"> |
+
+
+## inline/closing_edges
+
+# The end of an element where a line breaks
+
+An element's closing padding, border and margin stay on the line with what is before them. The line
+broke in front of them, so the padding of `<span>xx A </span>` was drawn at the start of the next one.
+
+- **`#fits` to `#margin`** have a space before the closing edge. The word is fitted without the edge and
+  the space goes, so the edge can stick out of the box.
+- **`#nested` to `#opentight`** have two elements ending together, a space on both sides of the edge, on the
+  outside only, and another element after it.
+- **`#only` to `#onlyfit`** and **`#spaceonly` to `#spaceonlytight`** are padded elements with only a space in
+  them.
+- **`#nowrapin` to `#wrapin`** have `white-space: nowrap` inside and outside.
+- **`#pre` and `#prethree`** are `pre-wrap`, where the spaces stay and hang off the end.
+- **`#right` to `#two`** are aligned lines, and lines that go on with a picture, a box, a `<br>`, an empty
+  element, or nothing.
+- **`#fit` to `#cellboth`** are sized by their content. The closing edge counts with the word before it.
+- **`#dash`**, **`#wbr`** and **`#imageclosed`** have no space. The edge is part of the word there, and all of
+  it goes down.
+- **`#hollow` to `#hollowwithinfits`** have an element with padding and nothing in it. It stays on the line,
+  room or not, unless it is inside another that goes down.
+- **`#breakin`** and **`#breakbefore`** have a `<br>` in front of the edge and in front of the element.
+- **`#breakall`** and **`#breakalllong`** can be cut anywhere.
+
+**Boxes**: 224 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="inline/closing_edges/reference_0001.png" width="480"> | <img src="inline/closing_edges/result%23page_0001.verified.png" width="480"> |
+
+
+## inline/closing_edge_kerning
+
+# Kerning with a space before a closing edge
+
+An `A` is kerned with the space after it. Where a line ends at the space the letter is as wide as it is by
+itself, if anything goes by that width. There are two exceptions:
+
+- **`#padded` to `#inner`** and **`#innerlong` to `#innerlongfits`** have padding after the space. Where the
+  padding is what does not fit, the letter keeps its kerning.
+- **`#throughout`** and **`#throughouttight`** are `VA `, in which every letter is kerned with the next one. A
+  browser shapes the end of a line again from the last place where that changes nothing. There is none
+  here, so it stays as it is. **`#notall`** has such a place.
+
+The others have the space in the next element, in the middle of a text, and under an underline.
+
+**Boxes**: 92 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="inline/closing_edge_kerning/reference_0001.png" width="480"> | <img src="inline/closing_edge_kerning/result%23page_0001.verified.png" width="480"> |
+
+
+## inline/closing_edge_widths
+
+# Where each line stops fitting
+
+The arrangements of `inline/closing_edges` at eight or four widths each, on both sides of every width at
+which something moves. The number in the name is the width.
+
+- **`#space*`** ends with a space inside the padding, **`#dash*`** with a dash, **`#open*`** starts with a
+  space, and **`#nested*`** has two paddings to close.
+- **`#both*`** has a space on each side of the opening edge, **`#hollow*`** an empty element after the space,
+  **`#two*`** two elements side by side, and **`#each*`** spaces on every side.
+- **`#nowrap*`** goes on with text that does not wrap, and **`#wbr*`** and **`#image*`** end with those.
+- **`#centre*`** is centred.
+
+**Boxes**: 226 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="inline/closing_edge_widths/reference_0001.png" width="480"> | <img src="inline/closing_edge_widths/result%23page_0001.verified.png" width="480"> |
+
+
+## inline/edge_spaces
+
+# White space at the edge of an inline element
+
+A space collapses with one in another element, and the first of them stays.
+
+- **`#spaceend` to `#spacemid`** have a space alone in an element. At either end of the line it goes.
+- **`#spacetwice` and `#spacewide`** have one on each side of an opening tag. The second goes.
+- **`#padspace` to `#padend`** have padding between them, which does not keep them apart. A space
+  before the closing padding of the last element on a line goes too.
+- **`#pretwo` to `#preends`, and `#prewraptwo` to `#prewrapends`,** are `pre` and `pre-wrap`. A space
+  that is preserved stays at the end of the line, counts towards its width, and is aligned with it.
+  One where the line wraps hangs off the end instead.
+- **`#nowrapfloat` to `#mixed`** have a space at the end of text that does not wrap, which goes, and
+  was counted in the width of a box sized by its content.
+- **`#prewrapsoft` and `#prewrapsoftcentre`** are aligned lines that wrap at a preserved space.
+
+The pixels that differ are the first line of the last two of those. The browser starts it a 64th of a
+pixel further left, at 15.98 and 7.98.
+
+**Boxes**: 123 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="inline/edge_spaces/reference_0001.png" width="480"> | <img src="inline/edge_spaces/result%23page_0001.verified.png" width="480"> |
+
+
+## inline/empty_elements
+
+# An empty inline element
+
+A browser reports a rectangle with no width for one, as tall as its font, where it would have been.
+The box dump reported nothing.
+
+- **`#empty` to `#emptyinline`** are beside text, before it, after it, and with no line at all, where
+  the rectangle has no height either.
+- **`#emptybr` and `#emptybrafter`** follow a `<br>`. Nothing after one makes no line.
+- **`#emptyline`, `#emptysup`, `#taller` and `#tallend`** make a line taller that is there without
+  them, and in **`#tallalone`** make none.
+- **`#emptypad` to `#emptymargin`** have a surround. Only a horizontal one makes a line.
+- **`#wrapafter` to `#dash`** are where a line breaks.
+- **`#right` to `#centrebr`** are aligned.
+- **`#margins` to `#marginlast`** are between blocks, whose margins collapse as though it were not
+  there.
+- **`#padempty` to `#divtable`** are in other containers.
+
+**Boxes**: 180 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="inline/empty_elements/reference_0001.png" width="480"> | <img src="inline/empty_elements/result%23page_0001.verified.png" width="480"> |
+
+
+## inline/empty_outline
+
+# An outline on an element with nothing in it
+
+It is drawn, round a rectangle with no width that is as tall as the text would be.
+
+- **`#e` to `#epv`** have nothing in them but their own margin, border and padding. **`#esp`**, **`#sp2`** and
+  **`#enest`** hold a space that is gone, or another empty element.
+- **`#estart`, `#eend` and `#eonly`** are at the ends of a line and alone. With nothing else on the line there is
+  no line, and no outline.
+- **`#br1` to `#br4`** hold a `<br>`, which leaves an empty piece on the line after it. That piece joins the
+  outline of the line above where the two touch.
+- **`#w1` to `#w5`** are where a line breaks.
+- **`#fs`, `#va`, `#erel`, `#op`, `#hid` and `#two`** have a size, a `vertical-align`, a position, an opacity, are
+  hidden, and are side by side.
+- **`#ib`, `#ab` and `#fl`** hold an inline-block, an absolute box and a float with nothing else.
+- **`#gen` to `#g8`** are a `::before` or an `::after` with an empty `content`. That is an empty inline element
+  too, and makes a line taller that is there without it.
+
+**Residual**: none.
+
+**Boxes**: 106 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="inline/empty_outline/reference_0001.png" width="480"> | <img src="inline/empty_outline/result%23page_0001.verified.png" width="480"> |
+
+
+## inline/enclosing
+
+# An inline element with no text of its own
+
+An inline element round an image or an inline-block had no rectangle in the box dump, and its
+background was not painted behind what it held.
+
+- **`#em` to `#emwrap`** are round an inline-block, an image or a `<br>`. The element is as tall as its
+  own font and as wide as the margin box of what it holds.
+- **`#blockin` and `#blockonly`** have a block inside, and reach round it.
+- **`#image` to `#hiddenimage`** have a background, a rounded one, a gradient or an underline. It is
+  painted behind the image, hidden or not.
+- **`#brback`** has a background round a `<br>` alone, which has no width.
+- **`#stray`** has a stray table cell, and **`#longspan`** wraps.
+
+The pixels that differ are in the gradient, by one level.
+
+**Boxes**: 110 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0002 · SSIM 1.0000** |
+| <img src="inline/enclosing/reference_0001.png" width="480"> | <img src="inline/enclosing/result%23page_0001.verified.png" width="480"> |
 
 
 ## inline/font_size_em
@@ -3061,6 +5015,54 @@ the difference only accumulates over a sentence.
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
 | <img src="inline/font_weight/reference_0001.png" width="480"> | <img src="inline/font_weight/result%23page_0001.verified.png" width="480"> |
+
+
+## inline/fractional_lines
+
+# Text at a fraction of a pixel
+
+The baseline of a run is the top of its line on a whole pixel plus the rest on a whole pixel. The sum
+was rounded instead, so a run could be one pixel off.
+
+- **`#m25` to `#s90`** start at a fraction of a pixel, the number in the name being hundredths.
+- **`#down25` to `#ib90`** have it in the `vertical-align`, the line height, or the boxes around.
+- **`#back25` to `#back90`** have a background, whose edges are rounded each on its own.
+- **`#sup3` to `#br3`** are several lines, one after the other.
+
+The pixels that differ are the edges of the raised digits, and of the backgrounds.
+
+**Boxes**: 229 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0005 · SSIM 1.0000** |
+| <img src="inline/fractional_lines/reference_0001.png" width="480"> | <img src="inline/fractional_lines/result%23page_0001.verified.png" width="480"> |
+| **Page 2** | **Page 2. AE 0.0003 · SSIM 1.0000** |
+| <img src="inline/fractional_lines/reference_0002.png" width="480"> | <img src="inline/fractional_lines/result%23page_0002.verified.png" width="480"> |
+
+
+## inline/generated_inherit
+
+# What generated content inherits
+
+From the element it is generated in. It inherited from the element around that one, so the text before a
+red word in a black paragraph was black. A `text-transform` did not reach it at all.
+
+- **`#size` to `#family`** set one property each on the element, and `#all` several.
+- **`#onblock` to `#nested`** set it on a block, or further up.
+- **`#em` to `#percent`** declare a size of their own, relative to the element's, or ask to inherit it.
+- **`#padding` to `#blockbold`** have properties that are not inherited.
+- **`#hidden` and `#shown`** are the `visibility` of the element and of the content.
+- **`#only`** has no other text.
+
+The pixels that differ are the edges of the raised letters in `#raised`, by up to 9 levels.
+
+**Boxes**: 78 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0002 · SSIM 1.0000** |
+| <img src="inline/generated_inherit/reference_0001.png" width="480"> | <img src="inline/generated_inherit/result%23page_0001.verified.png" width="480"> |
 
 
 ## inline/gradient
@@ -3201,6 +5203,56 @@ few pixels low with its text still aligned is half-leading, not this.
 | <img src="inline/inline_block/reference_0001.png" width="480"> | <img src="inline/inline_block/result%23page_0001.verified.png" width="480"> |
 
 
+## inline/inline_block_alone
+
+# An inline-block with no text beside it
+
+An inline-block between two blocks was not drawn, and its content went with it. A run of inline
+content is dropped when nothing in it survives white-space collapsing, and only text, images and
+forced breaks were counted.
+
+- **`#after` to `#twospaced`** put one before, after and between blocks, with and without white
+  space round it, and two together.
+- **`#empty`, `#zerowidth`, `#zeroheight` and `#hidden`** are how little is enough. An inline-block
+  with no content and no size still makes a line 18px tall.
+- **`#padded`, `#edge` and `#border`** are an empty inline element with horizontal padding, a margin
+  or a border, any of which makes a line too.
+- **`#words` and `#flex`** have content, and the second is an `inline-flex`.
+- **`#wbr`** is a `<wbr>` alone. It makes a line too, 18px of nothing.
+- **`#centre`, `#margins` and `#relative`** align one, give it margins and move it.
+- **`#cell`, `#item`, `#float` and `#pre`** are other containers it can be alone in.
+
+A `<b></b>` with no horizontal padding makes no line, in a browser and here.
+`inline/empty_elements` measures that.
+
+**Boxes**: 101 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="inline/inline_block_alone/reference_0001.png" width="480"> | <img src="inline/inline_block_alone/result%23page_0001.verified.png" width="480"> |
+
+
+## inline/inline_block_margins
+
+# The room an inline-block has
+
+Its margins come out of the width it can take. They did not, so with a margin it stuck out.
+
+- **`#ibm`** wraps. **`#ibmp`, `#ibmax` and `#ibfull`** have a percentage, which is of the container all
+  the same, as in **`#ibp`**, which has no margin.
+- **`#ibpad` and `#ibbox`** have padding too.
+- **`#ibneg`** has a negative margin, which adds room.
+- **`#ibmarginauto`** has `auto` margins, which are nothing.
+
+**Boxes**: 29 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="inline/inline_block_margins/reference_0001.png" width="480"> | <img src="inline/inline_block_margins/result%23page_0001.verified.png" width="480"> |
+
+
 ## inline/inline_block_sizing
 
 # inline/inline_block_sizing
@@ -3228,7 +5280,7 @@ took the max-content width without clamping to what was available.
 
 | Reference (Chrome) | Krilla.Html |
 | --- | --- |
-| **Page 1** | **Page 1. AE 0.0002 · SSIM 1.0000** |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
 | <img src="inline/inline_block_sizing/reference_0001.png" width="480"> | <img src="inline/inline_block_sizing/result%23page_0001.verified.png" width="480"> |
 
 
@@ -3242,7 +5294,7 @@ expected and informative rather than a defect to chase.
 
 | Reference (Chrome) | Krilla.Html |
 | --- | --- |
-| **Page 1** | **Page 1. AE 0.0001 · SSIM 1.0000** |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
 | <img src="inline/justify/reference_0001.png" width="480"> | <img src="inline/justify/result%23page_0001.verified.png" width="480"> |
 
 
@@ -3326,6 +5378,108 @@ meant to hold.
 | <img src="inline/nowrap/reference_0001.png" width="480"> | <img src="inline/nowrap/result%23page_0001.verified.png" width="480"> |
 
 
+## inline/nowrap_edges
+
+# Text that does not wrap, beside text that does
+
+A space inside `white-space: nowrap` is no place to break, even where what follows it can wrap. A dash is
+one, at the end of such an element and in front of it.
+
+- **`#space` to `#both`** have the space inside, outside, and on both sides.
+- **`#paddedboth` to `#paddeddash`** have padding too.
+- **`#leading` to `#leadingboth`** start with the space.
+- **`#two` to `#thenholds`** have two elements, one or both of which do not wrap.
+
+**Boxes**: 55 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="inline/nowrap_edges/reference_0001.png" width="480"> | <img src="inline/nowrap_edges/result%23page_0001.verified.png" width="480"> |
+
+
+## inline/outline
+
+# An outline on an inline element
+
+It was not drawn at all, and neither was one on an image in a line, so a focus ring or a highlighted word
+had none.
+
+One outline goes round the whole element. Where the element is on two lines that touch it is one ring with
+a step in it, and where they do not it is two.
+
+- **`#one` to `#bg`** are on one line: the offsets, a radius, padding and a background.
+- **`#wrap` to `#wrapradius`** are on two lines or three, **`#wraptall`** with room between them.
+- **`#nested` to `#nestedpad`** have another element inside. It adds nothing, however large it is.
+- **`#img` to `#br`** have something in them that is not text. The ring goes round an image and an
+  inline-block.
+- **`#imgown` to `#ibown`** have the outline on the image or the inline-block itself.
+- **`#over` and `#order`** are the painting order, which is last of all.
+- **`#alpha`** is translucent.
+- **`#float`** goes round the float in it, and **`#block`** not round the block in it.
+- **`#stair` to `#stairgap`** are on two lines that share only part of their width.
+
+A ring round one rectangle is stroked along its middle, and one round several is filled through two clips.
+Both are Chromium's construction, and filling a ring instead is 17 levels out at a rounded corner.
+
+**Residual**: 56 pixels on rounded corners, none by more than one level.
+
+**Boxes**: 92 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0001 · SSIM 1.0000** |
+| <img src="inline/outline/reference_0001.png" width="480"> | <img src="inline/outline/result%23page_0001.verified.png" width="480"> |
+
+
+## inline/outline_content
+
+# An outline round what is in an inline element
+
+`inline/outline` is about the shape. This is about what counts towards it.
+
+- **`#imgb`, `#ibb` and `#floatb`** have an image, an inline-block or a float two elements down, which
+  counts, and with its border box (**`#imgmar`**, **`#ibmar`**). In **`#abs`** the box is absolute, and does
+  not.
+- **`#ibover` and `#ibtall`** have an inline-block with something hanging out of it, which does not count.
+- **`#relb`, `#imgrel` and `#ibrel`** have something in them that is moved, and the ring goes to where it
+  went. **`#rel`**, **`#relwrap`** and **`#op`** are moved or faded themselves.
+- **`#join` to `#joinrad`** are on three lines that touch.
+- **`#thick` and `#neg`** are a wide one, and one inside that would meet in the middle.
+- **`#lone` and `#lonetall`** hold nothing but an image.
+- **`#blockin`** has a block in it, with an outline on a span in that. **`#hid`** is hidden with visible text
+  in it, and draws none.
+- **`#clip` and `#trans`** are in a box that clips or is transformed.
+- **`#imgfrac` to `#svg`** are on an image, and **`#two`** to **`#bgover`** are several at once.
+
+**Residual**: 139 pixels, none by more than three levels. 61 are on a rounded corner (`#joinrad`), 66 are
+in text drawn twice in one place (`#ibover`) and 12 on the edge of an image between two pixels (`#imgout`).
+
+**Boxes**: 100 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0002 · SSIM 1.0000** |
+| <img src="inline/outline_content/reference_0001.png" width="480"> | <img src="inline/outline_content/result%23page_0001.verified.png" width="480"> |
+
+
+## inline/overhang
+
+# A letter that hangs over the next element
+
+An italic letter reaches past its own width. The background of the element after it covers that part, and
+the element's own background does not cover its own letters.
+
+**`#empty`** has padding and no words, and its background was painted before all of the words on the line.
+
+**Boxes**: 70 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="inline/overhang/reference_0001.png" width="480"> | <img src="inline/overhang/result%23page_0001.verified.png" width="480"> |
+
+
 ## inline/padded
 
 **Boxes**: 15 matched, worst offset 0.00px, worst size 0.00px.
@@ -3334,6 +5488,125 @@ meant to hold.
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0001 · SSIM 1.0000** |
 | <img src="inline/padded/reference_0001.png" width="480"> | <img src="inline/padded/result%23page_0001.verified.png" width="480"> |
+
+
+## inline/relative
+
+# Relative positioning on an inline element
+
+`position: relative` did nothing on an inline element, so a superscript made with `top: -.5em`, which is
+how most reset stylesheets make one, stayed on the baseline.
+
+- **`#top` to `#em`** are the offsets. A percentage `left` is of the block round the element, and one
+  `top` counts only where that block has a height (`#pctop` and not `#pcauto`).
+- **`#nested` and `#twice`** have an element inside, which goes along, and one with an offset of its own.
+- **`#sup` and `#sub`** are the two from normalize.css.
+- **`#img` to `#pad`** move an image, an inline-block, and padding and a border.
+- **`#wrap` and `#br`** are on two lines, and both parts move.
+- **`#float`, `#block` and `#blockrel`** have a block or a float inside. Both go along.
+- **`#over`, `#neg` and `#z`** are the painting order: over what follows, unless `z-index` says otherwise.
+- **`#text` and `#later`** put the moved element over text of the same line, before it or after it.
+- **`#sticky`** has no offset to apply, being far from the edge of its box.
+- **`#cell` to `#indent`** are other places for one to be in. In **`#flex`** it is a flex item, and in
+  **`#gen`** a `::before`.
+
+**Boxes**: 99 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="inline/relative/reference_0001.png" width="480"> | <img src="inline/relative/result%23page_0001.verified.png" width="480"> |
+
+
+## inline/relative_absolute
+
+# An absolute box inside a positioned inline element
+
+An inline element with a `position` is what an absolute box inside it is placed against, and this engine
+went past it to the nearest block. A tooltip or a badge in a line of text was at the corner of the page.
+
+With the element on one line, it is its padding box. On several it runs from the START of the first line
+to the END of the last, so the right edge can be to the left of the left edge. The width is then nothing,
+and `right: 0` is measured from the end of the last line all the same.
+
+- **`#tl` to `#neg`** are the offsets, on one line.
+- **`#moved`** has an offset on the element, and both go along.
+- **`#wraptl` to `#wrapfill`** are on two lines.
+- **`#empty` and `#emptybr`** are in an element with nothing else in it.
+- **`#mid` to `#nest`** are something in between: a larger word, an image, an inline-block, and another
+  positioned element, which wins. In **`#outer`** the inline element has no `position` and the block has.
+- **`#div` to `#center`** are block boxes, with widths and `auto` margins.
+- **`#fixed`** is a second element on the line.
+- **`#blk` and `#blk2`** have a block in the element, which splits it in two.
+- **`#pad` and `#padbr`** have padding. The background is drawn whole before the words in it, or the last
+  piece of it covers the edge of the `f`.
+
+**Boxes**: 126 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="inline/relative_absolute/reference_0001.png" width="480"> | <img src="inline/relative_absolute/result%23page_0001.verified.png" width="480"> |
+
+
+## inline/relative_layers
+
+# What a moved inline element leaves behind, and what it is painted over
+
+An element painted apart from its line, by `position`, `opacity` or `transform`, is taken out of the line
+and put back over it. The line keeps the room, and everything round the element has to come out as though
+it had never moved.
+
+- **`#plain` to `#onlybg`** have the moved element inside another one. The outer element's background goes
+  behind the room and not behind the moved text, and its height is that of its own font.
+- **`#op`, `#opin` and `#opabs`** are faded, and **`#trans`** is transformed. A faded element fades as one,
+  overlapping pieces included, and is NOT what an absolute box in it is placed against. A transformed one
+  does not exist: `transform` does nothing to an inline element.
+- **`#blockend` to `#blockbr`** have a block in a positioned element, and an absolute box beside it.
+- **`#floatin` and `#flt`** have a float in it or before it.
+- **`#pcpad` to `#pcanon`** are percentages, with padding and with an anonymous block in between.
+- **`#empt`, `#emptc` and `#emptm`** have nothing in them but an absolute box, which makes no line.
+- **`#relabs`** has an absolute box with no offsets, which goes where the text would.
+- **`#over`** is clipped by a block with `overflow: hidden`.
+- **`#hid`** is hidden, with visible text in it.
+- **`#stick`** is a sticky image.
+
+**Boxes**: 121 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="inline/relative_layers/reference_0001.png" width="480"> | <img src="inline/relative_layers/result%23page_0001.verified.png" width="480"> |
+
+
+## inline/shadows
+
+# A `box-shadow` on an inline element
+
+It was not drawn. It goes behind each line of the element, and is cut away under the element itself.
+
+- **`#plain` to `#neg`** are one shadow, with and without a background, padding, a border and a radius.
+  **`#two`** has two, and **`#rgba`** and **`#cur`** a translucent one and one with no colour, which takes the
+  colour of the text.
+- **`#ins` and `#insb`** are inset.
+- **`#wrap`, `#wrapp`, `#wrapi` and `#just`** go over several lines. The shadow stops where the line does, the
+  element having no edge there, and an inset one has no band there either.
+- **`#nest`, `#next` and `#sib`** have a neighbour, painted over it or under it by which comes first.
+- **`#rel`** is moved. **`#emp`** has nothing in it but padding, and **`#empz`** nothing at all.
+- **`#low`** reaches over the next line, **`#tr`** has a background that can be seen through, and **`#imgin`**
+  holds a picture.
+
+`#insb` is also what showed that an inset shadow was filled up to the edge it is clipped to and no further. Both
+are antialiased there, so a rounded box had a faint ring on the sides with no shadow.
+
+**Residual**: 23 pixels on rounded corners, none by more than five levels.
+
+**Boxes**: 60 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="inline/shadows/reference_0001.png" width="480"> | <img src="inline/shadows/result%23page_0001.verified.png" width="480"> |
 
 
 ## inline/simple_text
@@ -3396,7 +5669,7 @@ instead of narrowing it.
 
 | Reference (Chrome) | Krilla.Html |
 | --- | --- |
-| **Page 1** | **Page 1. AE 0.0005 · SSIM 0.9999** |
+| **Page 1** | **Page 1. AE 0.0003 · SSIM 1.0000** |
 | <img src="inline/text_indent/reference_0001.png" width="480"> | <img src="inline/text_indent/result%23page_0001.verified.png" width="480"> |
 
 
@@ -3519,6 +5792,58 @@ page, since each is the line grown to contain a box that moved.
 | <img src="inline/vertical_align_length/reference_0001.png" width="480"> | <img src="inline/vertical_align_length/result%23page_0001.verified.png" width="480"> |
 
 
+## inline/vertical_align_nested
+
+# What is inside a raised element
+
+Only the element with the `vertical-align` was moved. An element nested in it stayed on the line's own
+baseline, so the bold 2 of `x<sup><b>2</b></sup>` was not raised.
+
+- **`#bold` to `#nestedlength`** are one element in another, raised, lowered, or aligned by its middle
+  or its edges. The keywords use the font of the element around, not of the block.
+- **`#image` to `#br`** hold an image, a box and a line break.
+- **`#top` to `#topintop`** and **`#tbare` to `#bboxed`** are aligned with the top or the bottom of the
+  line, and so is everything in them.
+- **`#thin` to `#empty24`** have an element whose own content is smaller than it is. It counts towards
+  the height of the line all the same.
+- **`#before` to `#beforesup`** raise generated content.
+
+The raised digits differ by up to 17 levels at their edges, their baseline being part of a pixel down. Where
+it is more, up to 62, it is the `y` after them. PDFium cuts the widths in the PDF written here down to whole
+numbers, which leaves some letters a hundredth of a pixel to the left, and it draws those a third of a pixel
+over. `text/kerning` has the whole of it.
+
+**Boxes**: 272 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0021 · SSIM 0.9999** |
+| <img src="inline/vertical_align_nested/reference_0001.png" width="480"> | <img src="inline/vertical_align_nested/result%23page_0001.verified.png" width="480"> |
+| **Page 2** | **Page 2. AE 0.0000 · SSIM 1.0000** |
+| <img src="inline/vertical_align_nested/reference_0002.png" width="480"> | <img src="inline/vertical_align_nested/result%23page_0002.verified.png" width="480"> |
+
+
+## inline/vertical_align_top
+
+# `top` and `bottom` on a line
+
+They are aligned after everything else, with whatever height that has come to.
+
+- **`#tplain` to `#tboxline`** are `top` and the same arrangements as **`#bplain` to `#bboxline`**, which
+  are `bottom`.
+- **`#tbox60`, `#tnestbox60`** and the like are taller than the rest of the line and make it taller.
+- **`#tmixed` to `#tequalback`** have one of each on a line. The taller decides which way the line grows,
+  and the first of two that are equal.
+- **`#tsup` and `#tsupbox`** are in a raised element, which makes no difference.
+
+**Boxes**: 202 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="inline/vertical_align_top/reference_0001.png" width="480"> | <img src="inline/vertical_align_top/result%23page_0001.verified.png" width="480"> |
+
+
 ## inline/white_space
 
 # inline/white_space
@@ -3639,7 +5964,7 @@ not make blank space clickable.
 
 | Reference (Chrome) | Krilla.Html |
 | --- | --- |
-| **Page 1** | **Page 1. AE 0.0003 · SSIM 1.0000** |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
 | <img src="link/external/reference_0001.png" width="480"> | <img src="link/external/result%23page_0001.verified.png" width="480"> |
 
 
@@ -3657,7 +5982,7 @@ there. Expect exactly one annotation.
 
 | Reference (Chrome) | Krilla.Html |
 | --- | --- |
-| **Page 1** | **Page 1. AE 0.0001 · SSIM 0.9999** |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 0.9999** |
 | <img src="link/fragment/reference_0001.png" width="480"> | <img src="link/fragment/result%23page_0001.verified.png" width="480"> |
 | **Page 2** | **Page 2. AE 0.0000 · SSIM 1.0000** |
 | <img src="link/fragment/reference_0002.png" width="480"> | <img src="link/fragment/result%23page_0002.verified.png" width="480"> |
@@ -3709,6 +6034,57 @@ being assigned correctly — the same distinction `PdfPainter` draws between the
 | <img src="page/absolute_break/reference_0002.png" width="480"> | <img src="page/absolute_break/result%23page_0002.verified.png" width="480"> |
 
 
+## page/absolute_edges
+
+# Absolute boxes at the end of a page
+
+A page ends at the first line that has no room, which is above the end of the paper. An absolute box goes on to the end of
+the paper, and overleaf it goes on from there. It was cut where the lines were, so a strip of it was on both pages.
+
+There are five groups of two pages:
+
+1. **Boxes with a height, and boxes with lines.** Each breaks at its own lines, and the text beside it stays where it
+   is. A box that begins where its first line has no room still has its background there.
+2. **Offsets.** A box is as far from its containing block as `top` or `bottom` says, counted in whole pages, so it is no
+   nearer the top of the next page when this one ends early. Boxes in it go with it, clipped or faded or not.
+3. **What cannot be moved.** Something that asks not to be broken is broken where the box begins with it, and so is a
+   table row, and a picture that is absolute itself. After something else it is moved overleaf whole, and so is a
+   picture that is in the box. A table repeats its header, and nothing beside it moves.
+4. **After a forced break**, from the top and from the bottom.
+5. **With no offsets**, where the box stands. One written on the line that goes overleaf goes with it, and one that is
+   before that line stays.
+
+**Left out**: a percentage in `top` or `bottom`. It is of the height of the containing block, and Chromium counts what is
+left empty at the end of a page in that.
+
+**Residual**: none.
+
+**Boxes**: 117 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/absolute_edges/reference_0001.png" width="480"> | <img src="page/absolute_edges/result%23page_0001.verified.png" width="480"> |
+| **Page 2** | **Page 2. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/absolute_edges/reference_0002.png" width="480"> | <img src="page/absolute_edges/result%23page_0002.verified.png" width="480"> |
+| **Page 3** | **Page 3. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/absolute_edges/reference_0003.png" width="480"> | <img src="page/absolute_edges/result%23page_0003.verified.png" width="480"> |
+| **Page 4** | **Page 4. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/absolute_edges/reference_0004.png" width="480"> | <img src="page/absolute_edges/result%23page_0004.verified.png" width="480"> |
+| **Page 5** | **Page 5. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/absolute_edges/reference_0005.png" width="480"> | <img src="page/absolute_edges/result%23page_0005.verified.png" width="480"> |
+| **Page 6** | **Page 6. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/absolute_edges/reference_0006.png" width="480"> | <img src="page/absolute_edges/result%23page_0006.verified.png" width="480"> |
+| **Page 7** | **Page 7. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/absolute_edges/reference_0007.png" width="480"> | <img src="page/absolute_edges/result%23page_0007.verified.png" width="480"> |
+| **Page 8** | **Page 8. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/absolute_edges/reference_0008.png" width="480"> | <img src="page/absolute_edges/result%23page_0008.verified.png" width="480"> |
+| **Page 9** | **Page 9. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/absolute_edges/reference_0009.png" width="480"> | <img src="page/absolute_edges/result%23page_0009.verified.png" width="480"> |
+| **Page 10** | **Page 10. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/absolute_edges/reference_0010.png" width="480"> | <img src="page/absolute_edges/result%23page_0010.verified.png" width="480"> |
+
+
 ## page/absolute_header
 
 # page/absolute_header
@@ -3718,12 +6094,8 @@ Chromium repeats both, the same as it does for a table in flow. This engine repe
 walk that collects the groups to repeat went through a box's children, its floats and its lines, and
 not through the boxes positioned against it.
 
-The paragraph is in flow and ends above the table, on the first sheet. It is there because of the
-limit on this. Room for a repeated header is made by moving everything on the page down, and what an
-absolute table is drawn over is not part of the table, so Chromium leaves it where it was. Nothing
-here can move the table and not the text beside it, so the groups repeat only on a page the rest of
-the document does not reach. `RunningContentTests.AnAbsoluteTableMovesNothingBesideIt` keeps that
-half, since this engine and the browser do differ there.
+The paragraph is in flow and ends above the table, on the first sheet. The table has pages of its own,
+so room for its header moves nothing beside it. `page/absolute_edges` has one with text beside it.
 
 Neither band has a fill, so this measures the same thing `page/header_band` does as well: a row from
 the page before would show through the header, and the header would be under it.
@@ -4049,6 +6421,72 @@ being clipped to where it was declared.
 | <img src="page/float_break/reference_0002.png" width="480"> | <img src="page/float_break/result%23page_0002.verified.png" width="480"> |
 
 
+## page/float_edges
+
+# Floats at the end of a page
+
+A float goes on to the end of the paper and overleaf from there. It was cut where the next page's first line starts, so a
+strip of it was on both pages.
+
+1. **A float beside two paragraphs**, one of which goes over the page.
+2. **A border, and a float on the other side.** They end at the same place, whatever the lines do.
+3. **A float beside a paragraph with no room.** Both go overleaf.
+4. **The same, in a block of their own.**
+5. **A float with lines**, which breaks at its own.
+6. **One longer than a page.**
+
+What is not matched is in `page/height_edges`.
+
+**Residual**: none.
+
+**Boxes**: 46 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/float_edges/reference_0001.png" width="480"> | <img src="page/float_edges/result%23page_0001.verified.png" width="480"> |
+| **Page 2** | **Page 2. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/float_edges/reference_0002.png" width="480"> | <img src="page/float_edges/result%23page_0002.verified.png" width="480"> |
+| **Page 3** | **Page 3. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/float_edges/reference_0003.png" width="480"> | <img src="page/float_edges/result%23page_0003.verified.png" width="480"> |
+| **Page 4** | **Page 4. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/float_edges/reference_0004.png" width="480"> | <img src="page/float_edges/result%23page_0004.verified.png" width="480"> |
+| **Page 5** | **Page 5. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/float_edges/reference_0005.png" width="480"> | <img src="page/float_edges/result%23page_0005.verified.png" width="480"> |
+| **Page 6** | **Page 6. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/float_edges/reference_0006.png" width="480"> | <img src="page/float_edges/result%23page_0006.verified.png" width="480"> |
+| **Page 7** | **Page 7. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/float_edges/reference_0007.png" width="480"> | <img src="page/float_edges/result%23page_0007.verified.png" width="480"> |
+| **Page 8** | **Page 8. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/float_edges/reference_0008.png" width="480"> | <img src="page/float_edges/result%23page_0008.verified.png" width="480"> |
+| **Page 9** | **Page 9. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/float_edges/reference_0009.png" width="480"> | <img src="page/float_edges/result%23page_0009.verified.png" width="480"> |
+| **Page 10** | **Page 10. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/float_edges/reference_0010.png" width="480"> | <img src="page/float_edges/result%23page_0010.verified.png" width="480"> |
+| **Page 11** | **Page 11. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/float_edges/reference_0011.png" width="480"> | <img src="page/float_edges/result%23page_0011.verified.png" width="480"> |
+| **Page 12** | **Page 12. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/float_edges/reference_0012.png" width="480"> | <img src="page/float_edges/result%23page_0012.verified.png" width="480"> |
+
+
+## page/float_in_paragraph
+
+# Floats in a paragraph that goes over a page
+
+A float is on the page its line is on. All four were at the top of the paragraph, on the first page.
+
+The third is 40px tall and starts 12px above the end of the page.
+
+**Boxes**: 7 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/float_in_paragraph/reference_0001.png" width="480"> | <img src="page/float_in_paragraph/result%23page_0001.verified.png" width="480"> |
+| **Page 2** | **Page 2. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/float_in_paragraph/reference_0002.png" width="480"> | <img src="page/float_in_paragraph/result%23page_0002.verified.png" width="480"> |
+
+
 ## page/header_band
 
 # page/header_band
@@ -4118,6 +6556,50 @@ or its gap being repeated with it.
 | <img src="page/header_band/reference_0005.png" width="480"> | <img src="page/header_band/result%23page_0005.verified.png" width="480"> |
 | **Page 6** | **Page 6. AE 0.0000 · SSIM 1.0000** |
 | <img src="page/header_band/reference_0006.png" width="480"> | <img src="page/header_band/result%23page_0006.verified.png" width="480"> |
+
+
+## page/height_edges
+
+# What is still out at the end of a page
+
+**These differ from Chromium.** The document is laid out as one long page and then cut, so nothing below the cut can move
+because of it. Chromium lays out page by page. Every page here is right down to the line where it ends.
+
+1. **A box in flow with a height**, and lines of its own. The box keeps its height on both pages together, so what the
+   last line leaves empty comes out of the part overleaf. Here what follows is lower by that much, 30px.
+2. **A float that ends a little above the end of the paper.** The text overleaf is beside nothing, and has the whole width. Here
+   its first line was laid out beside the float.
+3. **A float that goes over the page.** One line more is beside it here.
+4. **A picture that floats and has no room.** It goes overleaf, and the text stays and has the whole width. Here the text
+   goes with it.
+5. **A float whose first line has no room**, though its padding has. It goes overleaf whole. Here its padding stays.
+
+The box geometry is exact, for a browser reports that from one long page too.
+
+**Boxes**: 30 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/height_edges/reference_0001.png" width="480"> | <img src="page/height_edges/result%23page_0001.verified.png" width="480"> |
+| **Page 2** | **Page 2. AE 0.0289 · SSIM 0.9842** |
+| <img src="page/height_edges/reference_0002.png" width="480"> | <img src="page/height_edges/result%23page_0002.verified.png" width="480"> |
+| **Page 3** | **Page 3. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/height_edges/reference_0003.png" width="480"> | <img src="page/height_edges/result%23page_0003.verified.png" width="480"> |
+| **Page 4** | **Page 4. AE 0.0066 · SSIM 0.9897** |
+| <img src="page/height_edges/reference_0004.png" width="480"> | <img src="page/height_edges/result%23page_0004.verified.png" width="480"> |
+| **Page 5** | **Page 5. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/height_edges/reference_0005.png" width="480"> | <img src="page/height_edges/result%23page_0005.verified.png" width="480"> |
+| **Page 6** | **Page 6. AE 0.0022 · SSIM 0.9954** |
+| <img src="page/height_edges/reference_0006.png" width="480"> | <img src="page/height_edges/result%23page_0006.verified.png" width="480"> |
+| **Page 7** | **Page 7. AE 0.0047 · SSIM 0.9893** |
+| <img src="page/height_edges/reference_0007.png" width="480"> | <img src="page/height_edges/result%23page_0007.verified.png" width="480"> |
+| **Page 8** | **Page 8. AE 0.0084 · SSIM 0.9839** |
+| <img src="page/height_edges/reference_0008.png" width="480"> | <img src="page/height_edges/result%23page_0008.verified.png" width="480"> |
+| **Page 9** | **Page 9. AE 0.0020 · SSIM 0.9985** |
+| <img src="page/height_edges/reference_0009.png" width="480"> | <img src="page/height_edges/result%23page_0009.verified.png" width="480"> |
+| **Page 10** | **Page 10. AE 0.0032 · SSIM 0.9953** |
+| <img src="page/height_edges/reference_0010.png" width="480"> | <img src="page/height_edges/result%23page_0010.verified.png" width="480"> |
 
 
 ## page/multi_page_flow
@@ -4241,7 +6723,7 @@ foot of page one. Six pixels of either is the line-based break returning.
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
 | <img src="page/table_break/reference_0001.png" width="480"> | <img src="page/table_break/result%23page_0001.verified.png" width="480"> |
-| **Page 2** | **Page 2. AE 0.0002 · SSIM 1.0000** |
+| **Page 2** | **Page 2. AE 0.0001 · SSIM 1.0000** |
 | <img src="page/table_break/reference_0002.png" width="480"> | <img src="page/table_break/result%23page_0002.verified.png" width="480"> |
 
 
@@ -4301,9 +6783,9 @@ footer on page three is the table's extent not being consulted.
 
 | Reference (Chrome) | Krilla.Html |
 | --- | --- |
-| **Page 1** | **Page 1. AE 0.0044 · SSIM 0.9992** |
+| **Page 1** | **Page 1. AE 0.0026 · SSIM 0.9995** |
 | <img src="page/table_footer/reference_0001.png" width="480"> | <img src="page/table_footer/result%23page_0001.verified.png" width="480"> |
-| **Page 2** | **Page 2. AE 0.0114 · SSIM 0.9984** |
+| **Page 2** | **Page 2. AE 0.0101 · SSIM 0.9987** |
 | <img src="page/table_footer/reference_0002.png" width="480"> | <img src="page/table_footer/result%23page_0002.verified.png" width="480"> |
 | **Page 3** | **Page 3. AE 0.0000 · SSIM 1.0000** |
 | <img src="page/table_footer/reference_0003.png" width="480"> | <img src="page/table_footer/result%23page_0003.verified.png" width="480"> |
@@ -4362,6 +6844,9 @@ group is 61px tall, and the half pixel is the top rule the table draws above it.
 header's own height instead puts every horizontal rule on the page one device pixel high, which is
 what page two looked like before it was measured — 0.9185, against 0.9934 after.
 
+The rules are snapped to whole pixels too, as every filled rectangle is. That came later and took page
+two from 0.9921 to 0.9986.
+
 ## Residuals
 
 Sub-pixel glyph positioning, at 24 and 30px, and nothing else: no pixel on any of the three pages
@@ -4372,9 +6857,9 @@ its edges. Page three has none at all.
 
 | Reference (Chrome) | Krilla.Html |
 | --- | --- |
-| **Page 1** | **Page 1. AE 0.0049 · SSIM 0.9900** |
+| **Page 1** | **Page 1. AE 0.0028 · SSIM 0.9995** |
 | <img src="page/table_header/reference_0001.png" width="480"> | <img src="page/table_header/result%23page_0001.verified.png" width="480"> |
-| **Page 2** | **Page 2. AE 0.0119 · SSIM 0.9921** |
+| **Page 2** | **Page 2. AE 0.0104 · SSIM 0.9986** |
 | <img src="page/table_header/reference_0002.png" width="480"> | <img src="page/table_header/result%23page_0002.verified.png" width="480"> |
 | **Page 3** | **Page 3. AE 0.0000 · SSIM 1.0000** |
 | <img src="page/table_header/reference_0003.png" width="480"> | <img src="page/table_header/result%23page_0003.verified.png" width="480"> |
@@ -4516,6 +7001,24 @@ three apart — which is why this scenario has both.
 | <img src="position/absolute/reference_0001.png" width="480"> | <img src="position/absolute/result%23page_0001.verified.png" width="480"> |
 
 
+## position/absolute_table
+
+# A table that is positioned
+
+- **`#y`** is between a `top` and a `bottom`, which do not stretch a table.
+- **`#yauto`, `#both` and `#yh`** centre it with `auto` margins, on either axis.
+- **`#rightonly` to `#sidesmin`** leave it less room than it would take. It was laid out as though it had
+  the whole container.
+- **`#intd` and `#pctnest`** are inside another table.
+
+**Boxes**: 101 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="position/absolute_table/reference_0001.png" width="480"> | <img src="position/absolute_table/result%23page_0001.verified.png" width="480"> |
+
+
 ## position/anchors
 
 Which box an absolute box is positioned against, in the three arrangements that differ.
@@ -4635,6 +7138,32 @@ back at (160, 500) is the initial containing block being lost again on the way d
 | <img src="position/fixed/reference_0001.png" width="480"> | <img src="position/fixed/result%23page_0001.verified.png" width="480"> |
 
 
+## position/paint_order
+
+# Paint order of positioned floats and inline-blocks
+
+CSS 2.1 Appendix E paints everything positioned after the content around it, a float and an
+inline-block included. They were painted in their own phase instead, so a later sibling covered one
+that had been moved over it.
+
+- **Rows 1 and 2** move a float and an inline-block over the sibling written after it. Both are on
+  top.
+- **Rows 3 and 4** give the same two `z-index: -1`, which puts them back underneath, and **row 5**
+  stacks two floats against document order. `z-index` on either had reached nothing.
+- **Rows 6 and 7** do it with `opacity`, which takes a box out of its phase the same way.
+- **Row 8** has a positioned box inside a faded float. It is part of what fades.
+- **Rows 9 to 14** are ties, settled by document order whatever kinds of box meet: an absolute box
+  under a later relative one, and a moved float under a later absolute one. Collecting children,
+  then floats, then lines, then absolute boxes gets four of the six the wrong way round.
+
+**Boxes**: 45 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="position/paint_order/reference_0001.png" width="480"> | <img src="position/paint_order/result%23page_0001.verified.png" width="480"> |
+
+
 ## position/relative
 
 Relative positioning, which moves a box without moving anything else.
@@ -4658,6 +7187,306 @@ a reflow, which keeps the failure legible.
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0001 · SSIM 1.0000** |
 | <img src="position/relative/reference_0001.png" width="480"> | <img src="position/relative/result%23page_0001.verified.png" width="480"> |
+
+
+## position/relative_atomic
+
+Relative offsets on the boxes that are laid out in one place and then moved to another. Geometry is
+exact and the page is pixel-identical to Chrome.
+
+`position/relative` covers a block, which is laid out where it belongs. Everything here is laid out
+at the origin first, because where it goes depends on a size that is not known yet.
+
+## What it found
+
+**The offset was cancelled.** It was applied as the last step of laying a box out, and the caller
+then moved the box to its place by the difference between that place and where the box was. The
+difference includes the offset. So a float, an inline-block, a cell and a floated table all came out
+as though `position: relative` had not been written.
+
+**A row and a row group never had one.** Neither is laid out as a box of its own, so nothing worked
+their offsets out.
+
+**The offset reached baselines and centring.** CSS moves the box and nothing outside it. A line
+read an inline-block's baseline from content that had already moved, which put its neighbour 10px
+low, and so did a baseline-aligned flex line. A cell centring its content measured the moved box.
+
+**A percentage took the wrong width.** On a cell or a row it is a share of the row, which leaves out
+the spacing at either end. On an inline-block it is a share of the whole container, margins
+included.
+
+## The rows
+
+| | |
+|---|---|
+| `#block`, `#flex` | Were already right |
+| `#floats`, `#inline` | The neighbour stays where it would have been |
+| `#far` | The other two edges, with margins |
+| `#cell`, `#table` | A cell, then a floated table |
+| `#parts` | A row, then a row group |
+| `#percent` | 25% on a cell, a float and an inline-block with a margin |
+| `#baselines`, `#items`, `#centred` | Content that moves inside a box something else measures |
+| `#nested` | A cell in a table in a float, each with an offset of its own |
+| `#sticky` | Offsets that are limits, on a cell and a float |
+
+`#sticky` is here because `sticky` used to be read as `relative`. That did no harm to a header cell
+while a cell ignored its offset, and would have moved every such cell down by its `top` once it did
+not.
+
+The neighbours are kept clear of the moved float and inline-block. Which of the two is on top when
+they overlap is a question about painting, and this scenario does not ask it.
+
+There is no text and every box is sized, so nothing here depends on a font beyond the width of a
+space.
+
+**Boxes**: 93 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="position/relative_atomic/reference_0001.png" width="480"> | <img src="position/relative_atomic/result%23page_0001.verified.png" width="480"> |
+
+
+## position/relative_collapsed
+
+# A ruled table that moves
+
+The rules of a collapsed table belong to the table rather than to any cell, so moving the boxes
+under it left the rules where the table was first laid out.
+
+- **`#moved` to `#percent`** offset the table. `#still` is the same one left alone.
+- **`#ends`** has a caption.
+- **`#within`** is moved by the box around it.
+- **`#both`** is offset inside a box that is, with a row group offset inside it.
+
+**Boxes**: 97 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="position/relative_collapsed/reference_0001.png" width="480"> | <img src="position/relative_collapsed/result%23page_0001.verified.png" width="480"> |
+
+
+## position/relative_percent
+
+# A percentage `top` or `bottom` on a relative box
+
+Resolves against the containing block's HEIGHT, where every other percentage in the box model takes
+its width. The frames are 380 wide and 44 tall, so the two readings are 95px and 11px and cannot be
+confused.
+
+- **`#block`, `#bottom`, `#float`, `#atomic`, `#item`, `#beside`, `#table`** each move 11px: one per
+  route a box is laid out by. `#beside` is a formatting context narrowed by a float, which has a
+  call of its own.
+- **`#chained`** is inside a box of `height: 50%`, a definite height reached through a percentage,
+  so its quarter is 5.5px.
+- **`#auto` and `#minimum`** do not move. A height that came from the content is not definite, and
+  neither is one that came from `min-height`, and the percentage is then `auto`.
+- **`#falls`** shows what `auto` means here rather than zero: `top: 50%` gives way to the
+  `bottom: 4px` beside it, and the box moves up.
+- **`#cell` and `#row`** do not move, a row's height being a result of the table's own layout. The
+  row declares one and still counts as auto.
+
+**Boxes**: 46 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="position/relative_percent/reference_0001.png" width="480"> | <img src="position/relative_percent/result%23page_0001.verified.png" width="480"> |
+
+
+## position/static_around
+
+# What is around an absolute box with no offsets
+
+- **`#wide` to `#widemargin`** have more text than fits. The room there is goes from where the box is
+  to the far edge of its containing block, so a box further along wraps sooner.
+- **`#cell` to `#inabs`** are inside another box that is moved as a whole.
+- **`#margins` to `#margint`** have margins above, which count in full.
+- **`#indentafter` to `#indentafterx`** come after a block, where there is no indent.
+- **`#emptyb` to `#wbr`** come after what takes no room.
+- **`#tcell` to `#itable`** are parts of a table, which an absolute box cannot be.
+
+The pixels that differ are the edges of the bullets in `#list`, by up to 4 levels.
+
+**Boxes**: 164 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="position/static_around/reference_0001.png" width="480"> | <img src="position/static_around/result%23page_0001.verified.png" width="480"> |
+
+
+## position/static_display
+
+# Which absolute boxes stay on the line
+
+- **`#divtable` to `#spantablecaption`** give a `div` and a `span` one `display` after another. The ones
+  that are inline stay on the line, whatever the element.
+- **`#table` and `#img`** are a table and an image.
+- **`#fflexstart` to `#fpadend`** and **`#fmargin`** are in a flex container. It aligns the box by the
+  width it comes to, for which the whole container is there and not what is left of it.
+- **`#block` to `#past`** have little room, or none.
+
+**Boxes**: 139 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="position/static_display/reference_0001.png" width="480"> | <img src="position/static_display/result%23page_0001.verified.png" width="480"> |
+
+
+## position/static_inline
+
+# An absolute box on a line
+
+With no offsets it stays where it was written, which is on the line. It went to the start of its block.
+
+- Most rows come in pairs. A `span` goes where the next character would, level with the top of the line.
+  A `div` goes under the line it was written on, at the edge of the block.
+- **`#only` to `#onlyright`** and **`#indentonly`** have nothing else on the line, which still has an
+  indent and an alignment.
+- **`#wrap` to `#wrapin`** are where a line breaks, and **`#br` to `#brenddiv`** at a `<br>`.
+- **`#img` to `#inlinediv`** are inline or not by what the element is and by what it declares.
+- **`#left` to `#top`** have one offset, and stay put on the other axis.
+
+The pixels that differ are the edges of the raised digit in `#sup`, by up to 10 levels.
+
+**Boxes**: 213 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0001 · SSIM 1.0000** |
+| <img src="position/static_inline/reference_0001.png" width="480"> | <img src="position/static_inline/result%23page_0001.verified.png" width="480"> |
+| **Page 2** | **Page 2. AE 0.0000 · SSIM 1.0000** |
+| <img src="position/static_inline/reference_0002.png" width="480"> | <img src="position/static_inline/result%23page_0002.verified.png" width="480"> |
+
+
+## position/static_margins
+
+# The margins of an absolute box that goes to its static position
+
+The static position is where the box's MARGIN box would have been, so with `top` and `bottom` both
+auto its top margin still applies, and the same across. They were dropped, leaving the border box at
+the position itself.
+
+- **`#across` and `#down`** have an offset on one axis only, and the other still takes its margin.
+- **`#percent`** resolves against the containing block, which is the page here and not the frame:
+  81.6px rather than 38.
+- **`#after`** goes below the margin of the box before it, not at that box's bottom edge.
+- **`#between`** adds its own margin to that one. The two do not collapse, the box being out of
+  flow, and `#next` shows that the in-flow pair around it still do.
+- **`#escaping`** is before the first child of a box whose margin leaves through the top. The
+  position is the box's own top edge once it has moved, and the margin is not counted again.
+- **`#auto`** is unmoved: with nothing to share, an auto margin is zero.
+- **`#moved`** is declared in a float, so the position and the margin both travel with it.
+
+**Boxes**: 34 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="position/static_margins/reference_0001.png" width="480"> | <img src="position/static_margins/result%23page_0001.verified.png" width="480"> |
+
+
+## position/static_moved
+
+Absolute boxes with an auto offset, inside a container that is moved after it is laid out. Geometry
+is exact and the page is pixel-identical to Chrome.
+
+Such a box goes where flow would have put it. That position only exists while its container is being
+laid out, so it is written down then and read later. A container that is laid out at the origin and
+moved into place took its contents with it and left the written position behind, which for most of
+them is the top left corner of the page.
+
+`position/absolute` and `position/anchors` could not see it, their containers being blocks that are
+never moved.
+
+## The rows
+
+| | |
+|---|---|
+| `#block` | Never moved, and so always right |
+| `#float`, `#item`, `#inline`, `#cell` | Each is laid out at the origin and then placed |
+| `#cell`, last column | Centred in its row as well, which moves the content again |
+| `#relative` | Moved by its own offset |
+| `#absolute` | The container is itself absolute |
+| `#container` | A flex container, which writes the position down separately |
+| `#nested` | A relative box in a float, so it is moved twice |
+| `#chained` | An absolute box whose own position is the static one, holding another |
+| `#one` | One offset each, so only the other axis is static |
+| `#table` | A table with an offset, holding the box in a cell |
+
+There is no text and every box is sized, so nothing here depends on a font beyond the width of a
+space.
+
+**Boxes**: 72 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="position/static_moved/reference_0001.png" width="480"> | <img src="position/static_moved/result%23page_0001.verified.png" width="480"> |
+
+
+## position/static_wrapped
+
+# An absolute box where a line breaks
+
+An absolute box with no offsets belongs where it was written, and where a line breaks there that can be the
+end of one line or the start of the next. It stays on the line above only when it comes straight after the
+space or the dash that the line broke at, and that space had room.
+
+- **`#la10`** has a space with no room, so the box goes down with the word. **`#fr6`** is the same beside a float.
+- **`#la11` to `#la16`** and **`#pfa` and `#pfa2`** have a float before or after it. After one it goes down.
+- **`#daa`** comes after a dash.
+- **`#la18` to `#la21`** and **`#fr1` to `#fr7`** have a float at the start of the line, and a word that does not
+  fit beside it. What is in front of the word stays at the top, unless an element that holds the word has it.
+- **`#la13`** and **`#ue` to `#uep2`** have an empty element. It stays above, and in an element that opens
+  there it goes down.
+- **`#oa` and `#oa2`** have the box at the start of an element.
+- **`#aes` and `#sea`** have an empty element and the box, and the two the other way round.
+- **`#ima` to `#imc`** are beside a picture.
+- **`#clo` and `#clp2`** have it where an element ends.
+- **`#aend` and `#abr`** are at the end of the text and in front of a `<br>`.
+- **`#cen` and `#rgt`** are aligned, and **`#blk`** has the box as a block.
+
+**Boxes**: 240 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="position/static_wrapped/reference_0001.png" width="480"> | <img src="position/static_wrapped/result%23page_0001.verified.png" width="480"> |
+
+
+## position/sticky_limits
+
+# How near the edge a sticky box may come
+
+An offset on a sticky box is a limit rather than a distance. The box moves only as far as it takes to
+be that far inside the scrolling area, and never out of its containing block. On paper nothing
+scrolls, so the area is the FIRST page for the whole document.
+
+- **`#top`, `#left` and `#right`** start nearer than their limits allow and move up to them.
+- **`#held`** asks for 900px and stops at the bottom of its frame, its own margin still inside.
+- **`#inner`, `#padded` and `#lifted`** are in boxes with `overflow: hidden`, which are scrolling
+  areas of their own. The limit is measured from inside the padding, which is what `#padded` shows.
+- **`#cell` and `#group`** are held by the TABLE, not by the row or the group around them.
+- **`#nested`** is measured from where its own sticky parent went.
+- **`#percent`** is of the scrolling area's height.
+- **`#clear`** is inside both its limits and does not move, the ordinary case: a sticky table header
+  anywhere but the top of page one.
+- **`#pulled`** starts on page two and is drawn on page one, `bottom: 200px` being measured from the
+  foot of the first page. **`#stopped`** wants to go as far and stops at its container's top.
+  **`#overleaf`** has a `top` limit of the first page, which it is long past.
+
+**Boxes**: 60 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="position/sticky_limits/reference_0001.png" width="480"> | <img src="position/sticky_limits/result%23page_0001.verified.png" width="480"> |
+| **Page 2** | **Page 2. AE 0.0000 · SSIM 1.0000** |
+| <img src="position/sticky_limits/reference_0002.png" width="480"> | <img src="position/sticky_limits/result%23page_0002.verified.png" width="480"> |
 
 
 ## position/z_index
@@ -4697,6 +7526,38 @@ shows as a coloured frame the child sits inside rather than as a bare pair of ov
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
 | <img src="position/z_index/reference_0001.png" width="480"> | <img src="position/z_index/result%23page_0001.verified.png" width="480"> |
+
+
+## table/absolute_parts
+
+# Absolutely positioned table parts
+
+An absolute `<td>` with no offsets belongs where it was written: after the cell before it, at the top of
+its row. It went to the left edge of the table.
+
+It takes no column and no room, so the cells either side of it meet. It is a block, with the size of its
+own content, and an offset is from the nearest positioned ancestor as for any other.
+
+- **`#mid` to `#two`** are the places in a row.
+- **`#row2` to `#margin`** have a second row, spacing, padding, offsets and margins.
+- **`#collapse`** is the other border model.
+- **`#span` and `#rowspan`** come after a cell across two columns or two rows.
+- **`#tr` to `#trlast`**, **`#tbody`** and **`#thead`** are a row and a row group. **`#caption`** is a caption.
+- **`#float`** is a `<td>` with `float`, which a browser moves out of the row in the same way.
+- **`#div`**, **`#stray`** and **`#txt`** to **`#txt5`** are things that are not table parts, in a table made
+  with `display`.
+- **`#strayf` to `#strayinr`** are cells with no table round them. A float between two of them parts them
+  into two tables, and an absolute box does not.
+- **`#looserow` to `#looserow3`** are rows with bare text in them.
+- **`#cmid` to `#cbot`** are cells with nothing in them but an absolute box, which goes where the content
+  would, so in the middle of the cell or at its bottom.
+
+**Boxes**: 408 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="table/absolute_parts/reference_0001.png" width="480"> | <img src="table/absolute_parts/result%23page_0001.verified.png" width="480"> |
 
 
 ## table/anonymous
@@ -4796,6 +7657,80 @@ colours sampled. Chromium's own number is not recoverable from outside it.
 | <img src="table/bevelled_borders/reference_0001.png" width="480"> | <img src="table/bevelled_borders/result%23page_0001.verified.png" width="480"> |
 
 
+## table/captions
+
+# More than one caption
+
+Only the last caption of a table was laid out, and the others were dropped with their content.
+
+- **`#two` and `#three`** stack them in document order, each on its own side, and **`#ends` to
+  `#mixed`** divide them between top and bottom.
+- **`#margins` and `#bmargins`** give them margins, which add up rather than collapse.
+- **`#width` and `#widthbottom`** have a wide one second and first. The table is at least as wide as
+  the widest of them, whichever side it is on.
+- **`#late`** writes them after the rows.
+- **`#frame`** has a border and padding, which go round the grid alone.
+- **`#tall` and `#stretched`** have a declared height, which the captions are outside, and a flex
+  container, whose height they are inside.
+- **`#collapsed`** is the other border model, **`#norows`** has captions alone, and **`#divs`** makes
+  them with `display: table-caption`.
+
+**Boxes**: 191 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="table/captions/reference_0001.png" width="480"> | <img src="table/captions/result%23page_0001.verified.png" width="480"> |
+
+
+## table/caption_block
+
+# A block narrower than the caption holding it
+
+The user-agent rule for a caption is `-webkit-center`, not the plain keyword, so it centres a narrower
+block as well as text. `ua/align_blocks` measures the keyword; this measures that a caption has it.
+
+- **`#default`** is centred and **`#margin`** has what is left after its own margin shared.
+- **`#left`** and **`#plain`** declare an alignment. Either plain keyword aligns text alone, so
+  `text-align: center` on a caption puts the block at the LEFT, which is the surprising one.
+- **`#nested`** is a table, which is centred like any block, and **`#within`** shows the keyword
+  stopping there: a table resets it.
+
+**Boxes**: 46 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="table/caption_block/reference_0001.png" width="480"> | <img src="table/caption_block/result%23page_0001.verified.png" width="480"> |
+
+
+## table/caption_frame
+
+# What a table's frame goes round
+
+A caption is outside the frame. The background, the border, its radius and the shadow go round the
+grid alone, and used to go round the caption as well. An outline goes round both.
+
+- **`#plain` and `#bottom`** are the background, with the caption at either end.
+- **`#framed` to `#marginsbottom`** add a border, padding and margins on the caption. The caption is
+  as wide as the grid's BORDER box, and its margins count towards the table's height.
+- **`#wide`, `#widecap` and `#percent`** size one from the other: a caption's longest word widens the
+  table, and a percentage on the caption is of the grid's width.
+- **`#collapsed`** is the other border model.
+- **`#round` and `#shadow`** are the rest of the frame, with an outline on the second.
+- **`#relative` and `#centre`** move the table, and **`#only`** has a caption and no rows.
+- **`#anchor`** is what an absolute box inside is placed against, which includes the caption.
+
+**Residual**: none.
+
+**Boxes**: 156 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="table/caption_frame/reference_0001.png" width="480"> | <img src="table/caption_frame/result%23page_0001.verified.png" width="480"> |
+
+
 ## table/caption_side
 
 # table/caption_side
@@ -4887,6 +7822,61 @@ whose content had to move, and only on those — `#against` is pixel-clean.
 | <img src="table/cell_baseline/reference_0001.png" width="480"> | <img src="table/cell_baseline/result%23page_0001.verified.png" width="480"> |
 
 
+## table/cell_baseline_empty
+
+# The baseline of a cell with no line
+
+CSS puts the baseline of a cell with no line box at the bottom of its CONTENT. It was put at the
+bottom of the cell's border box, so padding under the content, or a height declared on the cell,
+pushed the rest of the row down.
+
+Every cell has more padding below than above, and every row but `#empty` and `#percentnone` has text
+in it as well.
+
+- **`#short` and `#deep`** have content shorter and taller than the text, and a cell with nothing.
+- **`#tall` and `#declared`** are in a table with a height, and have a height on the cell itself.
+- **`#empty`** has no text at all, and **`#middle`** a cell that is not baseline aligned.
+- **`#percent` to `#percentdeclared`** have a percentage height, so the content is laid out a second
+  time and the baseline with it.
+- **`#rows` and `#spanned`** have two rows, and a cell across both.
+
+Every box is where Chromium's layout puts it. The pixels differ because Chromium's PRINTER does not
+apply `vertical-align: baseline`, and draws those cells against the top of the row it made for them:
+the same difference `table/cell_baseline` records.
+
+**Boxes**: 119 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0064 · SSIM 0.9872** |
+| <img src="table/cell_baseline_empty/reference_0001.png" width="480"> | <img src="table/cell_baseline_empty/result%23page_0001.verified.png" width="480"> |
+
+
+## table/cell_limits
+
+# min-height and max-height on a table cell
+
+CSS 2.1 §10.7 leaves both undefined on a cell, a row and a group. Chromium ignores them, and a
+`min-height` on a cell was honoured here.
+
+- **`#min` to `#maxheight`** are the two on a cell, with and without a `height`, which still counts.
+- **`#minpercent`** is a percentage of a table that has a height.
+- **`#row` and `#rowmax`** are the two on a row.
+- **`#child`, `#childmin` and `#capped`** put a percentage in the cell. It is of the cell's `height`,
+  neither raised nor lowered by the limit.
+- **`#beside` and `#baseline`** are a second cell in the row.
+- **`#table`, `#tablemax` and `#tablemaxheight`** are the two on the table itself, where they do count.
+- **`#border`, `#collapsed` and `#hidden`** are a cell with a border, in each model, and one that
+  clips, which is no reason to honour the limit either.
+
+**Boxes**: 110 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="table/cell_limits/reference_0001.png" width="480"> | <img src="table/cell_limits/result%23page_0001.verified.png" width="480"> |
+
+
 ## table/collapse
 
 # table/collapse
@@ -4921,11 +7911,11 @@ says it has a 1px left border behaves like any other such cell.
 cells each drawing their own 1.5px half meet on a half pixel and antialias into a visible join down
 the middle of every line. Drawing the boundary once has no seam at any width.
 
-**The wider line owns a crossing.** Every line runs half a crossing line past each end so no corner
-is left unpainted, which makes the junctions overlap, and the list is sorted by width so the wider
-line goes down last. Measured: where `#frame`'s 4px green table border crosses a 2px red row line,
-Chrome shows green. Painting the horizontals last regardless — the obvious way to fill corners —
-puts red on all four corners of that table and was how this was found.
+**One line owns a crossing, and the others stop at its side.** The wider one, here: where `#frame`'s 4px green
+table border crosses a 2px red row line, Chrome shows green. Painting the horizontals last regardless — the
+obvious way to fill corners — puts red on all four corners of that table and was how this was found. The lines
+used to overlap at a crossing, the wider painted last. `table/collapse_crossings` measures who wins between
+lines of one width.
 
 One thing it cost, and it is worth knowing because it will happen again. Replacing a cell's
 `ComputedStyle` broke the reference identity that line layout uses to tell a block's own text from
@@ -4935,11 +7925,8 @@ collapsed cell came out 0.77px too tall, which is exactly half an x-height off t
 `CollapsedBorders.Rewrite` repoints the inline items when it replaces a style, which restores the
 invariant rather than weakening the guard.
 
-The one gap is `border-style: hidden`, which CSS gives absolute priority at a shared edge — it wins
-even against a wider border. `StyleResolver` folds `hidden` into a zero width before anything
-downstream sees it, so by the time the edges are resolved it is indistinguishable from an absent
-border and loses on width. It is reported rather than left silent, and only inside a collapsed
-table, since everywhere else `hidden` and `none` really are the same thing.
+`border-style: hidden` wins a shared edge even against a wider border, and then nothing is drawn there. That is
+why `StyleResolver` keeps it apart from `none`, which it is the same as everywhere else.
 
 What to look at: the corners of `#frame`, which is where the crossing rule shows, and the middle of
 any line in `#odd`, which is where a seam would.
@@ -4950,6 +7937,145 @@ any line in `#odd`, which is where a seam would.
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
 | <img src="table/collapse/reference_0001.png" width="480"> | <img src="table/collapse/result%23page_0001.verified.png" width="480"> |
+
+
+## table/collapse_crossings
+
+# Which rule has the crossing
+
+Where rules cross, the edge that no other beats takes all of the crossing and the others stop at its side. What
+beats what is the width, then the style, then what the border is on, and then which box is first in the document.
+Both edges of one box go through.
+
+- **`#own`, `#ownr` and `#ownd`** have four colours on every cell, which shows who has each piece. Where two cells
+  are equal the one that comes first in the document has the edge between them.
+- **`#ins1` to `#rdg2`** are the four carved styles. An `inset` rule is drawn as `ridge` and an `outset` one as
+  `groove`, which is what CSS says of the collapsing model.
+- **`#rgs`, `#rgg` and `#rgdb`** are translucent. No crossing is darker for having two rules in it.
+- **`#frac` and `#fracd`** are between two pixels.
+- **`#styl`, `#stylb`, `#wide` and `#tabo`** have rules of two styles or widths.
+- **`#rowb`, `#cr` and `#grow`** have borders on rows, on a group and on the table.
+- **`#hid`** has a `hidden` edge, **`#miss`**, **`#missr`**, **`#missc`** and **`#emp`** have fewer cells in the
+  second row than in the first, and **`#attr`** is `<table border="1">`.
+
+**Residual**: none.
+
+**Boxes**: 271 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="table/collapse_crossings/reference_0001.png" width="480"> | <img src="table/collapse_crossings/result%23page_0001.verified.png" width="480"> |
+
+
+## table/collapse_group_borders
+
+# A row group's own borders, where two groups meet
+
+Under `border-collapse` a row group's border takes part at the group's own edges. At the edge
+between two groups neither of them did, so a rule under a `thead` declared on the `thead` was lost.
+
+The order at that edge is the usual one: the widest, then the style, then a cell over a row over a
+group. On a full tie the group above wins.
+
+- **`#headbottom` and `#bodytop`** declare the border on either side, and **`#wider`, `#tie` and
+  `#style`** on both.
+- **`#inner`** has groups of two rows. A group's border is not drawn between its own rows.
+- **`#three`** has three groups. Its horizontal rules differ in width from the uprights they cross,
+  so it also measures how far a rule runs past a crossing: half the wider of the uprights above and
+  below it.
+- **`#cellties` to `#row`** set the group's border against a cell's, a row's and the table's, with
+  `hidden` on a cell and on a group.
+- **`#emptybody` to `#emptyend`** put a group with no rows between, alone and last. It contributes
+  no border.
+- **`#moved` and `#movedbody`** move one of the two groups. The rule between them belongs to the one
+  above, as `table/collapse_group_moved` measures.
+- **`#footfirst`** writes the `tfoot` first, so the order that counts is the one drawn.
+- **`#twice`** is a flex item. Flex lays an item out more than once, and the borders must be halved
+  only the first time.
+
+**Boxes**: 304 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="table/collapse_group_borders/reference_0001.png" width="480"> | <img src="table/collapse_group_borders/result%23page_0001.verified.png" width="480"> |
+
+
+## table/collapse_group_moved
+
+# A row group moved out of a ruled table
+
+A relatively positioned row group takes its rules with it. They belong to the table and used to stay
+behind, leaving bare cells in one place and an empty grid in the other.
+
+- **Row 1** is the table with nothing moved.
+- **Rows 2 to 4** move the body, the head and the foot. A rule between two groups belongs to the
+  group ABOVE it, so it goes with the head and stays when the foot leaves.
+- **Rows 5 and 6** move the body along one axis at a time.
+- **Rows 7 to 9** have rules of two widths. Where the groups part, an upright of the lower one starts
+  at the top of the joint if it is wider than the rule there, and under that rule if it is not.
+- **Row 10** moves the body with a `transform`, which leaves the rules where they were.
+- **Rows 11 and 12** are a cell spanning two rows of a moved body, and a body moved up and left.
+- **Row 13** moves a row inside a moved body. The rules go with the group and not with the row.
+
+**Boxes**: 279 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="table/collapse_group_moved/reference_0001.png" width="480"> | <img src="table/collapse_group_moved/result%23page_0001.verified.png" width="480"> |
+
+
+## table/collapse_layers
+
+# Backgrounds of collapsed cells painted apart from their table
+
+Under the collapsing model a cell's border box reaches the middle of every rule around it, and so does
+its background. That is invisible while the rules are painted over it. A cell, a row or a group that
+is positioned or transformed is painted after them, and would cover half of each.
+
+- **Rows 1 and 2** move one cell. Its background stops at its own padding edge, which is where the
+  rules would have cut it, so it is narrower than the gap it left by a rule's width.
+- **Rows 3 and 5** move a row, one by an offset and one by a transform. The row's background is cut
+  around EACH cell, so the frame shows between them where the rule was.
+- **Rows 4, 6 and 7** move nothing and are the common case: a positioned group, cell and sticky cell,
+  with the black grid unbroken in front of all three.
+
+A positioned GROUP that moves is not here. Chromium takes the rules inside it along, where a row or a
+cell leaves them behind, and this engine leaves them behind for all three.
+
+**Boxes**: 56 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="table/collapse_layers/reference_0001.png" width="480"> | <img src="table/collapse_layers/result%23page_0001.verified.png" width="480"> |
+
+
+## table/collapse_styles
+
+# Dashed, dotted and double rules in a collapsed table
+
+They were drawn solid.
+
+- **`#dash1` to `#dash6` and `#dot1` to `#dot6`** are both patterns in six widths. Each is fitted to one row or
+  one column at a time, not to the whole table.
+- **`#dbl2` to `#dbl6`** are double: two lines of a third of the width, and one solid line under 3px.
+- **`#mix` and `#mixr`** have a dashed rule across solid ones, and **`#outer`** a dashed frame with nothing in it.
+- **`#rg`** is translucent and **`#wid`** has a fractional width.
+- **`#one` to `#oneb`** and **`#trd`** have rules one way only.
+- **`#span` and `#rspan`** have a cell across two columns or two rows, with no rule through it.
+- **`#cols`** has two colours.
+
+**Residual**: 6 pixels in `#dot5`, by one level.
+
+**Boxes**: 265 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="table/collapse_styles/reference_0001.png" width="480"> | <img src="table/collapse_styles/result%23page_0001.verified.png" width="480"> |
 
 
 ## table/columns
@@ -4989,8 +8115,8 @@ every column of every row is rare enough that none had it:
   one moves.
 - **And a declared column width does not raise the floor under a table that declares its own width.**
   `#spanned` keeps its 480px and shrinks its columns; counting the declared widths grew the table to
-  500 and left nothing to distribute. It still counts for a table with no width of its own, which is
-  what `table/spans` caught when both cases were given the same answer.
+  500 and left nothing to distribute. It still counts towards what a table with no width of its own asks
+  for, which is what `table/spans` caught when both cases were given the same answer.
 - **The residue goes to the LAST column, on Chrome's 1/64 pixel grid.** Two identical columns come
   out 83.28 and 83.31, three hundredths apart, because the second is handed what the division left
   over. Sharing it evenly leaves them identical, which is small enough to look like noise and is the
@@ -5032,9 +8158,9 @@ often than a stylesheet does.
 - `#roomy` — the same table with room to spare. The surplus goes entirely to the column that
   declared nothing, which is the rule for a table with some columns pinned and some not; a
   proportional share would widen the declared column too.
-- `#shrunk` — no declared table width, where the declaration DOES raise the floor. A table with no
-  width of its own is at least as wide as its columns asked to be, which is the distinction
-  `ColumnSizes.MinTotal` and `ContentMinTotal` exist to keep.
+- `#shrunk` — no declared table width. A table with no width of its own is as wide as its columns asked
+  to be where there is room, and there is here. `table/mixed_columns` has the rows where there is not,
+  which are squeezed like the ones above.
 - `#over` — the discriminating row. A cell asking for 700px in a table declaring 300px comes out at
   232.41, with the column beside it at its own min-content of 67.59 and the table exactly 300 wide.
   Before this the table was 783.59 and overflowed the page.
@@ -5043,8 +8169,8 @@ often than a stylesheet does.
 
 A table wider than it declared is the declaration back in the minimum. A cell at its full declared
 width with the table clipped around it is the shortfall no longer coming out of the pinned columns.
-And `#shrunk` narrower than 203.59 is the opposite mistake — the floor removed from the case that
-needs it, which is what `table/spans` caught the last time this was touched.
+And `#shrunk` narrower than 203.59 is the opposite mistake — the declaration left out of what the table
+asks for, which is what `table/spans` caught the last time this was touched.
 
 **Boxes**: 28 matched, worst offset 0.00px, worst size 0.00px.
 
@@ -5123,6 +8249,59 @@ grid should be laid out identically to `#shown` above it.
 | <img src="table/empty_cells/reference_0001.png" width="480"> | <img src="table/empty_cells/result%23page_0001.verified.png" width="480"> |
 
 
+## table/empty_sections
+
+# A row group with no rows
+
+A `tbody` with no rows was left out of the grid, so it had no place and took none of the height a
+table has to share.
+
+- **`#only` to `#both`** have an empty `tbody` alone, under a head, over a foot and between the two.
+  It takes all of the extra height.
+- **`#beside` and `#after`** have a second `tbody` with a row. The share is in proportion to height,
+  so the empty one takes nothing. **`#twoempty` and `#justtwo`** have two empty ones, which share
+  equally.
+- **`#emptyhead` to `#headtwo`, and `#emptyhead2`** have an empty `thead` or `tfoot`, which takes a
+  share only where there is no `tbody`.
+- **`#natural` to `#naturalthree`** have no declared height. An empty group is then zero high and
+  sits at the end of the group before it, with no `border-spacing` of its own.
+- **`#collapsed`** is the other border model.
+- **`#zero` to `#emptyzero`** have a group holding a row with no cells.
+- **`#width` and `#stretch`** give the table a width and padding, and a flex container to stretch it.
+
+The background on an empty group is not painted, however tall it is: a row's background and a group's
+are drawn behind their cells, and there are none.
+
+**Boxes**: 153 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="table/empty_sections/reference_0001.png" width="480"> | <img src="table/empty_sections/result%23page_0001.verified.png" width="480"> |
+
+
+## table/fixed_columns
+
+# A `<col>` against the first row
+
+With `table-layout: fixed` the columns come from the `<col>`s and the cells of the first row. A `<col>`
+with a width wins. The larger of the two did.
+
+- **`#colbig` to `#cellpct`** give both, in pixels and percentages.
+- **`#colauto` and `#colzeropct`** have a `<col>` that says nothing, and the cell counts.
+- **`#span` to `#spanthree`** and **`#padspan`** have a cell across columns, whose width is split equally
+  over the ones with none of their own.
+- **`#spacing` and `#pad`** have gaps, and padding on the cell.
+- **`#group`** has a width on a `<colgroup>`.
+
+**Boxes**: 130 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="table/fixed_columns/reference_0001.png" width="480"> | <img src="table/fixed_columns/result%23page_0001.verified.png" width="480"> |
+
+
 ## table/fixed_layout
 
 `table-layout: fixed` beside the automatic algorithm on the same markup, which is the only way to
@@ -5148,6 +8327,154 @@ which is small enough to look like a rounding error and is not one.
 | <img src="table/fixed_layout/reference_0001.png" width="480"> | <img src="table/fixed_layout/result%23page_0001.verified.png" width="480"> |
 
 
+## table/floats
+
+# Floats in a table
+
+A float that is a child of a table, a row group or a row goes into a cell, one of its own or the same one
+as the words beside it, and it counts in the width of that cell. A cell, a row or a caption with `float` is a
+block that does the same.
+
+- **`#t1` to `#t3`**, **`#tf` and `#tg`** are floats beside words, alone, and in a table sized by its content.
+- **`#t4` to `#t6`** and **`#te`** are beside cells in a table, and **`#t7` to `#ta`** in and after a row.
+- **`#tb` to `#td`** are a `<td>`, a `<tr>` and a `<caption>` that float.
+
+Where the picture differs, in `#t4` to `#t8` and `#te`, Chromium disagrees with itself. The cells are aligned by
+their baselines, and that of a cell with only a float in it is at the bottom of the float. Its boxes say so,
+and its printed page has everything at the top of the row. `table/cell_baseline` has the same.
+
+**Boxes**: 109 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0037 · SSIM 0.9955** |
+| <img src="table/floats/reference_0001.png" width="480"> | <img src="table/floats/result%23page_0001.verified.png" width="480"> |
+
+
+## table/float_columns
+
+# A float in a cell counts towards its column
+
+A cell holding only a float got a column of no width, and the float hung out of the table. Floats
+were left out of a box's intrinsic widths altogether.
+
+- **`#one` to `#margins`** are floats alone. Side by side they add up, on whichever side each is, and
+  their margins count.
+- **`#text` to `#words`** add text, which goes beside them. **`#break` and `#breaklong`** show that
+  only its first line does.
+- **`#blockwide` to `#blockbetween`** have a block in the cell. It overlaps a float rather than going
+  beside it, so the two do not add up, and a float after it starts again.
+- **`#context` to `#contextright`** have an `overflow` box, which does go beside a float. A margin on
+  that side is the room the float is in and is not counted twice.
+- **`#clear` to `#clearblock`** start a side again.
+- **`#auto`, `#autos`, `#narrow` and `#narrowwords`** are the least width. Each float can go on a row
+  of its own, so it is the widest of them.
+- **`#float` to `#menu`** are the other boxes sized by their content, and the last of them is how a
+  navigation bar is built.
+- **`#empties` and `#spaced`** have white space between floats, which is nothing.
+
+**Boxes**: 261 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="table/float_columns/reference_0001.png" width="480"> | <img src="table/float_columns/result%23page_0001.verified.png" width="480"> |
+
+
+## table/group_height
+
+# A height on a row group
+
+A `height` on a `tbody`, a `thead` or a `tfoot` did nothing. It is the least height of the group, and
+what the rows do not need is shared among them as a table shares it.
+
+- **`#one` to `#small`** are one group: a row alone, two that share by height, a row with a height of
+  its own, which keeps it, and a percentage row, which is of the group.
+- **`#head`, `#foot` and `#bodies`** are the other groups and two at once.
+- **`#percent`** is a percentage with nothing to be of, and does nothing.
+- **`#tablefixed` to `#tableheadfixed`** give the table a height too. A percentage is then of that.
+  The rest goes to a body before a head or a foot, and to a group with no height before one with.
+- **`#spaced` and `#spacedbodies`** count the gaps between rows as part of the group, and
+  **`#collapsed`** is the other border model.
+- **`#min` and `#max`** are a `min-height` and a `max-height`, which do nothing.
+- **`#empty` and `#emptyonly`** are a group with no rows.
+- **`#span`** has a cell across two rows, and **`#child` and `#childtable`** a percentage in a cell.
+  These cells declare a height, so it is of the one they end up with.
+- **`#attribute` to `#attributehead`** are the `height` attribute, which a browser reads the same way.
+
+`#collapsed` found that a collapsed table's rules were not snapped to whole pixels. A row takes a
+share of its group, so its rule can fall anywhere.
+
+**Boxes**: 260 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="table/group_height/reference_0001.png" width="480"> | <img src="table/group_height/result%23page_0001.verified.png" width="480"> |
+
+
+## table/group_shares
+
+# How a table's height is shared among its groups
+
+`table/group_height` has one group with a height at a time, in cells that declare a height of their
+own. These have several, of every kind, and cells sized by their content.
+
+- **`#mixed` to `#whole`** are the order. A percentage group takes its share first. Groups with no
+  height take what is left, then groups with one in proportion to it. Percentages that come to more
+  than the table are squeezed in proportion to how far each would grow.
+- **`#headover` to `#headfoot`** mix heads and feet in. A percentage on a head counts like any other,
+  and one in pixels waits until there is no body to take the rest.
+- **`#over`, `#five` and `#hundred`** ask for too much and too little.
+- **`#spaced` and `#spacedempty`** leave the gaps out of what is shared.
+- **`#emptyfixed` to `#emptypercent`** are groups with no rows, which take a share as the others do.
+- **`#rows`** gives the rows heights as well.
+- **`#child` and `#childrow`** are a percentage in a cell with no height of its own. The group's is
+  not one it can be of.
+- **`#minimum` and `#unsized`** are a percentage on a group whose table has a `min-height`, or nothing.
+- **`#nested` and `#inner`** put such a table in a cell.
+
+**Boxes**: 237 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="table/group_shares/reference_0001.png" width="480"> | <img src="table/group_shares/result%23page_0001.verified.png" width="480"> |
+
+
+## table/height
+
+# A declared height on a table
+
+A height on a table was not honoured at all. It is the least height of the grid, and what the rows
+do not need is shared among them.
+
+- **`#one` to `#max`** are the height itself: with more and less content than it asks for, both
+  values of `box-sizing`, `min-height`, and a `max-height` that caps the declaration.
+- **`#fixedrow` to `#cellfixed`** show that a row with a height of its own takes none of the extra
+  while another row can, and that a height on a cell counts as its row's.
+- **`#groups` to `#headonly`** share among sections first. Bodies take all of it, in proportion to
+  their heights, and a head and foot only when there is no body.
+- **`#span` and `#spans`** have a cell across two rows.
+- **`#caption` and `#captioned`** have a caption, which is outside a declared height and inside the
+  one a flex container stretches a table to.
+- **`#collapsed`** is the other border model, and **`#base`** the cells' alignment in a taller row.
+- **`#pctrow` to `#sectfixed`** are percentages on rows. They are of the section's final height, and
+  are served before any other row. `#shares` asks for more than all of it.
+- **`#pct` and `#loose`** are a percentage on the table, with and without a height to be of.
+- **`#item`, `#itemh` and `#abs`** are a table in a flex container, which stretches it, and between
+  `top` and `bottom`, which does not.
+- **`#attr`** is the attribute. **`#empty` to `#allnothing`** are rows with no height to be in
+  proportion to: they take a share only when no other row can.
+
+**Boxes**: 363 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="table/height/reference_0001.png" width="480"> | <img src="table/height/result%23page_0001.verified.png" width="480"> |
+
+
 ## table/hyphen_columns
 
 **Boxes**: 12 matched, worst offset 0.00px, worst size 0.00px.
@@ -5156,6 +8483,283 @@ which is small enough to look like a rounding error and is not one.
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
 | <img src="table/hyphen_columns/reference_0001.png" width="480"> | <img src="table/hyphen_columns/result%23page_0001.verified.png" width="480"> |
+
+
+## table/inline_table
+
+# A table on a line
+
+`display: inline-table` made a table that filled a row of its own.
+
+- **`#mid` to `#right`** are on the line, wrap and are aligned with the text.
+- **`#margin` to `#heighttwo`** have margins, padding and sizes of their own.
+- **`#top` to `#sub`** are aligned like any other box on the line.
+- **`#caption` to `#break`** have a caption, nothing in them, text with no cell, or an image.
+- **`#shrink`, `#cell` and `#squeeze`** have a container sized by its content, or too narrow.
+
+Eight pixels differ, five of them in one letter of `#glued`.
+
+**Boxes**: 329 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="table/inline_table/reference_0001.png" width="480"> | <img src="table/inline_table/result%23page_0001.verified.png" width="480"> |
+| **Page 2** | **Page 2. AE 0.0000 · SSIM 1.0000** |
+| <img src="table/inline_table/reference_0002.png" width="480"> | <img src="table/inline_table/result%23page_0002.verified.png" width="480"> |
+
+
+## table/inline_table_baseline
+
+# The baseline of a table
+
+An inline-table is on the line by its first row.
+
+- **`#pad` to `#lowest`** have no cell aligned by its text. The row's baseline is then the bottom of the
+  lowest content.
+- **`#span` to `#onebase`** have a cell across rows, which counts only where it is aligned by its text.
+- **`#head` to `#emptytbody`** have their groups in another order, or a first one with nothing in it.
+- **`#captiononly`** has no row, and is on the line by its bottom margin.
+- **`#ibtable` to `#ibinline`** put a table in an inline-block, whose baseline is its last line of text.
+  A table has none to give, so with nothing else it is on the line by its bottom margin.
+- **`#flex` and `#flexitem`** are aligned by it in a flex container.
+- **`#tbm` to `#fbm`** have margins and too little room.
+
+**Boxes**: 200 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="table/inline_table_baseline/reference_0001.png" width="480"> | <img src="table/inline_table_baseline/result%23page_0001.verified.png" width="480"> |
+
+
+## table/limits
+
+# A minimum and maximum width on a table
+
+- **`#min` to `#maxpercent`** are tables with no width. `max-width` cannot make one narrower than its
+  columns' longest words.
+- **`#width` to `#both`** have a width as well. The minimum wins over the maximum.
+- **`#border` and `#content`** are the two values of `box-sizing`, a browser's own sheet choosing
+  `border-box` for a table.
+- **`#margins` and `#minmargins`** are centred at the limited width.
+- **`#float` to `#innerwidth`** are floated, or in a float sized by them.
+- **`#fixed`** is the fixed layout, **`#caption`** has a word wider than the limit, and **`#wide`** and
+  **`#over`** are limited from a percentage and to more than there is room for.
+
+**Boxes**: 106 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="table/limits/reference_0001.png" width="480"> | <img src="table/limits/result%23page_0001.verified.png" width="480"> |
+
+
+## table/mixed_columns
+
+# Columns with a width, a percentage or neither
+
+- **`#toowide` to `#toowidewords`** ask for more than the container has, and are squeezed. A width on a
+  column was the least it could have where the table declared none.
+- **`#order` to `#orderrevw`** have a width on one cell of a column and more content in another. Of the
+  second only the longest word counts, whichever comes first.
+- **`#mix40` to `#mix190`** have a column of each kind in a table of the width in the name. Percentages
+  are served first, then widths, then the rest.
+- **`#held40` to `#held190`** have a percentage and a width with nothing to take up what is left. The
+  width takes it.
+- **`#over60` to `#funder190`** have percentages that come to more than 100, or less.
+- Those with an `f` before the name have `table-layout: fixed`.
+- **`#spanfix` to `#spancons`** share a cell across two columns by the same rules.
+- **`#colpx` to `#colrows`** have a `<col>`.
+
+The pixels that differ are one edge in `#fover190`, by up to 3 levels.
+
+**Boxes**: 486 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="table/mixed_columns/reference_0001.png" width="480"> | <img src="table/mixed_columns/result%23page_0001.verified.png" width="480"> |
+
+
+## table/percent_columns
+
+# A percentage column in a table with no width
+
+The table is as wide as makes the column that percentage of it: `ab` in a column of 20% asks for five
+times the width of `ab`. The percentage was left out, so the column was as wide as its content.
+
+- **`#one` to `#biggest`** are percentages that come to less than 100, to 100 and to more. At 100 the
+  table fills its container if any other column has content.
+- **`#empty` to `#emptyhundred`** have a column with nothing in it.
+- **`#narrow` to `#squeeze`** have little room, where the longest word still counts.
+- **`#width` to `#minw`** have a width or a limit.
+- **`#float` to `#floated`** have a container sized by its content, or none.
+- **`#nested` to `#flex`** are inside another table or a flex container.
+- **`#spacing` to `#collapse`** have gaps, padding and borders.
+- **`#rowsmax` to `#rowspxother`** have more than one row. The largest percentage counts.
+- **`#span` to `#spanonly`** span columns. What the columns below do not take is shared by those that
+  have no percentage.
+- **`#col` to `#group`** are given by a `<col>`.
+
+**Boxes**: 491 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="table/percent_columns/reference_0001.png" width="480"> | <img src="table/percent_columns/result%23page_0001.verified.png" width="480"> |
+
+
+## table/percent_columns_inside
+
+# A percentage column inside something else
+
+In a table that is itself in a cell, or in a flex container, the percentage does not make the table ask
+for more width, or a column of 100% would make every table around it as wide as the page. It counts again
+when the table is laid out in the width it was given.
+
+- **`#pplain` to `#poverflow`** have a column of 20% and **`#hplain` to `#hoverflow`** one of 100%, in the
+  same arrangements.
+- **`#pcell` to `#pdcell`** are in a cell, some with a width, and some with a box between the two.
+- **`#pcaption`** is in a caption, which is no cell.
+- **`#pflexitem` to `#piflex`** are in a flex container.
+- **`#pfloat` to `#poverflow`** are in neither.
+
+**Boxes**: 624 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="table/percent_columns_inside/reference_0001.png" width="480"> | <img src="table/percent_columns_inside/result%23page_0001.verified.png" width="480"> |
+
+
+## table/percent_content
+
+# A percentage height inside a cell
+
+A percentage height in a cell stayed `auto` however tall the table made the cell. A browser lays the
+cell out twice: once with every such percentage `auto`, which gives the rows their heights, and again
+against the height the cell ended up with.
+
+- **`#table` and `#half`** are the ordinary case, a table with a `height`.
+- **`#neighbour` to `#stretched`** are what counts as a height. A `height` on the table does, even
+  where the content is taller, and so does a height in pixels on the cell. A taller cell beside it,
+  a height on the row, a `min-height` on the table and a stretching flex container do not.
+- **`#content`, `#contentfull` and `#hidden`** give the box content. The rows were sized by that
+  content, and do not shrink when the percentage comes to less.
+- **`#nested`, `#nestedauto` and `#sibling`** chain two percentages, break the chain with an `auto`
+  box between them, and put a box above the percentage.
+- **`#minh` and `#maxh`** are the two limits.
+- **`#top` and `#bottom`** align the content, at the height it has the second time.
+- **`#over`, `#margin` and `#padded`** ask for more than the cell has, or have margins, or are of a
+  cell with padding and a border. What is too tall hangs out of the bottom.
+- **`#collapsed`** is the other border model, and **`#rowspan`** a cell across two rows.
+- **`#inner` and `#innercollapsed`** are a table in a table, which is how old markup fills a page.
+- **`#flex` to `#calc`** are the other kinds of box that can carry one.
+- **`#moved` and `#movedcell`** are a relative box with `top: 50%`, which is of the same height.
+
+**Boxes**: 312 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="table/percent_content/reference_0001.png" width="480"> | <img src="table/percent_content/result%23page_0001.verified.png" width="480"> |
+
+
+## table/percent_padding
+
+# A percentage padding on a cell
+
+A percentage padding on a cell is of its row's width. Aligning the cell's content took it from the
+cell's own width instead, so the content sat too low, by up to 14px here.
+
+- **`#filled` to `#filledbottom`** also have a percentage height in the cell, which is of what the
+  padding leaves.
+- **`#plain` to `#bottom`** are each alignment without one.
+- **`#spaced` and `#collapsed`** change the spacing. A row leaves out the spacing at either end of
+  the table, so it is narrower than the table by twice that.
+- **`#nested`** puts the padding on a block in the cell instead, where it is of the cell.
+
+Chromium sizes the rows with the padding taken of the TABLE's width, and then places the content with
+it taken of the row's. `#plain` and `#top` are where the two differ: the row is a fraction of a pixel
+taller than its content and the padding drawn.
+
+**Boxes**: 91 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="table/percent_padding/reference_0001.png" width="480"> | <img src="table/percent_padding/result%23page_0001.verified.png" width="480"> |
+
+
+## table/rowspan_heights
+
+# What a cell across several rows does to their heights
+
+A cell taller than the rows it covers makes them taller, and the extra height was shared equally. A
+browser gives all of it to the first of these that there are:
+
+1. the rows after its first that another spanning cell starts in, equally;
+2. the rows that have some height and declared none, in proportion to it;
+3. the rows that have some height, in proportion to it;
+4. the last row.
+
+There is nothing for a percentage to be of yet, so a row with one has declared nothing.
+
+- **`#twoempty` to `#firstnone`** are rows with something in them beside rows with nothing, which get
+  nothing.
+- **`#two` to `#nest4`** are several spanning cells. The one that ends first goes first.
+- **`#height1` to `#pccell`** have heights on the rows or the cells.
+- **`#tableh` to `#tablehnone`**, and **`#tb`** to **`#tb3`**, have one on the table.
+- **`#spacing` to `#sections`** are the spacing, the other border model and the row groups.
+- **`#content` to `#zero`** get their height from content rather than from a declaration. **`#beyond`**
+  spans more rows than there are.
+- **`#ord1` to `#origc`** settle what order the cells go in, and which row a cell STARTS in counts.
+- **`#pcind` to `#emptycell0`** are percentages of nothing, heights of 0, and rows that are all empty.
+
+**Residual**: two rows. In **`#basel`** the smaller letter is printed against the top of its cell where the
+same browser's own rectangles have it on the baseline, which `table/cell_baseline` records. In
+**`#collapse`** Chromium paints one pixel past the bottom left corner.
+
+**Boxes**: 572 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0002 · SSIM 0.9997** |
+| <img src="table/rowspan_heights/reference_0001.png" width="480"> | <img src="table/rowspan_heights/result%23page_0001.verified.png" width="480"> |
+
+
+## table/row_backgrounds
+
+# A background on a row or a row group
+
+It is painted behind each of the row's cells and nowhere else. It was painted as one rectangle, so
+the row below covered the bottom of a cell spanning both, its border included.
+
+- **`#span` to `#over`, `#missing` and `#fraction`** have cells spanning rows and columns, and rows
+  with fewer cells than the table has columns.
+- **`#alpha` and `#groupalpha`** are translucent, which shows anything painted twice.
+- **`#spacing`, `#group` and `#stripes`** have gaps between the cells, which are left unpainted.
+- **`#grad` to `#imagespan`, and `#wide` to `#norepeat`** have an image. It is positioned in the row,
+  and repeats below it behind a cell that spans further.
+- **`#collapse` and `#collapsegrad`** are the other border model.
+- **`#radius` and `#radiusgroup`** ignore the radius, and **`#border`** the border.
+- **`#hidden` to `#empty` and `#hiddengroup`** are about visibility, which is the cell's. A hidden row
+  is painted behind a visible cell.
+- **`#shadow`, `#inset`, `#insetspan` and `#hiddenshadow`** have shadows, which do go round the whole
+  row.
+- **`#relative` and `#cellmoved` to `#rowfaded`** are moved or faded, and their background goes along.
+
+The pixels that differ are off by one level in the translucent and gradient rows. `#gradv` is off by
+up to 15, where the browser smears the edge between two copies of a repeated gradient, as it does in
+`block/background_repeat`.
+
+**Boxes**: 393 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0053 · SSIM 1.0000** |
+| <img src="table/row_backgrounds/reference_0001.png" width="480"> | <img src="table/row_backgrounds/result%23page_0001.verified.png" width="480"> |
 
 
 ## table/sections
@@ -5177,16 +8781,15 @@ Row groups, captions and vertical alignment.
   stylesheet sets it on the table and the cells inherit — so a converter that honours only the
   initial value puts every short cell's text at the top of its row.
 
-The render is not quite pixel-identical. Two words differ on a glyph each, which is the sub-pixel
-glyph positioning difference the todo records as the engine's largest residual. A table shows it
-more readily than most layouts because column widths are fractional by nature, so almost no cell
-starts on a whole pixel.
+The render is pixel-identical. Two words used to differ, which was put down to glyph positions between two
+pixels. They were centred, and their last letter is kerned with the space that the line drops.
+`text/line_end_kerning` measures it.
 
 **Boxes**: 33 matched, worst offset 0.00px, worst size 0.00px.
 
 | Reference (Chrome) | Krilla.Html |
 | --- | --- |
-| **Page 1** | **Page 1. AE 0.0002 · SSIM 1.0000** |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
 | <img src="table/sections/reference_0001.png" width="480"> | <img src="table/sections/result%23page_0001.verified.png" width="480"> |
 
 
@@ -5249,6 +8852,63 @@ Cells covering more than one slot, which is what makes a table a grid rather tha
 | <img src="table/spans/reference_0001.png" width="480"> | <img src="table/spans/result%23page_0001.verified.png" width="480"> |
 
 
+## table/stray_cells
+
+# Table parts with no table round them
+
+`display: table-cell` on a `div` with no table round it filled its container. A browser puts an
+anonymous table round each run of such parts, and it is as wide as its content.
+
+- **`#one` to `#wraps`** are cells alone and side by side. A margin on a cell does nothing.
+- **`#texts` to `#blockbetween`** have something between them. White space joins two cells into one
+  table, and text or a block separates them.
+- **`#row` to `#grouptext`** are the other parts. Text straight in a row gets a cell of its own.
+- **`#span` and `#spancell`** are in an inline element, where the table is on the line.
+- **`#spacing` and `#collapse`** show that the table inherits both properties from the parent.
+- **`#centre` and `#align`** differ: `text-align` does not move the table and the `align` attribute
+  does.
+- **`#float` and `#absolute`** are blocks, whatever their `display` was.
+- **`#beside`** goes beside a float, as any table does, and **`#column`** has a column.
+- **`#flex`** has them as flex items, which are plain blocks.
+- **`#intable` to `#inlineb`** are inside other boxes, and **`#hidden`** has a `display: none` between
+  two cells, which does not separate them.
+
+**Boxes**: 122 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="table/stray_cells/reference_0001.png" width="480"> | <img src="table/stray_cells/result%23page_0001.verified.png" width="480"> |
+
+
+## table/unstarted_columns
+
+# Columns that no cell starts in
+
+A column that cells only go across is not a column in the automatic layout. It has no width, and the
+gap beside it goes too.
+
+- **`#all` to `#widthcrossed`** have such columns first, second, third and in pairs, with a width on the table
+  and without.
+- **`#spacing` to `#collapsepairs`** have wide gaps, and rules in place of gaps.
+- **`#fixed` to `#fixedcell`** and **`#colfix`**, **`#colfixw`** and **`#fixedover`** are the fixed layout, where all of
+  them are columns.
+- **`#col` to `#colpercent`**, **`#colmany`** and **`#colpct` to `#groupwidth`** have `<col>`s. One with a width is a
+  column even where there is no cell. One that says nothing, or `0`, is not.
+- **`#cellwidth`**, **`#pinned`** and **`#percentspan`** have a width on a cell that goes across. It does not
+  become the width of the one column that is left.
+- **`#over` to `#overspacing`** have a cell that goes further than the table does.
+- **`#none` and `#norow`** have a `<col>` and no cells, and a `<col>` and an empty row.
+- **`#midzero` to `#captioned`** are about where a browser says a `<col>` is that has no column.
+
+**Boxes**: 490 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="table/unstarted_columns/reference_0001.png" width="480"> | <img src="table/unstarted_columns/result%23page_0001.verified.png" width="480"> |
+
+
 ## text/align_last
 
 # text/align_last
@@ -5277,8 +8937,115 @@ for the declaration, and `#justified` is the only row in the corpus where a last
 
 | Reference (Chrome) | Krilla.Html |
 | --- | --- |
-| **Page 1** | **Page 1. AE 0.0013 · SSIM 0.9998** |
+| **Page 1** | **Page 1. AE 0.0012 · SSIM 0.9998** |
 | <img src="text/align_last/reference_0001.png" width="480"> | <img src="text/align_last/result%23page_0001.verified.png" width="480"> |
+
+
+## text/break_all_cuts
+
+# Where `break-all` cuts a word
+
+It does not cut in front of a comma or a closing bracket, nor after an opening one. This engine cut anywhere.
+
+- **`#c26` to `#c45`** are `one,two` in boxes of 26 to 45 pixels. With no room for the comma the letter before it goes
+  down with it.
+- **`#par` to `#clos`** and **`#pct` to `#sol`** are brackets, quotes, full stops, percent and currency signs, spaces and
+  dashes.
+- **`#allp`** has nothing but full stops, and stays whole and sticks out. **`#allq` and `#allr`** have letters before
+  them.
+- **`#nar`, `#nar2` and `#nar3`** are narrower than what cannot be cut.
+- **`#e1` to `#ec`**, **`#pa` to `#pc`** and **`#p8`** have more than one element. The text BEFORE the place decides whether
+  there can be a cut, and what closes an element stays with what is before it.
+- **`#img`, `#jus`, `#shy`, `#pre`, `#ls`, `#kern`, `#fl`** and **`#y2` to `#z4`** have a picture, a justified line, a soft
+  hyphen, preserved spaces, letter spacing, kerning, a float, a `<wbr>` and an empty element.
+
+**Left out**: four letters with a mark on each, in a box that holds two. Chromium puts three of them on the first
+line, and this engine all four. And the end of a `nowrap` element inside a word, where Chromium cuts and this engine does
+not.
+
+**Residual**: a few pixels at the edge of the picture and of two letters with spacing.
+
+**Boxes**: 190 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0001 · SSIM 1.0000** |
+| <img src="text/break_all_cuts/reference_0001.png" width="480"> | <img src="text/break_all_cuts/result%23page_0001.verified.png" width="480"> |
+
+
+## text/break_all_words
+
+# A `break-all` word that does not fit
+
+The start of it goes on the line there is, and the rest on the next. It went down whole to a line of its own and
+was only cut there, which is what `break-word` does (**`#any`**).
+
+- **`#words`, `#one` and `#full`** have it after another word, with one letter to spare and with none.
+- **`#inline` and `#after`** have the property on an element, round the long word and round the one before it.
+- **`#dash` and `#hyphen`** have another place to break as well.
+- **`#padded`** has padding ahead of the word, which needs room too, and **`#nowrap`** may not be cut.
+- **`#right`, `#justify`, `#float`, `#preserved` and `#image`** are aligned, beside a float, after preserved spaces
+  and after a picture.
+
+**Residual**: none.
+
+**Boxes**: 38 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="text/break_all_words/reference_0001.png" width="480"> | <img src="text/break_all_words/result%23page_0001.verified.png" width="480"> |
+
+
+## text/break_widths
+
+# How narrow a column gets when its words can be cut
+
+As narrow as the widest piece that cannot be cut.
+
+- **`break-all`**: the widest group of letters and signs that stay together, without the kerning at a cut.
+- **`word-break: break-word`**: the widest letter.
+- **`overflow-wrap: break-word`**: the longest word. It cuts a word that sticks out and makes no column narrower.
+- **A soft hyphen** counts, with the letters before it. It was left out, so the hyphen stuck out of the column.
+
+Each is a table of one pixel, which makes the column as narrow as it gets.
+
+**Left out**: a soft hyphen in a word with `word-break: break-word`, where Chromium has one line more.
+
+**Residual**: none.
+
+**Boxes**: 135 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="text/break_widths/reference_0001.png" width="480"> | <img src="text/break_widths/result%23page_0001.verified.png" width="480"> |
+
+
+## text/break_word_cuts
+
+# Where `overflow-wrap: break-word` cuts a word
+
+Between any two letters, brackets and commas included, and only where the whole word has no room on a line of its own.
+A letter keeps its marks.
+
+- **`#markw` and `#markw2`** have marks. **`#bw1` to `#bw4`** have what `break-all` would not cut.
+- **`#n1` to `#na`** and **`#x1` to `#x4`** have a word that goes on from one element into the next, where only one of the
+  two can be cut. The line is filled again with a cut allowed, and takes the last one that fits. If none fits it takes
+  the first there is.
+- **`#i1` to `#ib`** have one property inside the other. `word-break` and `overflow-wrap` inherit by themselves, so
+  `word-break: normal` turns `break-all` off and `overflow-wrap: normal` does not. With both, a word is cut where
+  `break-all` says, and anywhere if that leaves nothing. `word-break: break-word` is `overflow-wrap: anywhere`.
+- **`#p1` to `#pd`** have padding. **`#w1` to `#w6`** have dashes, preserved spaces and kerning.
+
+**Residual**: two pixels, one shade out.
+
+**Boxes**: 205 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="text/break_word_cuts/reference_0001.png" width="480"> | <img src="text/break_word_cuts/result%23page_0001.verified.png" width="480"> |
 
 
 ## text/decorations
@@ -5289,28 +9056,20 @@ The three rules, alone and together. Underline was the only one painted; overlin
 were recognised and dropped, which is the worst of the three states — a strike that vanishes turns
 deleted text back into text that still reads as current.
 
-Every position comes from the font's own tables rather than a fraction of the size, and each was
-checked against Chrome's own render before being written. At 16px Liberation Sans:
+None of the positions comes from the font. They come from the font size, by the rules `text/decoration_sizes`
+measures. At 16px Liberation Sans:
 
-- **underline** at baseline + 1, from `post.underlinePosition` and `underlineThickness`.
-- **line-through** at baseline − 5, from `OS/2.yStrikeoutPosition` and `yStrikeoutSize`.
-- **overline** at baseline − 15, which is the only one with no metric of its own: it sits on the
-  top of the em box, the rounded ASCENT above the baseline, with the underline's thickness.
+- **underline** at baseline + 1.
+- **line-through** at baseline − 5.
+- **overline** at baseline − 15.
+
+This said that they were the font's own `post` and `OS/2` numbers. Those round to the same three rows at 16px
+and at no other size, so this scenario could not tell.
 
 All three land on the row the browser puts them on, and the page is pixel-identical.
 
-The rounding is what makes that work. This font puts the strike 4.14px above the baseline and makes
-it 0.797px thick; rounded, that is one whole pixel row at baseline − 5, which is what Chrome draws.
-An unrounded rule straddles two rows at partial coverage and reads as a grey smear rather than a
-line — the same lesson `ListMarkers` records about integer arithmetic being the point rather than a
-shortcut.
-
-`#nested` records a limit rather than a success. CSS propagates a decoration ACROSS descendants
-from the element that declared it, keeping that element's colour; this engine inherits it instead,
-so the strike over the red inner span is drawn red where a browser draws it black. The two models
-agree everywhere else, and the difference needs a descendant that sets its own colour — which is
-why the row is here at all. It costs nothing in this scenario because both engines put ink in the
-same places; a scenario with a coloured strike would report it.
+`#nested` has a red word in a struck-out line. The strike belongs to the element that declares it, so it is
+black under the red word as well.
 
 What to look at: whether `#all` carries three rules and `#through` one. A missing overline is the
 rule with no font metric behind it.
@@ -5323,6 +9082,100 @@ rule with no font metric behind it.
 | <img src="text/decorations/reference_0001.png" width="480"> | <img src="text/decorations/result%23page_0001.verified.png" width="480"> |
 
 
+## text/decoration_nested
+
+# Underlines across nested text
+
+A decoration belongs to the element that declares it. It was drawn once for each piece of text, at that
+text's own baseline and thickness, so in `<u>x<sup>2</sup></u>` the line had a step in it.
+
+- **`#ib` to `#flexfl`** are what a decoration is not handed on to, and what it is.
+- **`#nest` and `#neststrike`** have a second one inside, which is drawn over the first.
+- **`#nestsize`, `#colonly` and `#styonly`** declare something about the decoration on the inner element and
+  no line, which changes nothing.
+- **`#strikebig` to `#strikemono2`** are strikes. The height is two thirds of the ascent of the element that
+  declares it, from the top of the TEXT, so over a smaller word it is too low.
+- **`#none`** is `text-decoration: none` inside an underlined element, which does not take it away.
+- **`#big` to `#deep`** are text of another size, or raised, or both.
+- **`#thick` to `#offouter`** are a declared thickness and a declared offset.
+- **`#over` to `#overthick`** are overlines, which are above the top of each piece of text.
+- **`#raised`** is a word with a relative offset, and its piece of the line goes with it.
+- **`#olli` to `#olinb`** are lists. An `inside` number is text, and is underlined; an `outside` one is not.
+- **`#z8` to `#v146_33`** are strikes over eight more sizes and heights, and **`#p125_5`** to **`#h4`** are
+  text that is raised by part of a pixel, or on a line that starts at one. Text in an inline element
+  moves to a whole pixel with the element, and by as much.
+
+Every letter here is one with no descender. Chromium interrupts an underline round one
+(`text-decoration-skip-ink`), which `text/decoration_style` has.
+
+**Boxes**: 210 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="text/decoration_nested/reference_0001.png" width="480"> | <img src="text/decoration_nested/result%23page_0001.verified.png" width="480"> |
+
+
+## text/decoration_shorthand
+
+# A thickness in the `text-decoration` shorthand
+
+`text-decoration: underline 4px` drew no line, AngleSharp dropping the whole declaration. It is read out of the
+stylesheet and out of the `style` attribute instead.
+
+- **`#u1` to `#u24`** are the shorthand with a thickness in every place, unit and style. **`#u13`** and
+  **`#u23`** are thin ones, and **`#u15`** to **`#u21`** have a longhand after it.
+- **`#ca` to `#cd`** and **`#v4`** to **`#v7`** are rules that beat one another by order, by specificity and by
+  `!important`. **`#v5`** and **`#x4`** have a colour of their own that beats the shorthand's.
+- **`#v1` to `#v3`** are 30px text. The thickness in the font is 2.197px there and is not rounded, so the line is
+  2px thick and as far down as one of 2.197px would be.
+- **`#v8`** has an offset in percent, which is of the font size.
+- **`#v9`, `#v10` and `#x8`** are not valid, and nothing is drawn.
+- **`#x1` to `#x4`** are on a `::before` or an `::after`, **`#x5`** is inside `@media print`, **`#x6`** has a
+  selector list, **`#x7`** inherits and **`#x9`** has smaller text in it.
+
+**Residual**: none.
+
+**Boxes**: 102 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="text/decoration_shorthand/reference_0001.png" width="480"> | <img src="text/decoration_shorthand/result%23page_0001.verified.png" width="480"> |
+
+
+## text/decoration_sizes
+
+# Decorations at five font sizes
+
+- **`#usol10` to `#sdot36`** are the three lines, at 10, 16, 20, 28 and 36 pixels: `u` under, `s` through and
+  `o` over; `sol`, `dou`, `das` and `dot` for the style.
+- **`#uo0` to `#uo0_4em`** declare an offset.
+- **`#high16` to `#high28p`** are overlines with room above them.
+- **`#das10b` to `#dot40c`** are other lengths, which is what shows how a pattern is fitted.
+- **`#dasp0_8` and `#dotp0_8`** start at part of a pixel, and have a bold word in them. The pattern starts
+  again with each piece of text.
+
+A tenth of the font size is the thickness, and no less than one pixel. A solid line is drawn as thick as
+the whole part of that. A dashed or a dotted one is stroked at exactly it, so at 16px a dash is 1.6px
+thick and a little lighter than the text. Dashes are fitted to the text, the last one ending with it. So
+are round dots, and square ones, which is those up to 3px, are not: the last is cut.
+
+These replace two rules that were measured at 16px alone and are true of no other size: that a line's
+place comes out of the font, and that a patterned line is twice as thick as a solid one.
+
+**Residual**: ten pixels, none by more than one level.
+
+**Boxes**: 182 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="text/decoration_sizes/reference_0001.png" width="480"> | <img src="text/decoration_sizes/result%23page_0001.verified.png" width="480"> |
+| **Page 2** | **Page 2. AE 0.0000 · SSIM 1.0000** |
+| <img src="text/decoration_sizes/reference_0002.png" width="480"> | <img src="text/decoration_sizes/result%23page_0002.verified.png" width="480"> |
+
+
 ## text/decoration_style
 
 # text/decoration_style
@@ -5331,24 +9184,20 @@ The colour and the rule style of a text decoration, both of which were read and 
 coloured underline came out in the colour of the text and a dashed one came out solid.
 
 `text-decoration-color` is the simpler half and is exact. `#coloured` draws its rule in `#c02020`
-and the row is one solid span of it. The colour inherits alongside the decoration itself, since a
-rule declared on an ancestor is drawn through its descendants and carries the colour of that
-ancestor with it. An element that starts a decoration of its OWN starts its own colour with it,
-which is what keeps a nested element from picking up a colour it never asked for.
+and the row is one solid span of it. The colour goes with the
+decoration, so a rule declared on an ancestor is drawn through its descendants in that ancestor's colour.
 
 The three styles were measured out of the reference rather than derived, and none of the numbers is
 obvious:
 
-- **`double`** is two rules of the drawn thickness with twice it between them, so a 1px underline at
-  baseline+1 puts its second line at baseline+4. Two lines 2px apart is the arithmetic a reading of
-  the specification suggests, and it is not what Chrome draws.
-- **`dashed`** is six pixels on and four off, and **`dotted`** is two on and two off, under an
-  underline that is one pixel thick when solid. Both are multiples of two rather than of one, which
-  is what says the patterned rule is drawn at TWICE the solid thickness. The Blink pattern is three
-  widths on and two off for a dash and one width each way for a dot, and both of those land exactly
-  on the measured numbers at a width of two.
-- The patterned rule is CENTRED on the position of the solid rule rather than hanging below it.
-  Getting that wrong put it a row low and was the whole of the difference between 0.9989 and 0.9999.
+- **`double`** has its second rule one pixel more than the thickness further down. The thickness is 1.6px
+  here, a tenth of the font size, so at baseline+1 the second is at baseline+4.
+- **`dashed`** is three widths on and two off, and **`dotted`** one of each, and both lengths go by the
+  thickness rounded to 2px. The rule is stroked 1.6px thick, where a solid one is cut down to 1px.
+- The patterned rule is CENTRED half its thickness below where the solid one starts.
+
+This said that a patterned rule is twice as thick as a solid one, which is what 16px looks like.
+`text/decoration_sizes` has the other sizes.
 
 `wavy` is reported and drawn solid.
 
@@ -5364,8 +9213,35 @@ What to look at: the gaps in the Chrome underline under each descender, and thei
 
 | Reference (Chrome) | Krilla.Html |
 | --- | --- |
-| **Page 1** | **Page 1. AE 0.0002 · SSIM 0.9999** |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
 | <img src="text/decoration_style/reference_0001.png" width="480"> | <img src="text/decoration_style/result%23page_0001.verified.png" width="480"> |
+
+
+## text/element_kerning
+
+# Kerning from one element into the next
+
+Text is kerned with what is next to it, whichever element that is in. Each element was shaped alone here, so
+`<span>A</span>V` was over a pixel too wide.
+
+- **`#s1` to `#s3`** are the plain case. **`#s4`**, **`#s5`** and **`#s10`** have padding between the two, which ends
+  it, and **`#s6`** and **`#s7`** have it on the far side, which does not.
+- **`#s8`** has a `vertical-align` and **`#s14`** and **`#s15`** another spacing, which end it.
+- **`#s9` and `#s29`** have an empty element or an edge of no width between them, which does not. **`#s11`** has a
+  `<wbr>`, **`#s12`** an absolute box and **`#s20`** an inline-block, which do.
+- **`#s16` to `#s18`**, **`#s26`**, **`#s27`** and **`#s30`** to **`#s32`** differ in what does not change the font.
+- **`#s21` and `#s22`** have a space between two letters that are both kerned with one.
+- **`#s23` and `#s24`** have a ligature across the join. There is none: `of` and `fice` are drawn apart.
+- **`#s25`** has a comment between them, **`#s28`** a `::before` and **`#s33`** three elements.
+
+**Residual**: none.
+
+**Boxes**: 130 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="text/element_kerning/reference_0001.png" width="480"> | <img src="text/element_kerning/result%23page_0001.verified.png" width="480"> |
 
 
 ## text/ex_ch
@@ -5425,6 +9301,29 @@ is handed the parent's font rather than one built from a size it is still comput
 | <img src="text/ex_ch/reference_0001.png" width="480"> | <img src="text/ex_ch/result%23page_0001.verified.png" width="480"> |
 
 
+## text/float_kerning
+
+# A float inside a word
+
+`AVA` is kerned, and with a float between two of the letters those two are not. Nor do they make a
+ligature.
+
+- **`#left`** to **`#right`** and **`#inspan` to `#inspanfirst`** have the float in the word and in an element in it.
+- **`#absolute`**, **`#absolutebox`** and **`#absoluteinspan`** have an absolute box instead, which does the
+  same. Nothing in **`#gone`** to **`#comment`** does.
+- **`#narrow`**, **`#nowidth`** and **`#beforespace`** have it where nothing is kerned, with no width, and before a
+  space.
+
+The letters that differ are a third of a pixel to the left, for the reason `text/justify_preserved` gives.
+
+**Boxes**: 53 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0012 · SSIM 0.9999** |
+| <img src="text/float_kerning/reference_0001.png" width="480"> | <img src="text/float_kerning/result%23page_0001.verified.png" width="480"> |
+
+
 ## text/font_size_keywords
 
 # text/font_size_keywords
@@ -5463,8 +9362,56 @@ inherited size.
 
 | Reference (Chrome) | Krilla.Html |
 | --- | --- |
-| **Page 1** | **Page 1. AE 0.0006 · SSIM 0.9999** |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
 | <img src="text/font_size_keywords/reference_0001.png" width="480"> | <img src="text/font_size_keywords/result%23page_0001.verified.png" width="480"> |
+
+
+## text/hanging_spaces
+
+# Preserved spaces at the end of a line
+
+Under `pre-wrap` the white space at which a line wraps hangs off its end, whichever elements it is in, and
+the line is aligned without it. Padding there is still part of the line.
+
+- **`#right` to `#left`** have two spaces before a closing edge, and **`#twicer` to `#twicel`** have more in the
+  next element.
+- **`#glued` to `#hollow`** have the edge between the spaces, before them, and round nothing else.
+- **`#forcedr`**, **`#forcedj`** and **`#breakr` to `#longc`** end at a line break instead, and **`#endr`** at the
+  end of the text. The spaces count towards the width there.
+- **`#opentight` to `#onlyfits`** have an element that starts with the space.
+- **`#tabwraps` to `#tabbreak`** end with a tab, which hangs too.
+
+**Boxes**: 113 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="text/hanging_spaces/reference_0001.png" width="480"> | <img src="text/hanging_spaces/result%23page_0001.verified.png" width="480"> |
+
+
+## text/justify_preserved
+
+# Justified text that keeps its spaces
+
+With `pre-wrap` the spaces at the end of the line were counted as places to stretch, so the last word
+stopped short of the edge.
+
+- **`#one` to `#newlinespaces`** have one, two and three spaces between words, and a line break in the text.
+- **`#tab` to `#tabcollapsed`** and **`#tabstretched` to `#tabbreak`** have tabs. A tab is a place to stretch, but
+  not where it is the last thing in the text.
+- **`#span` to `#spanspaces`** and **`#preservedin`** to **`#collapsedin`** have an element with the spaces in it.
+- **`#ends` to `#longj`** are last lines that are justified too.
+- **`#letters`** and **`#words`** have spacing of their own.
+
+The letters that differ are a third of a pixel to the left, in eight rows. PDFium cuts the widths of the
+letters down to whole thousandths of an em, which moves each of those by a hundredth of a pixel or two.
+
+**Boxes**: 121 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0010 · SSIM 0.9998** |
+| <img src="text/justify_preserved/reference_0001.png" width="480"> | <img src="text/justify_preserved/result%23page_0001.verified.png" width="480"> |
 
 
 ## text/kerning
@@ -5503,14 +9450,16 @@ is to write `/W` as integers AND derive the adjustments from those integers, so 
 absorb the rounding and the position is right whether the renderer truncates or not. krilla is
 pinned at 0.8.2, which is the newest published version.
 
-Why it shows HERE and not across the whole corpus is the useful half. PDFium truncates for both
-producers, so this is not something krilla does and Chromium avoids. What differs is when Skia stops
-relying on `/W`: for a plain paragraph Chromium writes bare `Tj` operators and leans on the widths
-exactly as krilla does, so both truncate identically and the renders match — `ua/paragraphs` is that
-case and is pixel-identical. Where the text is KERNED, Skia switches to an explicit `Td` before
-every glyph and becomes immune, while krilla stays on one `TJ` array whose base advance still comes
-from `/W`. Which is why the corpus shows this in the two scenarios written to exercise kerning and
-ligatures and nowhere else.
+Why it shows HERE most is the useful half. PDFium truncates for both producers, so this is not something
+krilla does and Chromium avoids. What differs is where Skia stops relying on `/W`. Where Chromium leans on
+the widths exactly as krilla does, both truncate identically and the renders match — `ua/paragraphs` is that
+case and is pixel-identical. Where the text is KERNED, Skia writes a position of its own for every glyph and
+becomes immune, while krilla stays on one `TJ` array whose base advance still comes from `/W`.
+
+It shows in most of the corpus all the same, a letter or two at a time, and this file said for a long time
+that it did not. Elsewhere the loss is a hundredth of a pixel or two. PDFium draws a glyph at the third of a
+pixel at or below its position, so a letter that belongs exactly at 8 and comes out at 7.987 is drawn a third
+of a pixel to the left. That was measured by asking PDFium where it puts each glyph of both files.
 
 **Boxes**: 5 matched, worst offset 0.00px, worst size 0.00px.
 
@@ -5531,17 +9480,13 @@ lets this scenario ask the two questions that a full-width paragraph could not a
 back 21px wider, not 18px. So yes, and a shrink-wrapped box carries the spacing past its final
 glyph. This is the measurement that decides it and it is invisible in flowing text.
 
-**Is it per character or per glyph?** `office` with 3px comes back 18px wider — six characters —
-even though the `ffi` is drawn as one ligature glyph. Per character, and the ligature SURVIVES: the
-base width is unchanged at 37.95px either way. A shaper invites the other reading, since what it
-hands back is glyphs, and per glyph would be 12px on four glyphs. `#ligature` and `#ligature-spaced`
-are the pair that tells them apart, and the corpus can only ask because text is shaped rather than
-summed.
+**Is it per character or per glyph?** `#ligature` and `#ligature-spaced` were written to ask, and
+cannot: this font has no `ffi`, so `office` is six glyphs for six characters and 18px wider either
+way. `text/ligature_kinds` has a font with ligatures in it, and any `letter-spacing` turns them off.
 
-The implementation follows from that: the extra advance is attributed to the glyph covering the
-characters it is owed to, so a ligature glyph carries three characters' worth. That keeps the run's
-painted width equal to its measured one however the shaper happened to group the text — the two
-being computed separately is exactly how a renderer ends up drawing something other than what it
+The extra advance is attributed to the glyph covering the characters it is owed to. That keeps the
+run's painted width equal to its measured one however the shaper happened to group the text — the
+two being computed separately is exactly how a renderer ends up drawing something other than what it
 laid out.
 
 `#spaced` shows the spacing applies to the space character too: `two words` is nine characters and
@@ -5552,24 +9497,21 @@ gains 27px, not 24px.
 Geometry is exact and pixels read SSIM 0.9999.
 
 What to look at: the width of `#wide` against `#normal`. An 18px difference rather than 21px is the
-trailing character being dropped; `#ligature-spaced` at 49.95px is spacing applied per glyph.
+trailing character being dropped.
 
 **Boxes**: 8 matched, worst offset 0.00px, worst size 0.00px.
 
 | Reference (Chrome) | Krilla.Html |
 | --- | --- |
-| **Page 1** | **Page 1. AE 0.0005 · SSIM 0.9999** |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
 | <img src="text/letter_spacing/reference_0001.png" width="480"> | <img src="text/letter_spacing/result%23page_0001.verified.png" width="480"> |
 
 
 ## text/ligatures
 
-Ligatures, where shaping changes the glyph count rather than only the spacing: fi and fl become a
-single glyph, so the text measures narrower than its characters would suggest.
-
-The cluster mapping matters here as much as the width. A ligature covers several characters with
-one glyph, so its text range spans them all — get that wrong and the PDF's text extraction returns
-the wrong characters for the run even though the page looks right.
+Words that have ligatures in most fonts, at two sizes. This font has none for Latin text, so `fi` is
+two letters here and what is measured is their kerning. `text/ligature_kinds` and
+`text/ligature_breaks` have a font with ligatures in it.
 
 **Residual**: SSIM 0.9982, the same cause `text/kerning` writes up in full — PDFium truncates the
 fractional `/W` glyph widths krilla writes, so a run drifts left by up to a thousandth of an em per
@@ -5582,6 +9524,216 @@ is proportional to the font size.
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0099 · SSIM 0.9982** |
 | <img src="text/ligatures/reference_0001.png" width="480"> | <img src="text/ligatures/result%23page_0001.verified.png" width="480"> |
+
+
+## text/ligature_breaks
+
+# A line or an element that ends inside a ligature
+
+The font is the one in `text/ligature_kinds`, in which `f` and `i` make one frame.
+
+- **`#all8` to `#all36`** and **`#word8` to `#word36`** are `fififi` in boxes too narrow for it, cut by `break-all`
+  and by `break-word`. A cut between the two letters of a pair draws both by themselves.
+- **`#none20` and `#none28`** have no ligatures to cut, and **`#apart28` to `#after40`** have other letters round
+  them.
+- **`#across` to `#coloured`** have the `i` in an element of its own. The two are still joined, whatever the
+  colour and the position. All of the width is the first element's, and the second one is there with none.
+  With padding between them, or other ligatures asked for in **`#differs`**, they are not joined.
+- **`#softall` to `#wbr28`** have a soft hyphen or a `<wbr>` between them.
+
+**Boxes**: 79 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="text/ligature_breaks/reference_0001.png" width="480"> | <img src="text/ligature_breaks/result%23page_0001.verified.png" width="480"> |
+
+
+## text/ligature_kinds
+
+# Which ligatures are used
+
+`font-variant-ligatures` was not read. The font is one made for this, `Fonts/ligatures.py`, with one ligature
+of each kind. `fi` is a common one, `oe` depends on what is round it, `ab` is an `a` that changes before a
+`b`, `ct` is discretionary and `sl` historical. A letter is a block 8px wide, and two that are joined are a
+frame of 11px.
+
+- **`#plain` to `#shortcommon`** are the values, in the property and in the `font-variant` shorthand. The first
+  three kinds are used when nothing is said, and `none` turns all of them off.
+- **`#sheet`** has the shorthand in a rule, and **`#inherited`** and **`#back`** take it from outside.
+- **`#wide` to `#zero`** have `letter-spacing`, which turns everything off, what was asked for included.
+  `word-spacing`, in **`#words`**, turns nothing off.
+- **`#wraps` to `#justify`** go by the width.
+- **`#soft`** has a soft hyphen and a `<wbr>` inside a ligature, which stays.
+- **`#before`** is generated content.
+
+**Boxes**: 65 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="text/ligature_kinds/reference_0001.png" width="480"> | <img src="text/ligature_kinds/result%23page_0001.verified.png" width="480"> |
+
+
+## text/line_end_kerning
+
+# The last letter before a space that is gone
+
+`A`, `L`, `P`, `T` and `Y` are kerned with a space after them. Where the line ends there the space is dropped, and
+a browser drops the kerning too, but only where it matters how wide the line is.
+
+Four sets of the same twelve rows are aligned left (**`#l1`** to **`#l12`**), right (**`#r1`**), to the centre
+(**`#c1`**) and justified (**`#j1`**). The left ones stay kerned, and the last line of the others does not. The
+exceptions are the third of each set, whose space is in the next element, and the tenth, which is underlined and
+is not kerned on the left either.
+
+**`#m1` to `#m12`** have a background, a border, bold text next, a `text-align-last`, the `start` and `end`
+keywords, a `<br>`, and a letter that is not kerned with a space.
+
+**Residual**: none.
+
+**Boxes**: 182 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="text/line_end_kerning/reference_0001.png" width="480"> | <img src="text/line_end_kerning/result%23page_0001.verified.png" width="480"> |
+
+
+## text/line_end_widths
+
+# Where the last letter of a line keeps its kerning
+
+`text/line_end_kerning` is about the alignment. This is about everything else.
+
+- **`#p1` to `#p10`** have something on the element, aligned left. A background, a shadow, an underline or a border
+  on any side undoes the kerning with the dropped space. A radius, an outline, a colour and a position do not.
+- **`#q1` to `#q3`** have it on the element round that one. An underline still counts, as it is handed on, and a
+  background does not. **`#q4`** to **`#q6`** have a `text-align-last`.
+- **`#r1` to `#r8`** break without a space: after a hyphen, at a soft one, at a `<wbr>` and inside a word. The
+  letter is never kerned with what is on the next line.
+- **`#t1` to `#t3`** and **`#u1`** to **`#u6`** are sized by the text. A space at the end of the block or before a
+  `<br>` is gone before anything is kerned. A space the line could break at is not.
+- **`#v1` to `#v7`** have the space in one element or another, and more than one of them.
+- **`#w0` to `#z3`** are boxes a kerning wider and narrower than the text, aligned left and right. The kerning that
+  would be undone counts when the browser asks whether a word fits.
+
+**Residual**: none.
+
+**Boxes**: 183 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="text/line_end_widths/reference_0001.png" width="480"> | <img src="text/line_end_widths/result%23page_0001.verified.png" width="480"> |
+
+
+## text/line_fit
+
+# How much too narrow a line may be
+
+A line takes 1/64 of a pixel more than there is room for. Every arrangement is here twice: in a box 2/64 too
+narrow, where the last word goes down, and in one 1/64 too narrow, where it stays.
+
+A piece of text is as wide as its glyphs rounded UP to 1/64. A length, as the width of an image or of padding or a
+`text-indent`, is rounded DOWN. The rows are text in one element and in several, images, inline-blocks, a hyphen,
+padding, `break-all`, `break-word`, letter spacing, floats, an indent, preserved spaces and text aligned right.
+
+**Residual**: none.
+
+**Boxes**: 128 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="text/line_fit/reference_0001.png" width="480"> | <img src="text/line_fit/result%23page_0001.verified.png" width="480"> |
+
+
+## text/no_break_spaces
+
+# No-break spaces
+
+A line cannot be broken at one. Otherwise it is a space: a justified line is stretched there, and
+`word-spacing` applies. Neither happened.
+
+- **`#middle` to `#afterelement`** and **`#elements` to `#elementround`** are justified, with one in the text, and
+  between and inside elements.
+- **`#end`**, **`#endempty`** and **`#endofline`** have one at the end. The last thing in the text is no place to
+  stretch, and it still takes up room.
+- **`#wide` to `#justifywidespace`** and **`#words`** and **`#wordsin`** have `word-spacing`. **`#tabwords`** has a
+  tab, whose stops are as far apart as so many spaces with that spacing.
+- **`#zerowidth`** and **`#dash`** are places to break and not to stretch.
+
+The letters that differ are a third of a pixel to the left, for the reason `text/justify_preserved` gives.
+
+**Boxes**: 98 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0005 · SSIM 0.9999** |
+| <img src="text/no_break_spaces/reference_0001.png" width="480"> | <img src="text/no_break_spaces/result%23page_0001.verified.png" width="480"> |
+
+
+## text/piece_runs
+
+# One piece of text drawn in several runs
+
+A character that the element's font has no glyph for is drawn in another one, and in a justified line each
+word is placed by itself. A browser still takes all of it as one piece of text, and three things go by that:
+
+- **Its width** is rounded up to 1/64 of a pixel once. **`#one`** to **`#spaced`** have the character in the
+  middle, at both ends, twice and between spaces, on the left, on the right (`r`), in a float (`f`) and at
+  13px (`s`).
+- **Its decorations** are one rule. In **`#u`** to **`#strike`** a strike does not step where the font changes,
+  and in **`#ju`** to **`#jo`** dashes and dots do not start again at each word of a justified line.
+- **Its box** is as tall as the element's own font, whatever the character is drawn in. **`#bg`**, **`#round`**
+  and **`#out`** show it.
+
+**`#n`**, **`#nt`** and **`#nb`** have a `line-height` of `normal`, where the other font does count towards the
+height of the line. It does not where the `line-height` is given, which the rows above have.
+
+Three pixels differ, by 3 levels, where the edge of `#wrap` cuts a letter off.
+
+**Boxes**: 160 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="text/piece_runs/reference_0001.png" width="480"> | <img src="text/piece_runs/result%23page_0001.verified.png" width="480"> |
+
+
+## text/piece_widths
+
+# Text in several pieces
+
+A browser rounds the width of each piece of text up to 1/64 of a pixel, and starts the next one there. A
+piece is the text of one element on one line, less any that a line break or a tab parts. The widths were
+summed as they came, so the text after another element was up to 1/64 to the left for each one before it,
+and now and then on the other side of a pixel's edge.
+
+Each group is one line of text, followed by the same text centred (`c`), aligned right (`r`), in a float
+sized by it (`f`), at 13px (`s`) and justified over several lines (`j`):
+
+- **`#i`** and **`#many`** have several one-letter elements.
+- **`#sp`** has spaces inside an element, and **`#words`** has whole words.
+- **`#kern`** has kerning across the end of one.
+- **`#dash`** has a break inside a word.
+- **`#img`**, **`#ib`** and **`#pad`** have an image, an inline-block and padding.
+
+The rest are what else ends a piece, or changes its width: preserved white space, `letter-spacing`,
+`word-spacing`, a soft hyphen, a `<br>`, a `<wbr>` and `word-break`. **`#fit`**, **`#td`** and **`#flex`** are
+boxes sized by such text.
+
+**`#hang`** to **`#hangown`** have a preserved space hanging off the end of a line that wraps. It is in the
+same piece as the word before it, so the word is as wide as the two together less the space, which is rounded
+down. In `#hangown` the space is another element's and so a piece of its own.
+
+**Boxes**: 262 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="text/piece_widths/reference_0001.png" width="480"> | <img src="text/piece_widths/result%23page_0001.verified.png" width="480"> |
 
 
 ## text/soft_hyphen
@@ -5612,10 +9764,8 @@ carries the token selector and inline ancestry, and an inline background reaches
 Stripping happens at tokenisation over one shaped run, the same arrangement dash breaking uses, so
 the segments sum to exactly what the whole word measured and the kerning across the join survives.
 
-**Known limitation.** The hyphen width is not part of the fit test, only of the line it ends. A line
-whose last segment leaves less than a hyphen of slack therefore overruns its box by up to that much,
-where a browser would move the segment down. None of the four rows here is in that condition, and
-correcting it needs the line breaker to back up over a decision it has already taken.
+The hyphen has to fit on the line it ends. None of the four rows here is short of that room, and
+`text/soft_hyphen_room` is about the ones that are.
 
 What to look at: the hyphens at the ends of the first two lines of `#narrow`, and the absence of one
 anywhere in `#wide`.
@@ -5626,6 +9776,29 @@ anywhere in `#wide`.
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
 | <img src="text/soft_hyphen/reference_0001.png" width="480"> | <img src="text/soft_hyphen/result%23page_0001.verified.png" width="480"> |
+
+
+## text/soft_hyphen_room
+
+# A soft hyphen with no room for its hyphen
+
+The line ends at an earlier place, if there is one. This engine drew the hyphen outside the box.
+
+- **`#h1` to `#h9`** are `one&shy;two` and longer words, in boxes a little too narrow for the hyphen and wide enough.
+- **`#i1` to `#i5`**, `#y1` and `#y3` also have `break-all` or `break-word`. The last cut that fits is taken, and where that is a soft hyphen
+  with no room the line is filled again in the room less the hyphen.
+- **`#i6`** is aligned right. **`#p1` and `#p2`** have padding, and `#p6` has the soft hyphen at the end of an element.
+
+**Left out**: a soft hyphen at the very start of an element's text, which offers no place to break here.
+
+**Residual**: none.
+
+**Boxes**: 63 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="text/soft_hyphen_room/reference_0001.png" width="480"> | <img src="text/soft_hyphen_room/result%23page_0001.verified.png" width="480"> |
 
 
 ## text/tabs
@@ -5714,7 +9887,7 @@ What to look at: `#boundaries`. `O'Clock` or `3Rd` is the naive boundary rule re
 
 | Reference (Chrome) | Krilla.Html |
 | --- | --- |
-| **Page 1** | **Page 1. AE 0.0002 · SSIM 0.9999** |
+| **Page 1** | **Page 1. AE 0.0001 · SSIM 1.0000** |
 | <img src="text/text_transform/reference_0001.png" width="480"> | <img src="text/text_transform/result%23page_0001.verified.png" width="480"> |
 
 
@@ -5736,24 +9909,18 @@ Measured out of Chrome across nineteen sizes from 10px to 60px, exact at every o
   0.8px at 16px, and both rules give 1 there. At 20px the font gives 1 and Chrome draws 2. The FLOOR
   is the whole of it: 19px is one pixel thick and 20px is two, which no rounded expression
   reproduces.
-- **The underline sits `ceil(size / 20)` below the baseline**, held clear by at least half its own
-  thickness: `max(ceil(size / 20), floor(thickness / 2))`. Both halves are needed. The size term
-  alone is a pixel short for a thick rule — `#thick` at 4px sits two pixels down where the size says
-  one — and the thickness term alone is a pixel short at 44px. The CEILING is what puts the step at
-  21px rather than at 20px, and the position is flat from 24px to 40px, where anything linear in the
-  size would keep climbing.
+- **The underline sits half its thickness below the baseline**, rounded up, and at least one pixel: the
+  thickness before it is cut to a whole pixel, so `max(1, ceil(size / 20))` where none is declared.
+  `#thick` at 4px sits two pixels down where the size alone says one.
 - **A declared `text-underline-offset` REPLACES that position rather than adding to it.** CSS
   describes the property as an offset from the initial position, which reads as additive; at 20px the
   resolved position is one pixel down and `text-underline-offset: 6px` puts the rule six down rather
   than seven. `#lowered` is the row that says so and `#both` confirms it against an overridden
   thickness at the same time.
 
-The line-through keeps the FONT's position — `OS/2.yStrikeoutPosition` — and takes the resolved
-thickness like the other two. Only the position is a property of the face: a strike has to cross the
-glyphs at the height that face was designed for, where a thickness is the browser's choice.
-
-**Residual**: SSIM 0.9997 from glyph edges. Every one of the six rules lands on exactly the rows
-Chrome puts it on.
+**Residual**: SSIM 0.9997, and all of it is `#raised`, whose rule crosses the letters. Chromium interrupts it
+round every one of them, which is `text-decoration-skip-ink`, and `text/decoration_style` says why that is
+left out.
 
 What to look at: the rows each rule occupies. `#thin` is one row, `#plain` two, `#thick` four, and
 `#lowered` starts six below the baseline rather than seven.
@@ -5764,6 +9931,34 @@ What to look at: the rows each rule occupies. `#thin` is one row, `#plain` two, 
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0002 · SSIM 0.9997** |
 | <img src="text/underline_offset/reference_0001.png" width="480"> | <img src="text/underline_offset/result%23page_0001.verified.png" width="480"> |
+
+
+## text/unicode_spaces
+
+# Spaces other than the ordinary one
+
+A line can break after U+2000 to U+200A, all but U+2007, and after U+200B, which has no width. It could not.
+In everything else they are letters that happen to be blank. One stays at the end of a line and counts
+towards its width. It is not widened to justify the line, nor by `word-spacing`.
+
+- **`#b2000` to `#ba0`** have each one between two words. U+2007, U+202F and U+00A0 are the three that hold them
+  together.
+- **`#r2003` to `#r200b`** are aligned right, **`#n2003`** and **`#n200b`** are as narrow as the first word,
+  and **`#j2003`** to **`#j200b`** are justified.
+- **`#fitw` and `#fitw2`** are either side of the width with the space in it.
+- **`#two` to `#zs`** have two of them, one next to an ordinary space, and one at the end of the text.
+- **`#pre2` and `#pre3`** are `pre-wrap`, **`#nws`** is `nowrap` and **`#bw`** can be cut.
+- **`#ls` and `#ls3`** have `letter-spacing`, which U+200B does not get, having no width.
+- **`#kern2`** has one between two letters that are kerned.
+
+The two letters that differ are a third of a pixel to the left, for the reason `text/justify_preserved` gives.
+
+**Boxes**: 149 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0002 · SSIM 0.9999** |
+| <img src="text/unicode_spaces/reference_0001.png" width="480"> | <img src="text/unicode_spaces/result%23page_0001.verified.png" width="480"> |
 
 
 ## text/white_space_longhands
@@ -5922,7 +10117,7 @@ What to look at: `#single`. Any width change there is a per-word implementation.
 
 | Reference (Chrome) | Krilla.Html |
 | --- | --- |
-| **Page 1** | **Page 1. AE 0.0009 · SSIM 0.9998** |
+| **Page 1** | **Page 1. AE 0.0003 · SSIM 1.0000** |
 | <img src="text/word_spacing/reference_0001.png" width="480"> | <img src="text/word_spacing/result%23page_0001.verified.png" width="480"> |
 
 
@@ -6274,7 +10469,7 @@ What each row is for:
 Geometry is exact on all 62 boxes, and SSIM is 0.9999 on 1,407 differing pixels, none of them this
 feature: one or two pixels on each corner of every bevelled border, where two antialiased
 trapezia meet on a mitre (`block/bevelled_borders` records the cause), and the right-aligned
-heading's glyphs, which are among the corpus's unattributed residuals.
+heading's glyphs, which PDFium moves by a third of a pixel. `text/kerning` measures that.
 
 `#lefted` has no background for a reason. With one, this engine paints the table's background
 under the CAPTION as well, where Chrome paints only the grid — 4,171 pixels, and a table-painting
@@ -6385,7 +10580,7 @@ mappings disagree the stale one would have dropped a row group's `valign` withou
 
 | Reference (Chrome) | Krilla.Html |
 | --- | --- |
-| **Page 1** | **Page 1. AE 0.0001 · SSIM 1.0000** |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
 | <img src="ua/presentational_row_groups/reference_0001.png" width="480"> | <img src="ua/presentational_row_groups/result%23page_0001.verified.png" width="480"> |
 
 
@@ -6444,7 +10639,7 @@ What each row is for:
 
 611 pixels differ and none of them is this feature: one or two on each corner of the bevelled
 rules, a few on the list markers' antialiased circles, and the rest glyph edges among the corpus's
-unattributed residuals — most of them in the first `<font>` paragraph, which carries six sizes on
+residuals `text/kerning` measures — most of them in the first `<font>` paragraph, which carries six sizes on
 three lines.
 
 ## What to look at when it moves
@@ -6459,7 +10654,7 @@ bullet where a letter belongs is `type` losing to the user agent's own `list-sty
 
 | Reference (Chrome) | Krilla.Html |
 | --- | --- |
-| **Page 1** | **Page 1. AE 0.0007 · SSIM 0.9999** |
+| **Page 1** | **Page 1. AE 0.0002 · SSIM 1.0000** |
 | <img src="ua/presentational_text/reference_0001.png" width="480"> | <img src="ua/presentational_text/result%23page_0001.verified.png" width="480"> |
 
 

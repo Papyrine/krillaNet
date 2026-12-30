@@ -1,0 +1,10 @@
+body { margin: 0; }
+section { break-before: page; position: relative; }
+section:first-child { break-before: auto; }
+.s { background: #f4f4f4; }
+p { margin: 0; width: 200px; font-size: 16px; line-height: 18px; }
+i { font-style: normal; }
+.f { float: left; width: 60px; height: 80px; background: #ff8888; }
+.r { float: right; }
+.b { border: 5px solid #208020; }
+.d { background: #ffcc66; }

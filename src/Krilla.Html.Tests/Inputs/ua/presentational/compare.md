@@ -57,7 +57,7 @@ What each row is for:
 Geometry is exact on all 62 boxes, and SSIM is 0.9999 on 1,407 differing pixels, none of them this
 feature: one or two pixels on each corner of every bevelled border, where two antialiased
 trapezia meet on a mitre (`block/bevelled_borders` records the cause), and the right-aligned
-heading's glyphs, which are among the corpus's unattributed residuals.
+heading's glyphs, which PDFium moves by a third of a pixel. `text/kerning` measures that.
 
 `#lefted` has no background for a reason. With one, this engine paints the table's background
 under the CAPTION as well, where Chrome paints only the grid — 4,171 pixels, and a table-painting

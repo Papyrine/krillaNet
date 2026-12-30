@@ -8,9 +8,9 @@
     {
       "Page": 1,
       "Target": "https://example.com/docs",
-      "X": 110.29,
+      "X": 110.3,
       "Y": 3.0,
-      "Width": 120.07,
+      "Width": 120.08,
       "Height": 17.0
     },
     {
@@ -24,7 +24,6 @@
   "PageDiffs": [
     {
       "Page": 1,
-      "AbsoluteError": 0.0003,
       "Ssim": 1.0,
       "ReferenceFile": "reference_0001.png",
       "RenderedFile": "result#page_0001.verified.png"

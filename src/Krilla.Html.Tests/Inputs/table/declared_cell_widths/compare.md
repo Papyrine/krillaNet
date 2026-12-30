@@ -18,9 +18,9 @@ often than a stylesheet does.
 - `#roomy` — the same table with room to spare. The surplus goes entirely to the column that
   declared nothing, which is the rule for a table with some columns pinned and some not; a
   proportional share would widen the declared column too.
-- `#shrunk` — no declared table width, where the declaration DOES raise the floor. A table with no
-  width of its own is at least as wide as its columns asked to be, which is the distinction
-  `ColumnSizes.MinTotal` and `ContentMinTotal` exist to keep.
+- `#shrunk` — no declared table width. A table with no width of its own is as wide as its columns asked
+  to be where there is room, and there is here. `table/mixed_columns` has the rows where there is not,
+  which are squeezed like the ones above.
 - `#over` — the discriminating row. A cell asking for 700px in a table declaring 300px comes out at
   232.41, with the column beside it at its own min-content of 67.59 and the table exactly 300 wide.
   Before this the table was 783.59 and overflowed the page.
@@ -29,8 +29,8 @@ often than a stylesheet does.
 
 A table wider than it declared is the declaration back in the minimum. A cell at its full declared
 width with the table clipped around it is the shortfall no longer coming out of the pinned columns.
-And `#shrunk` narrower than 203.59 is the opposite mistake — the floor removed from the case that
-needs it, which is what `table/spans` caught the last time this was touched.
+And `#shrunk` narrower than 203.59 is the opposite mistake — the declaration left out of what the table
+asks for, which is what `table/spans` caught the last time this was touched.
 
 **Boxes**: 28 matched, worst offset 0.00px, worst size 0.00px.
 

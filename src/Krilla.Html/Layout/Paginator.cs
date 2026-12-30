@@ -42,24 +42,40 @@ static class Paginator
     /// than none — an empty PDF is not a valid document, and a blank page is the honest render of
     /// blank input.
     /// </remarks>
-    public static List<PageStart> Paginate(LayoutBox root, float pageHeight, bool constrainRuns = false)
+    /// <param name="root">The document, or a box out of flow that is broken by itself.</param>
+    /// <param name="pageHeight">The height of a page's content box.</param>
+    /// <param name="constrainRuns">Whether <c>orphans</c> and <c>widows</c> count.</param>
+    /// <param name="top">Where the first page begins, which is above a box that does not begin a page.</param>
+    /// <param name="isApart">Whether this is a box out of flow, where no break is forced.</param>
+    /// <param name="isHeld">Whether it is one that is where it is, and so not moved overleaf whole.</param>
+    public static List<PageStart> Paginate(
+        LayoutBox root,
+        float pageHeight,
+        bool constrainRuns = false,
+        float top = 0,
+        bool isApart = false,
+        bool isHeld = false)
     {
-        var pages = new List<PageStart> {PageStart.At(0)};
+        var pages = new List<PageStart> {PageStart.At(top)};
 
         if (pageHeight <= 0)
         {
             return pages;
         }
 
-        var units = Unbreakable(root);
+        var units = Unbreakable(root, isHeld);
         var (forced, avoided) = Breaks(root);
+
+        if (isApart)
+        {
+            forced = [];
+        }
+
         var sides = forced.ToDictionary(_ => _.Position, _ => _.Kind);
         var positions = forced.Select(_ => _.Position).ToList();
         var (headers, footers) = RepeatedGroups(root);
 
-        var documentHeight = DocumentHeight(root, units);
-
-        var top = 0f;
+        var documentHeight = isApart ? Depth(root) : DocumentHeight(root, units);
 
         // How much of the page the CURRENT one has left for document content. A page repeating a
         // table header holds less, which is what makes this a variable rather than `pageHeight`
@@ -136,15 +152,7 @@ static class Paginator
     /// </remarks>
     static float DocumentHeight(LayoutBox root, List<PageUnit> units)
     {
-        var deepest = root.Style.Height.Kind == LengthKind.Absolute ? root.BorderBox.Bottom : 0;
-
-        foreach (var box in root.Descendants())
-        {
-            if (!ReferenceEquals(box, root))
-            {
-                deepest = Math.Max(deepest, box.BorderBox.Bottom);
-            }
-        }
+        var deepest = root.Style.Height.Kind == LengthKind.Absolute ? root.BorderBox.Bottom : Inside(root);
 
         foreach (var unit in units)
         {
@@ -153,6 +161,67 @@ static class Paginator
 
         return deepest;
     }
+
+    /// <summary>
+    /// How far down a box and what is in it reach, without what is absolute in it.
+    /// </summary>
+    public static float Depth(LayoutBox box) =>
+        Math.Max(box.BorderBox.Bottom, Inside(box));
+
+    static float Inside(LayoutBox box)
+    {
+        var deepest = 0f;
+
+        foreach (var child in box.Children)
+        {
+            deepest = Math.Max(deepest, Depth(child));
+        }
+
+        foreach (var (floated, _) in box.Floats)
+        {
+            deepest = Math.Max(deepest, Depth(floated));
+        }
+
+        foreach (var line in box.Lines)
+        {
+            foreach (var atomic in line.AllBoxes())
+            {
+                deepest = Math.Max(deepest, Depth(atomic));
+            }
+        }
+
+        return deepest;
+    }
+
+    /// <summary>The first thing in a box that a page cannot end in, or null when there is none.</summary>
+    public static Rect? First(LayoutBox box)
+    {
+        if (Unbreakable(box) is [var first, ..])
+        {
+            return first.Bounds;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Whether nothing in a box comes before the child at an index, which goes for every cell of a row.
+    /// </summary>
+    public static bool Opens(LayoutBox box, int index) =>
+        index == 0 ||
+        box.Style.Display == DisplayKind.TableRow;
+
+    /// <summary>Whether a table in a box is drawn with its header or its footer on every page.</summary>
+    public static bool RepeatsRows(LayoutBox box) =>
+        RepeatedGroups(box) is not ([], []);
+
+    /// <summary>
+    /// Whether a page cannot end in a box: a row, a picture, and a box that asks for it.
+    /// </summary>
+    public static bool IsWhole(LayoutBox box) =>
+        box.Style.Display == DisplayKind.TableRow ||
+        box.Style.BreakInside == BreakKind.Avoid ||
+        box.Image is not null;
 
     /// <summary>
     /// Every table header group that is re-drawn when its table continues onto another page, with
@@ -177,19 +246,18 @@ static class Paginator
     /// where it began.
     /// </para>
     /// <para>
-    /// A table in a POSITIONED box repeats its groups in a browser like any other, and is the one
-    /// case with a condition on it, which is what <see cref="RepeatedRows.Beside"/> carries. A box
-    /// drawn on every page is skipped, since it continues onto none.
+    /// A table in an ABSOLUTE box is not one of the document's, that box having pages of its own. So its
+    /// header takes no room from the text beside it.
     /// </para>
     /// </remarks>
     static (List<RepeatedRows> Headers, List<RepeatedRows> Footers) RepeatedGroups(LayoutBox root)
     {
         var headers = new List<RepeatedRows>();
         var footers = new List<RepeatedRows>();
-        Walk(root, beside: float.NegativeInfinity);
+        Walk(root);
         return (headers, footers);
 
-        void Walk(LayoutBox box, float beside)
+        void Walk(LayoutBox box)
         {
             if (box.Style.Display == DisplayKind.Table)
             {
@@ -202,68 +270,35 @@ static class Paginator
 
                     if (group.Style.Display == DisplayKind.TableHeaderGroup)
                     {
-                        headers.Add(new(group, box, AtFoot: false, beside));
+                        headers.Add(new(group, box, AtFoot: false));
                     }
                     else if (group.Style.Display == DisplayKind.TableFooterGroup)
                     {
-                        footers.Add(new(group, box, AtFoot: true, beside));
+                        footers.Add(new(group, box, AtFoot: true));
                     }
                 }
             }
 
             foreach (var child in box.Children)
             {
-                Walk(child, beside);
+                Walk(child);
             }
 
             // A table inside a float or an inline-block is still a table, and the walk that finds
             // its rows for `Unbreakable` reaches it through the same three branches.
             foreach (var floated in box.Floats)
             {
-                Walk(floated.Box, beside);
+                Walk(floated.Box);
             }
 
             foreach (var line in box.Lines)
             {
-                foreach (var atomic in line.Boxes)
+                foreach (var atomic in line.AllBoxes())
                 {
-                    Walk(atomic, beside);
-                }
-            }
-
-            foreach (var positioned in box.Positioned)
-            {
-                if (!positioned.Box.Style.RepeatsOnEveryPage)
-                {
-                    Walk(positioned.Box, DepthOutside(root, positioned.Box));
+                    Walk(atomic);
                 }
             }
         }
-    }
-
-    /// <summary>
-    /// How far down the document anything reaches that is not in <paramref name="excluded"/>.
-    /// </summary>
-    /// <remarks>
-    /// The root's own edge is left out for the reason the document's height leaves it out,
-    /// and a box drawn on every page because it is not at a document position at all.
-    /// </remarks>
-    static float DepthOutside(LayoutBox root, LayoutBox excluded)
-    {
-        var inside = excluded.Descendants().ToHashSet();
-        var deepest = 0f;
-
-        foreach (var box in root.Descendants())
-        {
-            if (!ReferenceEquals(box, root) &&
-                !box.Style.RepeatsOnEveryPage &&
-                !inside.Contains(box))
-            {
-                deepest = Math.Max(deepest, box.BorderBox.Bottom);
-            }
-        }
-
-        return deepest;
     }
 
     /// <summary>
@@ -294,7 +329,6 @@ static class Paginator
 
             if (top < header.Group.BorderBox.Bottom - Tolerance ||
                 top >= header.TableBottom ||
-                top < header.Beside - Tolerance ||
                 height + band.Height > pageHeight / 2)
             {
                 continue;
@@ -339,7 +373,6 @@ static class Paginator
             if (footer.TableTop >= end ||
                 end >= band.Bottom ||
                 footer.TableBottom <= top ||
-                end - band.Height < footer.Beside ||
                 height + band.Height > pageHeight / 2)
             {
                 continue;
@@ -514,15 +547,19 @@ static class Paginator
     ///
     /// A row taller than the page is handled the same way a line taller than the page is, by
     /// <see cref="NextTop"/>: it overflows rather than moving forever.
+    ///
+    /// An absolute box is not moved, and <paramref name="isHeld"/> is for one. Measured: a row at the top of
+    /// it, or a box that asks not to be broken, is broken like anything else. A line and a picture are still
+    /// moved out of it, and the box itself is cut where it is a picture.
     /// </remarks>
-    static List<PageUnit> Unbreakable(LayoutBox root)
+    static List<PageUnit> Unbreakable(LayoutBox root, bool isHeld = false)
     {
         var units = new List<PageUnit>();
-        Walk(root, covered: false);
+        Walk(root, covered: false, isHeld);
         units.Sort((left, right) => left.Bounds.Y.CompareTo(right.Bounds.Y));
         return units;
 
-        void Walk(LayoutBox box, bool covered)
+        void Walk(LayoutBox box, bool covered, bool isOpening)
         {
             // A row is one by rule, an `avoid` box is one by request, and a replaced element is
             // one because there is nothing inside it to break BETWEEN — but all three are the
@@ -542,9 +579,8 @@ static class Paginator
             // items being broken in parallel — so the ordinary line-based candidates are what
             // agree with it, and `page/flex_break` reads 0.9013 on its second page with the line
             // treated as a unit.
-            if (box.Style.Display == DisplayKind.TableRow ||
-                box.Style.BreakInside == BreakKind.Avoid ||
-                box.Image is not null)
+            if (IsWhole(box) &&
+                (!isOpening || (box.Image is not null && !ReferenceEquals(box, root))))
             {
                 units.Add(new(box.BorderBox, null));
 
@@ -569,34 +605,24 @@ static class Paginator
                             box.Style.Orphans,
                             box.Style.Widows,
                             box.Lines[0].Bounds.Y,
-                            box.Lines[^1].Bounds.Bottom)));
+                            box.Lines[^1].Bounds.Bottom,
+                            isOpening)));
+                }
+
+                if (box.MarkerImage is {} marker)
+                {
+                    units.Add(new(marker.Bounds, null));
                 }
             }
 
-            foreach (var child in box.Children)
+            for (var index = 0; index < box.Children.Count; index++)
             {
-                Walk(child, covered);
+                Walk(box.Children[index], covered, isOpening && Opens(box, index));
             }
 
             foreach (var floated in box.Floats)
             {
-                Walk(floated.Box, covered);
-            }
-
-            // An absolute box is placed against its containing block, which may be nowhere near
-            // the row it was declared in, so no row stands in for one.
-            foreach (var positioned in box.Positioned)
-            {
-                // A box repeated on every page is on the page it is drawn on by definition, so
-                // there is nothing for a break to fall inside and nothing it can lengthen. Left
-                // in, a fixed footer near the foot of the page would count as content the
-                // document has to make room for and add a page holding nothing else.
-                if (positioned.Box.Style.RepeatsOnEveryPage)
-                {
-                    continue;
-                }
-
-                Walk(positioned.Box, covered: false);
+                Walk(floated.Box, covered, isOpening: false);
             }
         }
     }
@@ -781,7 +807,8 @@ static class Paginator
         // advance and the loop in `Paginate` would never terminate.
         if (above < group.Orphans)
         {
-            if (group.FirstTop > top)
+            if (group.FirstTop > top &&
+                !group.IsHeld)
             {
                 return group.FirstTop;
             }
@@ -869,11 +896,13 @@ static class Paginator
     /// position rather than grouped by block.
     /// </param>
     /// <param name="LastBottom">The bottom of the run's last line, the other half of that identity.</param>
+    /// <param name="IsHeld">Whether the run cannot be moved, being the first thing in an absolute box.</param>
     readonly record struct LineGroup(
         int Index,
         int Count,
         int Orphans,
         int Widows,
         float FirstTop,
-        float LastBottom);
+        float LastBottom,
+        bool IsHeld);
 }

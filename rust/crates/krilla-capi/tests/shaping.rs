@@ -97,11 +97,57 @@ fn rejects_a_null_font() {
         text.as_ptr(),
         text.len(),
         0,
+        ptr::null(),
+        0,
         &mut ptr_out,
         &mut len_out,
     );
 
     assert_eq!(code, status::NULL_ARGUMENT);
+}
+
+/// Shapes `text` with `features`, or returns the status it was refused with.
+fn shape(font: *mut KrillaFont, text: &str, features: &str) -> Result<Vec<KrillaGlyph>, i32> {
+    let mut ptr_out: *mut KrillaGlyph = ptr::null_mut();
+    let mut len_out = 0usize;
+
+    let code = krilla_font_shape(
+        font,
+        text.as_ptr(),
+        text.len(),
+        0,
+        features.as_ptr(),
+        features.len(),
+        &mut ptr_out,
+        &mut len_out,
+    );
+
+    if code != status::OK {
+        return Err(code);
+    }
+
+    // SAFETY: exactly what the call wrote.
+    let glyphs = unsafe { std::slice::from_raw_parts(ptr_out, len_out) }.to_vec();
+    assert_eq!(krilla_glyphs_free(ptr_out, len_out), status::OK);
+    Ok(glyphs)
+}
+
+/// A feature turned off is not applied, and one that cannot be read is refused.
+#[test]
+#[cfg_attr(miri, ignore)]
+fn features_are_turned_off_by_name() {
+    let font = load_font();
+    let advance = |features| shape(font, "AV", features).map(|glyphs| glyphs[0].x_advance);
+
+    let kerned = advance("").expect("no features should be accepted");
+    let plain = advance("kern=0").expect("a feature should be accepted");
+    let several = advance(" liga=0, kern=0,dlig ,").expect("a list should be accepted");
+
+    assert!(kerned < plain);
+    assert_eq!(plain, several);
+    assert_eq!(advance("kern=x"), Err(status::INVALID_ARGUMENT));
+
+    krilla_font_free(font);
 }
 
 /// Shaping applies kerning, which is the entire reason this export exists.
@@ -112,26 +158,7 @@ fn rejects_a_null_font() {
 #[cfg_attr(miri, ignore)]
 fn shaping_applies_kerning() {
     let font = load_font();
-
-    let shape = |text: &str| {
-        let mut ptr_out: *mut KrillaGlyph = ptr::null_mut();
-        let mut len_out = 0usize;
-
-        let code = krilla_font_shape(
-            font,
-            text.as_ptr(),
-            text.len(),
-            0,
-            &mut ptr_out,
-            &mut len_out,
-        );
-        assert_eq!(code, status::OK);
-
-        // SAFETY: exactly what the call wrote.
-        let glyphs = unsafe { std::slice::from_raw_parts(ptr_out, len_out) }.to_vec();
-        assert_eq!(krilla_glyphs_free(ptr_out, len_out), status::OK);
-        glyphs
-    };
+    let shape = |text: &str| shape(font, text, "").expect("shaping should succeed");
 
     let kerned = shape("AV");
     assert_eq!(kerned.len(), 2, "two characters should shape to two glyphs");

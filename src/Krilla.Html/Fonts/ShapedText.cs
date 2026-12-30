@@ -31,6 +31,7 @@ sealed class ShapedText
 
     readonly float letterSpacing;
     readonly float wordSpacing;
+    readonly string features;
 
     ShapedText(
         string text,
@@ -38,6 +39,7 @@ sealed class ShapedText
         float fontSize,
         float letterSpacing,
         float wordSpacing,
+        string features,
         Glyph[] glyphs,
         int[] glyphStarts)
     {
@@ -46,6 +48,7 @@ sealed class ShapedText
         FontSize = fontSize;
         this.letterSpacing = letterSpacing;
         this.wordSpacing = wordSpacing;
+        this.features = features;
         this.glyphs = glyphs;
         this.glyphStarts = glyphStarts;
     }
@@ -64,7 +67,10 @@ sealed class ShapedText
     /// <param name="text">The text to shape.</param>
     /// <param name="fontSize">The size widths are reported at.</param>
     /// <param name="letterSpacing">Extra advance after each character, in CSS pixels.</param>
-    /// <param name="wordSpacing">Extra advance added to each space, in CSS pixels.</param>
+    /// <param name="wordSpacing">
+    /// Extra advance added to each space, a no-break one included, in CSS pixels.
+    /// </param>
+    /// <param name="features">The OpenType features to turn on or off.</param>
     /// <remarks>
     /// The two spacings are applied here rather than by the caller because they change the answer
     /// to every question this class exists to answer. A width that ignored them would break lines
@@ -76,9 +82,10 @@ sealed class ShapedText
         string text,
         float fontSize,
         float letterSpacing = 0,
-        float wordSpacing = 0)
+        float wordSpacing = 0,
+        string features = "")
     {
-        var glyphs = text.Length == 0 ? [] : face.Shape(text);
+        var glyphs = text.Length == 0 ? [] : face.Shape(text, features);
         var starts = new int[text.Length + 1];
 
         var glyph = 0;
@@ -93,7 +100,7 @@ sealed class ShapedText
             starts[position] = glyph;
         }
 
-        return new(text, face, fontSize, letterSpacing, wordSpacing, glyphs, starts);
+        return new(text, face, fontSize, letterSpacing, wordSpacing, features, glyphs, starts);
     }
 
     /// <summary>
@@ -101,19 +108,18 @@ sealed class ShapedText
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Letter spacing is per CHARACTER rather than per glyph, and the difference is visible
-    /// wherever a ligature covers several characters: <c>office</c> with 3px of spacing is 18px
-    /// wider in a browser, not 12px, even though the <c>ffi</c> is drawn as one glyph. Measured,
-    /// and it is what decided this — spacing per glyph is the reading a shaper invites.
+    /// Letter spacing is per CHARACTER rather than per glyph: <c>office</c> with 3px of spacing is
+    /// 18px wider in a browser. Its letters are not joined either, which
+    /// <see cref="ComputedStyle.Features"/> sees to, so what is left to cover several of them is a
+    /// letter with a mark on it.
     /// </para>
     /// <para>
     /// After each character INCLUDING the last, which is why a shrink-wrapped box carries the
     /// spacing past its final glyph. Seven characters at 3px are 21px wider, not 18px.
     /// </para>
     /// <para>
-    /// Counted in UTF-16 code units, so a character outside the basic plane is spaced twice. No
-    /// scenario reaches one, and the alternative is a rune walk on the hottest measurement path in
-    /// line breaking.
+    /// A character that takes no room gets none either, a mark on a letter and a zero-width space being two.
+    /// So does the second half of one outside the basic plane. Measured.
     /// </para>
     /// </remarks>
     float Spacing(int start, int end)
@@ -124,21 +130,31 @@ sealed class ShapedText
             return 0;
         }
 
-        var total = letterSpacing * (end - start);
+        var total = 0f;
 
-        if (wordSpacing != 0)
+        for (var index = start; index < end; index++)
         {
-            for (var index = start; index < end; index++)
+            var character = Text[index];
+
+            if (TakesRoom(character))
             {
-                if (Text[index] == ' ')
-                {
-                    total += wordSpacing;
-                }
+                total += letterSpacing;
+            }
+
+            if (character is ' ' or '\u00a0')
+            {
+                total += wordSpacing;
             }
         }
 
         return total;
     }
+
+    static bool TakesRoom(char character) =>
+        character < '\u00ad' ||
+        char.GetUnicodeCategory(character) is not
+            (UnicodeCategory.Format or UnicodeCategory.NonSpacingMark or UnicodeCategory.EnclosingMark) &&
+        !char.IsLowSurrogate(character);
 
     /// <summary>
     /// The width of the UTF-16 range [<paramref name="start"/>, <paramref name="end"/>), in layout
@@ -157,12 +173,56 @@ sealed class ShapedText
     }
 
     /// <summary>
+    /// How much wider the text before <paramref name="end"/> would be with nothing after it, in layout
+    /// units.
+    /// </summary>
+    /// <remarks>
+    /// Its last letter is not kerned with the next then, or not in a ligature with it, and what is left of
+    /// that one is as wide as its letters are by themselves.
+    /// </remarks>
+    public float Kerning(int end)
+    {
+        if (end >= Text.Length ||
+            glyphStarts[end] == 0)
+        {
+            return 0;
+        }
+
+        var glyph = glyphs[glyphStarts[end] - 1];
+
+        if (IsJoined(end))
+        {
+            return Alone(glyph.TextStart, end).Width(0, end - glyph.TextStart) - Width(glyph.TextStart, end);
+        }
+
+        return (Face.GlyphAdvance((ushort) glyph.GlyphId) - glyph.XAdvance) / Face.UnitsPerEm * FontSize;
+    }
+
+
+    /// <summary>Whether one glyph is drawn for the letters either side of <paramref name="position"/>.</summary>
+    public bool IsJoined(int position) =>
+        glyphStarts[position] > 0 &&
+        glyphs[glyphStarts[position] - 1] is var glyph &&
+        glyph.TextStart + glyph.TextLength > position;
+
+    /// <summary>A piece of the text shaped with nothing round it.</summary>
+    public ShapedText Alone(int start, int end) =>
+        Create(Face, Text[start..end], FontSize, letterSpacing, wordSpacing, features);
+
+    /// <summary>
     /// The glyphs covering a UTF-16 range, rebased onto the substring they cover.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// Rebased so each painted run is self-contained: krilla indexes the text it is given by the
     /// glyphs' own ranges, and handing it the whole paragraph with offsets pointing into the
     /// middle would make every run's text-to-glyph mapping depend on where it started.
+    /// </para>
+    /// <para>
+    /// A ligature that goes on past the end is drawn by the part it starts in, as a browser does where
+    /// an element ends inside one. All of its letters are in that part's text then, or the PDF would
+    /// have lost those with nothing drawn for them.
+    /// </para>
     /// </remarks>
     public (IReadOnlyList<Glyph> Glyphs, string Text) Slice(int start, int end)
     {
@@ -173,6 +233,10 @@ sealed class ShapedText
         {
             return ([], "");
         }
+
+        var final = glyphs[last - 1];
+
+        end = Math.Max(end, final.TextStart + final.TextLength);
 
         var sliced = new Glyph[last - first];
 

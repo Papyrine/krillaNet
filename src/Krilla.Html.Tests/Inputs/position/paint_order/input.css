@@ -1,0 +1,8 @@
+.f { width: 380px; height: 44px; margin-bottom: 4px; background: #eeeeee; }
+.s { width: 40px; height: 20px; background: #3366cc; }
+.t { width: 60px; height: 30px; background: #cc3333; }
+.fl { float: left; }
+.ib { display: inline-block; vertical-align: top; }
+.ab { position: absolute; }
+.rel { position: relative; }
+.r { position: relative; left: 20px; top: 5px; }

@@ -7,6 +7,12 @@ sealed class LineBox
     /// <summary>Distance from <see cref="Bounds"/>'s top down to the text baseline.</summary>
     public float Baseline { get; set; }
 
+    /// <summary>
+    /// How far into the box holding it the content of the line starts, which is what an
+    /// <c>inside</c> marker goes in front of.
+    /// </summary>
+    public float Start { get; set; }
+
     /// <summary>The runs on this line, left to right.</summary>
     public List<TextRun> Runs { get; } = [];
 
@@ -35,6 +41,9 @@ sealed class LineBox
     /// </remarks>
     public List<InlineBreak> Breaks { get; } = [];
 
+    /// <summary>What the inline elements here leave on the line other than text.</summary>
+    public List<InlineMark> Marks { get; } = [];
+
     /// <summary>
     /// The <c>inline-block</c> boxes on this line, each already laid out.
     /// </summary>
@@ -47,11 +56,68 @@ sealed class LineBox
     /// </remarks>
     public List<LayoutBox> Boxes { get; } = [];
 
+    /// <summary>
+    /// What is on this line inside an inline element that is painted apart, by element.
+    /// </summary>
+    public List<LinePart> Parts { get; } = [];
+
+    /// <summary>The share <paramref name="inline"/> has of this line.</summary>
+    public LineBox Part(LayoutBox inline)
+    {
+        foreach (var part in Parts)
+        {
+            if (ReferenceEquals(part.Inline, inline))
+            {
+                return part.Line;
+            }
+        }
+
+        var line = new LineBox
+        {
+            Bounds = Bounds,
+            Baseline = Baseline,
+            Start = Start
+        };
+
+        Parts.Add(new(inline, line));
+
+        return line;
+    }
+
+    /// <summary>The <c>inline-block</c> boxes on this line, those in <see cref="Parts"/> included.</summary>
+    public IEnumerable<LayoutBox> AllBoxes() =>
+        Boxes.Concat(Parts.SelectMany(_ => _.Line.AllBoxes()));
+
     /// <summary>Moves the line and its contents by the given offset.</summary>
     public void Translate(float dx, float dy)
     {
         Bounds = Bounds.Offset(dx, dy);
+        Move(dx, dy);
 
+        foreach (var part in Parts)
+        {
+            part.Line.Translate(dx, dy);
+        }
+    }
+
+    /// <summary>
+    /// Moves what is on the line, for a relative offset, and leaves the line where it is.
+    /// </summary>
+    /// <remarks>
+    /// The line is what says which page this is on, and an offset does not take it to another one.
+    /// </remarks>
+    public void Shift(float dx, float dy)
+    {
+        Move(dx, dy);
+
+        foreach (var part in Parts)
+        {
+            part.Line.Shift(dx, dy);
+        }
+    }
+
+    void Move(float dx, float dy)
+    {
         for (var index = 0; index < Runs.Count; index++)
         {
             Runs[index] = Runs[index] with
@@ -63,11 +129,7 @@ sealed class LineBox
 
         for (var index = 0; index < Images.Count; index++)
         {
-            Images[index] = Images[index] with
-            {
-                Bounds = Images[index].Bounds.Offset(dx, dy),
-                Content = Images[index].Content.Offset(dx, dy)
-            };
+            Images[index] = Images[index].Offset(dx, dy);
         }
 
         for (var index = 0; index < Edges.Count; index++)
@@ -84,6 +146,15 @@ sealed class LineBox
             Breaks[index] = Breaks[index] with
             {
                 Bounds = Breaks[index].Bounds.Offset(dx, dy)
+            };
+        }
+
+        for (var index = 0; index < Marks.Count; index++)
+        {
+            Marks[index] = Marks[index] with
+            {
+                Bounds = Marks[index].Bounds.Offset(dx, dy),
+                Baseline = Marks[index].Baseline + dy
             };
         }
 

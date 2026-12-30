@@ -113,7 +113,21 @@ public sealed class Font :
     /// one script, no bidirectional resolution and no fallback.
     /// </para>
     /// </remarks>
-    public Glyph[] Shape(string text, TextDirection direction = TextDirection.Auto)
+    public Glyph[] Shape(string text, TextDirection direction = TextDirection.Auto) =>
+        Shape(text, direction, "");
+
+    /// <summary>
+    /// Shapes a line of text with some of the font's OpenType features turned on or off.
+    /// </summary>
+    /// <param name="text">The text to shape.</param>
+    /// <param name="direction">Reading direction.</param>
+    /// <param name="features">
+    /// The features, separated by commas: <c>liga=0,dlig</c> leaves out the ordinary ligatures and asks
+    /// for the discretionary ones. Those it does not name are as the shaper has them, which is with
+    /// kerning and with the ligatures a font means to be used always.
+    /// </param>
+    /// <inheritdoc cref="Shape(string, TextDirection)" path="/remarks"/>
+    public Glyph[] Shape(string text, TextDirection direction, string features)
     {
         if (text.Length == 0)
         {
@@ -121,6 +135,7 @@ public sealed class Font :
         }
 
         var utf8 = Encoding.UTF8.GetBytes(text);
+        var list = Encoding.UTF8.GetBytes(features);
 
         Status.Check(
             KrillaNative.krilla_font_shape(
@@ -128,6 +143,8 @@ public sealed class Font :
                 utf8,
                 (nuint) utf8.Length,
                 (int) direction,
+                list,
+                (nuint) list.Length,
                 out var pointer,
                 out var count),
             "Shaping text");

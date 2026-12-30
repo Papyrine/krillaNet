@@ -1,0 +1,27 @@
+.row { width: 400px; height: 60px; margin-bottom: 10px; background: #eeeeee; }
+.box { width: 40px; height: 20px; background: #3366cc; }
+.small { width: 20px; height: 10px; }
+/* Fills the gap a moved box leaves beside it, so nothing overlaps. */
+.thin { width: 10px; height: 20px; }
+.mark { background: #cc9933; }
+
+.left { float: left; }
+.right { float: right; }
+.atom { display: inline-block; }
+.flex { display: flex; }
+
+.moved { position: relative; left: 50px; top: 10px; }
+/* The other two edges, and margins between the box and where it is measured from. */
+.back { position: relative; right: 50px; bottom: -10px; margin: 5px 7px 0 0; }
+.part { position: relative; left: 25%; }
+.inset { margin-left: 60px; }
+.lower { position: relative; top: 10px; }
+/* A limit rather than a distance, and this far down the page it is never reached. */
+.stuck { position: sticky; top: 56px; }
+
+table { border-spacing: 2px; background: #dddddd; }
+td, th { background: #bbccbb; }
+.apart { margin-left: 100px; }
+
+.aligned { align-items: baseline; }
+.tall { height: 50px; vertical-align: middle; }

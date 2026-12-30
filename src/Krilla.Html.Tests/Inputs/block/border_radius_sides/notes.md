@@ -37,15 +37,21 @@ identical: the clip is reached only when a radius is actually asked for.
 | `#thick` | Radius under the border width, so the inner corner comes to a point |
 | `#groove` | Two bands per side, each a ring of its own |
 
+## How far a side reaches
+
+A curved corner reaches further in than its side is wide. With nothing on the side beside it, that part belongs
+to the bordered side as well, so the clip runs on along its diagonals past the inner corners. It stops where the
+curves do. Reaching across the box, it left a faint line of the left side's colour round the right-hand corners of
+`#one`.
+
+The background and the border are drawn together inside one rounded clip here, no border hiding the
+background's edge all the way round. `block/rounded_backgrounds` measures that.
+
 ## Residual
 
-SSIM 0.9988, and every border-coloured differing pixel is a thin seam at a corner transition —
-roughly a pixel wide, where Chromium carries one colour a fraction further around the arc than the
-outer-to-inner diagonal puts it. It is the same mechanism `block/bevelled_borders` records: two
-antialiased fills meeting on a diagonal do not composite to full coverage, and the corner is where
-that shows. The rest of the difference is sub-pixel glyph antialiasing in the six lines of text.
+SSIM 0.9996. Half of what differs is letters in another third of a pixel, PDFium cutting the widths of the
+glyphs to whole numbers. The other half is a seam a pixel wide where two sides meet: two antialiased fills on a
+diagonal do not add up to full coverage, as `block/bevelled_borders` records.
 
-This is the one place in the corpus where a rounded border is not pixel-exact, and it is why the
-report narrowed to **patterned** edges rather than disappearing: a dashed, dotted or double edge is
-stroked along its own centre line and deliberately runs past the corner, so there is no corner there
-for a radius to curve at all.
+A dashed, dotted or double side with a radius is still reported. It is drawn along its own centre line and does
+not follow the curve.

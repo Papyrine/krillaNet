@@ -4,24 +4,20 @@ The colour and the rule style of a text decoration, both of which were read and 
 coloured underline came out in the colour of the text and a dashed one came out solid.
 
 `text-decoration-color` is the simpler half and is exact. `#coloured` draws its rule in `#c02020`
-and the row is one solid span of it. The colour inherits alongside the decoration itself, since a
-rule declared on an ancestor is drawn through its descendants and carries the colour of that
-ancestor with it. An element that starts a decoration of its OWN starts its own colour with it,
-which is what keeps a nested element from picking up a colour it never asked for.
+and the row is one solid span of it. The colour goes with the
+decoration, so a rule declared on an ancestor is drawn through its descendants in that ancestor's colour.
 
 The three styles were measured out of the reference rather than derived, and none of the numbers is
 obvious:
 
-- **`double`** is two rules of the drawn thickness with twice it between them, so a 1px underline at
-  baseline+1 puts its second line at baseline+4. Two lines 2px apart is the arithmetic a reading of
-  the specification suggests, and it is not what Chrome draws.
-- **`dashed`** is six pixels on and four off, and **`dotted`** is two on and two off, under an
-  underline that is one pixel thick when solid. Both are multiples of two rather than of one, which
-  is what says the patterned rule is drawn at TWICE the solid thickness. The Blink pattern is three
-  widths on and two off for a dash and one width each way for a dot, and both of those land exactly
-  on the measured numbers at a width of two.
-- The patterned rule is CENTRED on the position of the solid rule rather than hanging below it.
-  Getting that wrong put it a row low and was the whole of the difference between 0.9989 and 0.9999.
+- **`double`** has its second rule one pixel more than the thickness further down. The thickness is 1.6px
+  here, a tenth of the font size, so at baseline+1 the second is at baseline+4.
+- **`dashed`** is three widths on and two off, and **`dotted`** one of each, and both lengths go by the
+  thickness rounded to 2px. The rule is stroked 1.6px thick, where a solid one is cut down to 1px.
+- The patterned rule is CENTRED half its thickness below where the solid one starts.
+
+This said that a patterned rule is twice as thick as a solid one, which is what 16px looks like.
+`text/decoration_sizes` has the other sizes.
 
 `wavy` is reported and drawn solid.
 

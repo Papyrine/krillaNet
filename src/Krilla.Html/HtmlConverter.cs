@@ -31,7 +31,8 @@ public static class HtmlConverter
     /// Asynchronous because parsing is: AngleSharp's document loader is async throughout, and this
     /// awaits it rather than blocking on it. Everything after the parse — layout and painting — is
     /// CPU-bound and runs on the awaiting thread, so the returned task completes with the PDF
-    /// rather than yielding again.
+    /// rather than yielding again. A document nested more than 24 levels deep is converted on a
+    /// thread of its own, which has a larger stack, and the awaiting one waits for it.
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// <see cref="HtmlOptions.Fonts"/> was not set, or holds no faces.
@@ -50,9 +51,19 @@ public static class HtmlConverter
     /// Converts an already-parsed document to PDF bytes.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// For a caller who needs the DOM as well as the PDF, so the document is not parsed twice.
+    /// </para>
+    /// <para>
+    /// An element more than 513 levels deep is moved out beside its parent first, as a browser's
+    /// parser would have done, so a document as deep as that is changed. No other is, and nothing
+    /// that was parsed from HTML is that deep.
+    /// </para>
     /// </remarks>
-    public static byte[] Convert(IDocument document, HtmlOptions options)
+    public static byte[] Convert(IDocument document, HtmlOptions options) =>
+        Nesting.Run(document, () => Write(document, options));
+
+    static byte[] Write(IDocument document, HtmlOptions options)
     {
         // Before anything measures a page: the geometry decides the containing block every
         // percentage resolves against and every viewport unit, so a document declaring its own
@@ -86,11 +97,12 @@ public static class HtmlConverter
             options.ContentWidth,
             options.ContentHeight);
 
-        var pages = Paginator.Paginate(root, options.ContentHeight, options.HonourOrphansAndWidows);
+        var flows = PageFlows.Build(root, options.ContentHeight, options.HonourOrphansAndWidows);
+        var pages = flows.Pages;
 
         // After pagination, because a fragment names an element while a PDF internal link names a
         // page and a point on it — and which page an element landed on is what pagination decides.
-        var links = LinkTargets.Build(root, pages, content, scale);
+        var links = LinkTargets.Build(document, root, flows, content, scale);
 
         // After pagination, because a named string's value is a function of where the boundaries
         // fell: the same heading sets it on every page it precedes, and which of those pages is
@@ -102,7 +114,7 @@ public static class HtmlConverter
         var names = PageNames.Build(root);
 
         // Both of these are addressed by page and point, so both wait for pagination too.
-        if (DocumentOutline.Build(root, pages, content, scale, options.OutlineDepth) is {Count: > 0} outline)
+        if (DocumentOutline.Build(root, flows, content, scale, options.OutlineDepth) is {Count: > 0} outline)
         {
             pdf.SetOutline(outline);
         }
@@ -135,8 +147,8 @@ public static class HtmlConverter
             PdfPainter.Paint(
                 page.Surface,
                 root,
-                pages[index],
-                end,
+                flows,
+                index,
                 content,
                 new(options.PageWidth * scale, options.PageHeight * scale),
                 scale,

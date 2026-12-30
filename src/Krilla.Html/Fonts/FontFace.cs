@@ -135,17 +135,14 @@ public sealed class FontFace :
         MathF.Round(metrics.UnderlineOffset * fontSize / metrics.UnitsPerEm);
 
     /// <summary>
-    /// Underline thickness in CSS pixels, never less than one: a rule rounded away to nothing is
-    /// worse than one a little too thick.
+    /// Underline thickness in CSS pixels, never less than one.
     /// </summary>
     /// <remarks>
-    /// NOT what a text decoration is drawn at. Chrome ignores the face here and uses
-    /// <c>max(1, floor(size / 10))</c>, measured across nineteen sizes — see
-    /// <c>PdfPainter.ResolvedThickness</c>. This is kept as the font's own answer, which the two
-    /// agree on at 16px and nowhere above 19px.
+    /// What <c>text-decoration-thickness: from-font</c> asks for. A decoration that asks for nothing is a
+    /// tenth of the font size instead, whatever the font says.
     /// </remarks>
     public float UnderlineThickness(float fontSize) =>
-        MathF.Max(1, MathF.Round(metrics.UnderlineThickness * fontSize / metrics.UnitsPerEm));
+        MathF.Max(1, metrics.UnderlineThickness * fontSize / metrics.UnitsPerEm);
 
     /// <summary>
     /// Distance from the baseline up to the BOTTOM of a strike, in CSS pixels, rounded to a whole
@@ -191,8 +188,10 @@ public sealed class FontFace :
     /// The one operation here that needs the native library, because the shaper lives in krilla.
     /// Everything else this type does is read out of the font bytes in managed code.
     /// </remarks>
-    public Glyph[] Shape(string text) =>
-        Font.Shape(text);
+    /// <param name="text">The text to shape.</param>
+    /// <param name="features">The OpenType features to turn on or off.</param>
+    public Glyph[] Shape(string text, string features = "") =>
+        Font.Shape(text, TextDirection.Auto, features);
 
     /// <summary>The glyph for <paramref name="codepoint"/>, or 0 when the face lacks it.</summary>
     public ushort GlyphIndex(int codepoint) =>

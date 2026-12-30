@@ -15,7 +15,6 @@ Row groups, captions and vertical alignment.
   stylesheet sets it on the table and the cells inherit — so a converter that honours only the
   initial value puts every short cell's text at the top of its row.
 
-The render is not quite pixel-identical. Two words differ on a glyph each, which is the sub-pixel
-glyph positioning difference the todo records as the engine's largest residual. A table shows it
-more readily than most layouts because column widths are fractional by nature, so almost no cell
-starts on a whole pixel.
+The render is pixel-identical. Two words used to differ, which was put down to glyph positions between two
+pixels. They were centred, and their last letter is kerned with the space that the line drops.
+`text/line_end_kerning` measures it.

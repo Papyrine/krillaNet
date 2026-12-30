@@ -121,6 +121,27 @@ public class TaggedPdfTests
     }
 
     /// <summary>
+    /// The check above finds what is outside a span, on the page and in a group drawn on it.
+    /// </summary>
+    [Test]
+    public async Task WhatIsOutsideASpanIsFound()
+    {
+        var plain = await HtmlConverter.ConvertAsync(
+            """
+            <p style="border: 4px solid red; border-left-color: blue">text</p>
+            """,
+            Options(tagged: false));
+        var group = await HtmlConverter.ConvertAsync(
+            """
+            <p style="opacity: .5; background: red; height: 20px"></p>
+            """,
+            Options(tagged: false));
+
+        await Assert.That(PdfContent.Untagged(plain)).Contains("f");
+        await Assert.That(PdfContent.Untagged(group)).IsEquivalentTo(["f"]);
+    }
+
+    /// <summary>
     /// Tagging changes no ink.
     /// </summary>
     /// <remarks>
@@ -206,6 +227,7 @@ public class TaggedPdfTests
                         <th id="area" scope="col">Area</th>
                       </tr>
                       <tr><td headers="pop" rowspan="2">Wide</td><td headers="area">Cell</td></tr>
+                      <tr><td colspan="2">Past the last column</td></tr>
                       <tr><td colspan="2">Spanning</td></tr>
                     </table>
                     """,
@@ -215,9 +237,15 @@ public class TaggedPdfTests
     /// The span written is the one LAYOUT resolved, not the one the attribute declared.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// <c>rowspan="0"</c> means "to the end of the rows", a number only the grid knows — so an
     /// engine reading the attribute would tell a reader the cell covers no rows at all while the
     /// page shows it covering two.
+    /// </para>
+    /// <para>
+    /// A <c>colspan</c> is the same. <see cref="ATableCellCarriesItsShape"/> has one that goes past the
+    /// last column, where there is nothing, and it is in one column.
+    /// </para>
     /// </remarks>
     [Test]
     public async Task ASpanIsTheOneLayoutResolved()
@@ -373,6 +401,29 @@ public class TaggedPdfTests
         // One span for the box's one line, whatever the page count.
         await Assert.That(Nesting(pdf).Count(_ => _.StartsWith("Div ["))).IsEqualTo(1);
         await Assert.That(Nesting(pdf)).Contains("Div [text]");
+    }
+
+    /// <summary>
+    /// A box painted out of turn is read where it was written.
+    /// </summary>
+    /// <remarks>
+    /// A positioned or faded box is painted after everything in flow, and a float before any of the
+    /// text, so by the order of the painting each would come at one end of its parent.
+    /// </remarks>
+    [Test]
+    [Arguments("<p>One <b style=\"display: inline-block; position: relative\">two</b><br>three</p>", "P [text, Strong, text]")]
+    [Arguments("<p><b style=\"float: left; position: relative\">One</b>two<br>three</p>", "P [Strong, text, text]")]
+    [Arguments("<p>One<br><b style=\"float: left\">two</b>three</p>", "P [text, Strong, text]")]
+    [Arguments("<div>One<p style=\"position: relative\">two</p>three</div>", "Div [text, P, text]")]
+    [Arguments("<div>One<p style=\"position: absolute\">two</p>three</div>", "Div [text, P, text]")]
+    [Arguments("<div>One<p style=\"opacity: .5\">two</p>three</div>", "Div [text, P, text]")]
+    [Arguments("<div>One<img style=\"position: relative; display: block\" src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==\">three</div>", "Div [text, Figure, text]")]
+    public async Task ABoxPaintedOutOfTurnIsReadWhereItWasWritten(string html, string expected)
+    {
+        var pdf = await HtmlConverter.ConvertAsync(html, Options(tagged: true));
+
+        await Assert.That(Nesting(pdf)).Contains(expected);
+        await Assert.That(PdfContent.Untagged(pdf)).IsEmpty();
     }
 
     /// <summary>

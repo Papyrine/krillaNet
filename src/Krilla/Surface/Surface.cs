@@ -353,15 +353,18 @@ public sealed partial class Surface
     {
         using (PushTransform(Matrix3x2.CreateTranslation(bounds.Left, bounds.Top)))
         {
-            Status.Check(
+            var surface = Handle;
+            var size = new Size(bounds.Width, bounds.Height).ToNative();
+
+            svg.Use(handle => Status.Check(
                 KrillaNative.krilla_surface_draw_svg(
-                    Handle,
+                    surface,
                     token,
-                    svg.Handle,
-                    new Size(bounds.Width, bounds.Height).ToNative(),
+                    handle,
+                    size,
                     embedText,
                     filterScale),
-                "Drawing an SVG");
+                "Drawing an SVG"));
         }
 
         return this;

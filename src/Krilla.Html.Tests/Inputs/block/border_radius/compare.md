@@ -6,11 +6,11 @@ Rounded corners, on a background alone and on a border, circular and elliptical,
 clamped. They were painted square before, which is one of the more visible gaps left — a rounded
 card is ordinary markup rather than a flourish.
 
-Pixel-identical to Chrome, and that is a consequence of one decision. A quarter arc is drawn as a
-cubic bezier with its control points 0.5522847498 of the way along each tangent, which is the
-standard circle constant and what every renderer uses, browsers included. Matching the browser's
-CONSTRUCTION is what makes the pixels agree; a more accurate arc would agree less. That is the same
-lesson `ListMarkers` records about stroking a circle rather than filling an annulus.
+Pixel-identical, and that is a consequence of drawing the corner the way Chromium does. A quarter circle
+is cut into several curves, more for a larger radius, and a ring of even width is stroked along its middle
+rather than filled between two contours. This said that one cubic for the whole corner was what a browser
+draws. PDFium flattens each curve on its own, and with one of them the corner was out by up to 8 levels.
+`CornerCurve` has the numbers.
 
 Five rows, each measuring something the others cannot:
 
@@ -32,11 +32,12 @@ Radii are read from the four longhands rather than from the shorthand, because t
 the shorthand into them — which also means the shorthand's own syntax, up to eight values split by
 a slash, never has to be parsed here.
 
-One limit, and it is reported rather than silent: a radius is honoured on the background always,
-and on a border only where the border is painted as one ring, which needs every edge solid and
-every edge the same colour. Anything else falls back to four mitred trapezia, which have square
-corners — so the fill underneath is rounded and the frame over it is not, and `UnsupportedCss` says
-so.
+One limit, and it is reported rather than silent: a dashed, dotted or double edge does not follow the
+curve. `block/border_radius_sides` has the edges that differ in colour or width.
+
+**Residual**: none. `#bordered` used to be out by up to nine levels. Under a border that hides it the background
+is filled only as far as the middle of the border, so none of it shows at the outer edge.
+`block/rounded_backgrounds` measures that.
 
 What to look at: the corners of `#pill` and `#bordered`. A `#pill` with circular ends of different
 sizes is the clamp applied per side rather than to the box.
@@ -45,6 +46,6 @@ sizes is the clamp applied per side rather than to the box.
 
 | Reference (Chrome) | Krilla.Html |
 | --- | --- |
-| **Page 1** | **Page 1. AE 0.0005 · SSIM 1.0000** |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
 | <img src="reference_0001.png" width="480"> | <img src="result%23page_0001.verified.png" width="480"> |
 

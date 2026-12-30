@@ -1,0 +1,6 @@
+.f { position: relative; overflow: hidden; width: 300px; margin: 0 0 6px; background: #eeeeee; }
+.b { width: 120px; height: 10px; margin: 0 0 3px; background: #ccddee; }
+.l { float: left; width: 40px; height: 14px; background: #3366cc; }
+.r { float: right; width: 40px; height: 14px; background: #cc9933; }
+.a { position: absolute; width: 40px; height: 8px; background: #cc3333; }
+.n { margin: 0 0 0 20px; background: #99cc99; }

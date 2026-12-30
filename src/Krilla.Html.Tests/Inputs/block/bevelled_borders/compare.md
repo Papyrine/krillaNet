@@ -66,6 +66,6 @@ and it is the same cause `block/border_styles` records for its own mixed row.
 
 | Reference (Chrome) | Krilla.Html |
 | --- | --- |
-| **Page 1** | **Page 1. AE 0.0009 · SSIM 0.9990** |
+| **Page 1** | **Page 1. AE 0.0008 · SSIM 0.9993** |
 | <img src="reference_0001.png" width="480"> | <img src="result%23page_0001.verified.png" width="480"> |
 

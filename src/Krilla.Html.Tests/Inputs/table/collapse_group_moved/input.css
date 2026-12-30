@@ -1,0 +1,10 @@
+.f { width: 380px; height: 80px; margin: 0 0 4px; background: #eeeeee; }
+.f:nth-child(even) { margin: -84px 0 4px 388px; }
+.s { width: 20px; height: 6px; background: #3366cc; }
+table { border-collapse: collapse; }
+td { border: 6px solid #000000; padding: 2px; }
+.o { background: #cc9933; }
+.m { position: relative; left: 150px; top: 10px; }
+.thick tbody td { border: 10px solid #cc3333; }
+.thin tbody td { border: 2px solid #cc3333; }
+.framed { border: 8px solid #33aa33; }

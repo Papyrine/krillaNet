@@ -25,13 +25,13 @@ static class DocumentOutline
     /// from.
     /// </summary>
     /// <param name="root">The laid-out tree.</param>
-    /// <param name="pages">Where each page's content starts, in layout units.</param>
+    /// <param name="flows">Where each page's content starts, in layout units.</param>
     /// <param name="content">The page content box, in layout units.</param>
     /// <param name="scale">Points per layout unit.</param>
     /// <param name="depth">The deepest heading level to include, 1 to 6. Zero produces nothing.</param>
     public static List<OutlineItem> Build(
         LayoutBox root,
-        List<PageStart> pages,
+        PageFlows flows,
         Rect content,
         float scale,
         int depth)
@@ -58,7 +58,7 @@ static class DocumentOutline
                 continue;
             }
 
-            var (page, target) = Position(box, pages, content, scale);
+            var (page, target) = Position(box, flows, content, scale);
             var item = new OutlineItem(title, page, target);
 
             // Pop back to the nearest open heading of a smaller level. A run of equal or deeper
@@ -138,11 +138,11 @@ static class DocumentOutline
     /// </remarks>
     public static (int Page, Point Target) Position(
         LayoutBox box,
-        List<PageStart> pages,
+        PageFlows flows,
         Rect content,
         float scale)
     {
-        var (page, offset) = PageStart.Locate(pages, box.BorderBox.Y);
+        var (page, offset) = flows.Locate(box, box.BorderBox.Y);
 
         return (
             page,

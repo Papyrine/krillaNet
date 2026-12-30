@@ -1,5 +1,6 @@
 /// <summary>
-/// Positions absolutely positioned boxes, once normal flow has finished.
+/// Moves relatively positioned boxes and places absolutely positioned ones, once normal flow has
+/// finished.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -8,6 +9,12 @@
 /// cannot be placed until that ancestor has been sized — and the ancestor is sized by flowing
 /// children that may themselves declare absolute boxes. Running flow to completion first and
 /// descending afterwards breaks that circle without any deferral machinery.
+/// </para>
+/// <para>
+/// A relative box is moved here for a reason of its own: flow must not see the offset at all.
+/// <see cref="BlockLayout.Relocate"/> works it out and says why it cannot be applied there. The
+/// descent moves a box before it reads the padding box, so whatever is anchored to a relative box
+/// is anchored to where it ended up.
 /// </para>
 /// <para>
 /// The containing block is the ancestor's PADDING box, not its content box and not its border box.
@@ -35,10 +42,10 @@
 /// <c>left: 0; right: 0; margin: 0 auto</c>. Everywhere else an auto margin on such a box is zero.
 /// </para>
 /// </remarks>
-static class AbsoluteLayout
+static partial class AbsoluteLayout
 {
     /// <summary>
-    /// Places every absolutely positioned box under <paramref name="root"/>.
+    /// Puts every positioned box under <paramref name="root"/> where it belongs.
     /// </summary>
     /// <param name="root">The root box, already laid out.</param>
     /// <param name="initial">
@@ -47,22 +54,93 @@ static class AbsoluteLayout
     /// </param>
     /// <param name="fonts">The faces available for measuring text.</param>
     public static void Place(LayoutBox root, Rect initial, FontSet fonts) =>
-        Descend(root, initial, initial, fonts);
+        Descend(root, new(initial, initial, null, initial, initial), fonts);
 
-    static void Descend(LayoutBox box, Rect containing, Rect initial, FontSet fonts)
+    /// <summary>The rectangles a box is measured against on the way down.</summary>
+    /// <param name="Initial">The first page's content area, which a fixed box is placed in.</param>
+    /// <param name="Containing">The nearest positioned ancestor's padding box.</param>
+    /// <param name="Holder">The box that is the padding box of, or null for the first page.</param>
+    /// <param name="Block">
+    /// The content box of the block this one is laid out in, which a sticky box stays inside. For
+    /// every part of a table it is the table's: measured, a header cell can reach the last row.
+    /// </param>
+    /// <param name="Scroller">
+    /// What a sticky box's offsets are measured in: the content box of the nearest ancestor that
+    /// clips, and the first page when none does. Nothing scrolls on paper, so it is the first page
+    /// for a box on any other one too.
+    /// </param>
+    readonly record struct Frame(Rect Initial, Rect Containing, LayoutBox? Holder, Rect Block, Rect Scroller);
+
+    static void Descend(LayoutBox box, Frame frame, FontSet fonts)
     {
+        // The whole subtree goes, floats included, while the float context keeps the entries it had:
+        // content outside flowed as though the offset never happened, and stays there.
+        if (box.RelativeOffset is not (0, 0))
+        {
+            box.Translate(box.RelativeOffset.X, box.RelativeOffset.Y);
+        }
+
+        if (box.Style.Position == PositionKind.Sticky)
+        {
+            var (dx, dy) = Stuck(box, frame);
+            box.Translate(dx, dy);
+        }
+
+        Gather(box);
+
         // A positioned box becomes the containing block for everything below it; a static one
         // passes its own containing block straight through.
-        var inner = box.Style.IsPositioned ? PaddingBox(box) : containing;
-
-        foreach (var child in box.Children)
+        var inner = frame with
         {
-            Descend(child, inner, initial, fonts);
+            Containing = box.Style.IsPositioned ? PaddingBox(box) : frame.Containing,
+            Holder = box.Style.IsPositioned ? box : frame.Holder,
+            Block = HoldsTableParts(box) ? frame.Block : box.ContentBox,
+            Scroller = box.ClipsOverflow ? box.ContentBox : frame.Scroller
+        };
+
+        Contents(box, inner, fonts);
+    }
+
+    /// <summary>
+    /// Places everything in a box, or in an inline element that is painted apart, against what is
+    /// round it.
+    /// </summary>
+    static void Contents(LayoutBox box, Frame inner, FontSet fonts)
+    {
+        foreach (var inline in box.Apart)
+        {
+            var (dx, dy) = inline.RelativeOffset;
+            Move(inline, dx, dy);
+
+            if (inline.Style.Position == PositionKind.Sticky)
+            {
+                inline.RelativeOffset = Stuck(inline, inner);
+                Move(inline, inline.RelativeOffset.X, inline.RelativeOffset.Y);
+            }
+
+            var against = inline.Style.IsPositioned ? inline.ContentBox : inner.Containing;
+
+            Contents(
+                inline,
+                inner with
+                {
+                    Containing = against,
+                    Holder = inline.Style.IsPositioned ? inline : inner.Holder
+                },
+                fonts);
+        }
+
+        foreach (var child in box.Children.Where(box.Paints))
+        {
+            Descend(child, inner, fonts);
         }
 
         foreach (var floated in box.Floats)
         {
-            Descend(floated.Box, inner, initial, fonts);
+            if (box.Paints(floated.Box))
+            {
+                Descend(floated.Box, inner, fonts);
+            }
         }
 
         // An inline-block is reached through the line that holds it rather than through Children,
@@ -71,21 +149,106 @@ static class AbsoluteLayout
         {
             foreach (var atomic in line.Boxes)
             {
-                Descend(atomic, inner, initial, fonts);
+                Descend(atomic, inner, fonts);
             }
         }
 
         foreach (var positioned in box.Positioned)
         {
+            if (!box.Paints(positioned.Box))
+            {
+                continue;
+            }
+
             // A fixed box is anchored to the page rather than to whatever it happens to sit
             // inside, so the ancestor chain this walk has been accumulating does not apply to it.
-            var against = positioned.Box.Style.Position == PositionKind.Fixed ? initial : inner;
+            var against = positioned.Box.Style.Position == PositionKind.Fixed
+                ? inner with
+                {
+                    Containing = inner.Initial,
+                    Holder = null,
+                    Scroller = inner.Initial
+                }
+                : inner;
 
             // Placed before descending into it, because its own descendants are positioned against
             // the box it has just been given.
-            Position(positioned.Box, against, fonts);
-            Descend(positioned.Box, against, initial, fonts);
+            Position(positioned.Box, against.Containing, fonts);
+            positioned.Box.Against = (against.Holder, against.Containing);
+            Descend(positioned.Box, against, fonts);
         }
+    }
+
+    static bool HoldsTableParts(LayoutBox box) =>
+        box.Style.Display is
+            DisplayKind.TableRow or
+            DisplayKind.TableRowGroup or
+            DisplayKind.TableHeaderGroup or
+            DisplayKind.TableFooterGroup;
+
+    /// <summary>
+    /// How far a sticky box moves, which is as far as its offsets need and no further than its containing
+    /// block.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// An offset is a limit here rather than a distance: <c>top: 56px</c> keeps the box 56px inside
+    /// the scrolling area's top edge, and does nothing to one already further down. So most sticky
+    /// boxes on paper do not move, a table header anywhere but the top of page one being the usual
+    /// one, and a <c>bottom</c> limit can bring a box forward from a later page to the first.
+    /// </para>
+    /// <para>
+    /// Run on the way down, so a sticky box inside another is measured from where that one went.
+    /// </para>
+    /// </remarks>
+    static (float X, float Y) Stuck(LayoutBox box, Frame frame)
+    {
+        var style = box.Style;
+        var (scroller, block) = (frame.Scroller, frame.Block);
+
+        var dx = Limit(
+            (box.BorderBox.X, box.BorderBox.Right),
+            scroller.X + style.Left.ResolveOrNull(scroller.Width),
+            scroller.Right - style.Right.ResolveOrNull(scroller.Width),
+            block.X + style.MarginLeft.Resolve(block.Width),
+            block.Right - style.MarginRight.Resolve(block.Width));
+
+        var dy = Limit(
+            (box.BorderBox.Y, box.BorderBox.Bottom),
+            scroller.Y + style.Top.ResolveOrNull(scroller.Height),
+            scroller.Bottom - style.Bottom.ResolveOrNull(scroller.Height),
+            block.Y + style.MarginTop.Resolve(block.Width),
+            block.Bottom - style.MarginBottom.Resolve(block.Width));
+
+        return (dx, dy);
+    }
+
+    /// <summary>
+    /// How far one axis of a sticky box moves.
+    /// </summary>
+    /// <param name="box">The two edges flow gave it.</param>
+    /// <param name="least">What the start edge may not come before, or null for no limit.</param>
+    /// <param name="most">What the end edge may not go past, or null for no limit.</param>
+    /// <param name="from">The start of the containing block, inside the box's own margin.</param>
+    /// <param name="until">Its end, likewise.</param>
+    /// <remarks>
+    /// The end limit first and the start limit after it, so the start wins where they disagree.
+    /// </remarks>
+    static float Limit((float Start, float End) box, float? least, float? most, float from, float until)
+    {
+        var moved = 0f;
+
+        if (most is {} far)
+        {
+            moved = Math.Min(0, Math.Max(far - box.End, from - box.Start));
+        }
+
+        if (least is {} near)
+        {
+            moved += Math.Max(0, Math.Min(near - box.Start - moved, until - box.End - moved));
+        }
+
+        return moved;
     }
 
     /// <summary>
@@ -114,15 +277,16 @@ static class AbsoluteLayout
         var marginRight = style.MarginRight.Resolve(width);
         var marginTop = style.MarginTop.Resolve(width);
 
-        var assigned = Width(box, containing, left, right, marginLeft, marginRight, fonts);
-
         var stretched = Height(
             box,
             containing,
+            (left, right),
             top,
             bottom,
             marginTop,
             style.MarginBottom.Resolve(width));
+
+        var assigned = Width(box, containing, left, right, marginLeft, marginRight, stretched, fonts);
 
         // The containing block's height goes down with its width: an absolute box's containing
         // block is a laid-out rectangle, so a percentage height on one always has something
@@ -150,7 +314,7 @@ static class AbsoluteLayout
         // margin to absorb.
         if (left is not null &&
             right is not null &&
-            Definite(box, style.Width))
+            (Definite(box, style.Width) || style is {AspectRatio: > 0, Height.IsAuto: false}))
         {
             (marginLeft, marginRight) = Share(
                 width - left.Value - right.Value - box.BorderBox.Width,
@@ -172,17 +336,22 @@ static class AbsoluteLayout
                 style.MarginBottom.Resolve(width));
         }
 
+        // The static position is where the MARGIN box would have been, so the margin counts there
+        // as it does against an offset, and so it is the margin box that a flex container's
+        // alignment puts some of before it.
         var x = left is {} fromLeft
             ? containing.X + fromLeft + marginLeft
             : right is {} fromRight
                 ? containing.Right - fromRight - marginRight - box.BorderBox.Width
-                : box.StaticPosition?.X ?? containing.X;
+                : (box.StaticPosition?.X ?? containing.X) + marginLeft -
+                  box.StaticShare.X * (marginLeft + box.BorderBox.Width + marginRight);
 
         var y = top is {} fromTop
             ? containing.Y + fromTop + marginTop
             : bottom is {} fromBottom
                 ? containing.Bottom - fromBottom - style.MarginBottom.Resolve(width) - used
-                : box.StaticPosition?.Y ?? containing.Y;
+                : (box.StaticPosition?.Y ?? containing.Y) + marginTop -
+                  box.StaticShare.Y * (marginTop + used + style.MarginBottom.Resolve(width));
 
         box.Translate(x - box.BorderBox.X, y - box.BorderBox.Y);
     }
@@ -192,10 +361,11 @@ static class AbsoluteLayout
     /// </summary>
     /// <remarks>
     /// A replaced box always does — its intrinsic size or its aspect ratio supplies one even where
-    /// nothing is declared — which is why the image is tested rather than the declaration alone.
+    /// nothing is declared — which is why the image is tested rather than the declaration alone. So
+    /// does a table, which is as large as its rows and columns come to and is not stretched. Measured.
     /// </remarks>
     static bool Definite(LayoutBox box, CssLength size) =>
-        box.Image is not null || !size.IsAuto;
+        box.Image is not null || box.Style.Display == DisplayKind.Table || !size.IsAuto;
 
     /// <summary>
     /// Shares <paramref name="slack"/> between the two margins on one axis.
@@ -269,10 +439,15 @@ static class AbsoluteLayout
     /// needed to be, which is what a browser does and what makes this a sizing change rather than
     /// an alignment one.
     /// </para>
+    /// <para>
+    /// Nor is a box whose width is settled and whose height an <c>aspect-ratio</c> can take from it.
+    /// The offsets give a height only where the ratio needs one to find the width.
+    /// </para>
     /// </remarks>
     static float? Height(
         LayoutBox box,
         Rect containing,
+        (float? Left, float? Right) sides,
         float? top,
         float? bottom,
         float marginTop,
@@ -280,7 +455,15 @@ static class AbsoluteLayout
     {
         var style = box.Style;
 
-        if (top is null || bottom is null || Definite(box, style.Height))
+        if (top is null ||
+            bottom is null ||
+            Definite(box, style.Height))
+        {
+            return null;
+        }
+
+        if (style.AspectRatio > 0 &&
+            (!style.Width.IsAuto || sides is (not null, not null)))
         {
             return null;
         }
@@ -309,6 +492,7 @@ static class AbsoluteLayout
         float? right,
         float marginLeft,
         float marginRight,
+        float? height,
         FontSet fonts)
     {
         if (box.Image is not null || box.Style.Width.Kind != LengthKind.Auto)
@@ -321,15 +505,35 @@ static class AbsoluteLayout
         // shrink-to-fit minimum is taken, so a box at `left: 50%` may wrap where the same content
         // at `left: 0` would not. Passing the full width instead makes every offset box one line
         // too short and as much too wide.
-        var available = Math.Max(0, containing.Width - (left ?? 0) - (right ?? 0) - marginLeft - marginRight);
+        //
+        // With neither offset it is what there is on the side of the static position the box goes, or
+        // twice the lesser of the two where a flex container centres it there. Measured.
+        var available = containing.Width - (left ?? 0) - (right ?? 0);
 
-        if (left is not null &&
-            right is not null)
+        if (left is null &&
+            right is null &&
+            box.StaticPosition is {} at)
         {
-            return available;
+            var before = at.X - containing.X;
+            var after = containing.Right - at.X;
+
+            available = box.StaticShare.X switch
+            {
+                0 => after,
+                1 => before,
+                _ => 2 * Math.Min(before, after)
+            };
         }
 
-        return BlockLayout.ShrinkToFit(box, available, fonts);
+        if (left is not null &&
+            right is not null &&
+            box.Style.Display != DisplayKind.Table)
+        {
+            var filled = Math.Max(0, available - marginLeft - marginRight);
+            return BlockLayout.Fill(box, filled, containing.Width, containing.Height, fonts);
+        }
+
+        return BlockLayout.ShrinkToFit(box, containing.Width, fonts, containing.Height, height, available);
     }
 
     /// <summary>

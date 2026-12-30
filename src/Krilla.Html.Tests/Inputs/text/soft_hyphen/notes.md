@@ -24,10 +24,8 @@ carries the token selector and inline ancestry, and an inline background reaches
 Stripping happens at tokenisation over one shaped run, the same arrangement dash breaking uses, so
 the segments sum to exactly what the whole word measured and the kerning across the join survives.
 
-**Known limitation.** The hyphen width is not part of the fit test, only of the line it ends. A line
-whose last segment leaves less than a hyphen of slack therefore overruns its box by up to that much,
-where a browser would move the segment down. None of the four rows here is in that condition, and
-correcting it needs the line breaker to back up over a decision it has already taken.
+The hyphen has to fit on the line it ends. None of the four rows here is short of that room, and
+`text/soft_hyphen_room` is about the ones that are.
 
 What to look at: the hyphens at the ends of the first two lines of `#narrow`, and the absence of one
 anywhere in `#wide`.

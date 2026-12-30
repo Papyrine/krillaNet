@@ -54,9 +54,9 @@ footer on page three is the table's extent not being consulted.
 
 | Reference (Chrome) | Krilla.Html |
 | --- | --- |
-| **Page 1** | **Page 1. AE 0.0044 · SSIM 0.9992** |
+| **Page 1** | **Page 1. AE 0.0026 · SSIM 0.9995** |
 | <img src="reference_0001.png" width="480"> | <img src="result%23page_0001.verified.png" width="480"> |
-| **Page 2** | **Page 2. AE 0.0114 · SSIM 0.9984** |
+| **Page 2** | **Page 2. AE 0.0101 · SSIM 0.9987** |
 | <img src="reference_0002.png" width="480"> | <img src="result%23page_0002.verified.png" width="480"> |
 | **Page 3** | **Page 3. AE 0.0000 · SSIM 1.0000** |
 | <img src="reference_0003.png" width="480"> | <img src="result%23page_0003.verified.png" width="480"> |

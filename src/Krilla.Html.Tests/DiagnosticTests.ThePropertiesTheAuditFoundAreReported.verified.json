@@ -49,6 +49,24 @@
   },
   {
     "Element": "div",
+    "Name": "font-variant-caps",
+    "Value": "small-caps",
+    "Reason": "the letters are drawn as they are written"
+  },
+  {
+    "Element": "div",
+    "Name": "font-variant-numeric",
+    "Value": "tabular-nums",
+    "Reason": "the font's ordinary figures are used"
+  },
+  {
+    "Element": "div",
+    "Name": "font-feature-settings",
+    "Value": "\"smcp\"",
+    "Reason": "the font is used with its ordinary features"
+  },
+  {
+    "Element": "div",
     "Name": "text-justify",
     "Value": "distribute",
     "Reason": "justified between words"

@@ -36,12 +36,29 @@ public static class BoxDump
         // inline that wraps has one fragment per line and the browser reports their union.
         var inlines = new Dictionary<string, Rect>();
 
+        // The blocks in flow, any of which may be inside an inline element.
+        var blocks = new List<BoxGeometry>();
+
         Walk(root, null);
 
         // Anything that also produced a real box is dropped rather than reported twice: an
         // inline-block, a float and a table cell all generate text runs AND a LayoutBox, and the
         // box is the better answer — it carries the borders and padding the runs do not.
         var placed = boxes.Select(_ => _.Selector).ToHashSet(StringComparer.Ordinal);
+
+        // One that is reaches round it in a browser's answer, and as far as the block that holds
+        // them both every element between is inline.
+        foreach (var block in blocks)
+        {
+            var path = block.Selector;
+
+            while (path.LastIndexOf(" > ", StringComparison.Ordinal) is var cut and >= 0 &&
+                   !placed.Contains(path[..cut]))
+            {
+                path = path[..cut];
+                Reach(path, new(block.X, block.Y, block.Width, block.Height));
+            }
+        }
 
         foreach (var (selector, rect) in inlines)
         {
@@ -58,15 +75,10 @@ public static class BoxDump
         // nowhere to keep the matrix that says so.
         void Walk(LayoutBox box, Matrix3x2? inherited)
         {
-            var matrix = inherited;
+            var matrix = Transformed(box, inherited);
 
-            if (box.Style.Transform is {} transform)
-            {
-                var own = transform.Resolve(box.BorderBox);
-                matrix = inherited is {} outer ? CssTransform.Combine(outer, own) : own;
-            }
-
-            if (box.Selector is {} selector)
+            if (box.Selector is {} selector &&
+                SelectorPath.IsElement(selector))
             {
                 boxes.Add(Geometry(selector, Visual(box.BorderBox, matrix)));
             }
@@ -86,36 +98,7 @@ public static class BoxDump
 
             foreach (var line in box.Lines)
             {
-                foreach (var run in line.Runs)
-                {
-                    Fragment(run.Selector, Rectangle(run), run.Backdrops, run.Y, matrix);
-                }
-
-                // An inline element's padding and border are part of the rectangle a browser
-                // reports for it, and no text run reaches them — so without these an element with
-                // `padding: 1px 4px` measures 8px narrow and 2px short.
-                foreach (var edge in line.Edges)
-                {
-                    Fragment(edge.Selector, edge.Bounds, edge.Ancestors, edge.Baseline, matrix);
-                }
-
-                foreach (var image in line.Images)
-                {
-                    if (image.Selector is {} imageSelector)
-                    {
-                        boxes.Add(Geometry(imageSelector, Visual(image.Bounds, matrix)));
-                    }
-                }
-
-                foreach (var ended in line.Breaks)
-                {
-                    boxes.Add(Geometry(ended.Selector, Visual(ended.Bounds, matrix)));
-                }
-
-                foreach (var atomic in line.Boxes)
-                {
-                    Walk(atomic, matrix);
-                }
+                OnLine(line, matrix);
             }
 
             // A column definition generates no box, and a browser reports a rectangle for it all the
@@ -127,9 +110,40 @@ public static class BoxDump
                 boxes.Add(Geometry(column.Selector, Visual(column.Bounds, matrix)));
             }
 
+            // Elements with nothing in them, and no line to be on, are where one would have started.
+            foreach (var empty in box.Empties)
+            {
+                var content = box.ContentBox;
+                var x = content.X + InlineLayout.Slack(box.Style.TextAlign, content.Width);
+                var y = content.Y;
+
+                for (var inline = empty.Apart; inline is not null; inline = inline.Within)
+                {
+                    x += inline.RelativeOffset.X;
+                    y += inline.RelativeOffset.Y;
+                }
+
+                var path = empty.Selector;
+
+                for (var around = empty.Backdrops?.Count ?? 0; around >= 0 && path is not null; around--)
+                {
+                    Reach(path, Visual(new(x, y, 0, 0), matrix));
+                    path = SelectorPath.Parent(path);
+                }
+            }
+
             foreach (var child in box.Children)
             {
                 Walk(child, matrix);
+
+                if (child is {Selector: {} inFlow, Style.Display: not (DisplayKind.TableCell or DisplayKind.TableRow)} &&
+                    !child.Style.IsRowGroup)
+                {
+                    // An element round it is round the room it takes, and not round where an offset of
+                    // its own has put it.
+                    var (dx, dy) = child.RelativeOffset;
+                    blocks.Add(Geometry(inFlow, Visual(child.BorderBox.Offset(-dx, -dy), matrix)));
+                }
             }
 
             foreach (var floated in box.Floats)
@@ -143,24 +157,102 @@ public static class BoxDump
             }
         }
 
-        // Unions one run into the element that produced it AND into every inline ancestor of that
-        // element, because a browser's rectangle for `<em>` covers the `<b>` nested inside it. The
-        // ancestors are reachable without any extra bookkeeping: a selector path is its own
-        // ancestry, so every prefix of it names one. Prefixes that turn out to be block-level are
-        // filtered above, having produced a box of their own.
-        // The run's Y is its baseline, and the rectangle a browser reports around inline text
-        // reaches the font's whole-pixel ascent above it and its whole-pixel descent below — 17px
-        // tall for 16px Liberation Sans and 14px for the same face at 12px, neither of which is a
-        // fixed ratio of the size. It is NOT the leading box: `line-height` moves the fragments
-        // apart without making any of them taller.
-        static Rect Rectangle(TextRun run)
+        void OnLine(LineBox line, Matrix3x2? matrix)
         {
-            var size = run.Style.FontSize;
-            var ascent = run.Face.Ascent(size);
+            foreach (var run in line.Runs)
+            {
+                // As tall as its element, border and padding included. An element with those above and
+                // below only has edges of no width, which say nothing about how tall it is.
+                var bounds = InlineMetrics.Bounds(run);
 
-            return new(run.X, run.Y - ascent, run.Width, ascent + run.Face.Descent(size));
+                if (run.Selector is not null)
+                {
+                    bounds = InlineMetrics.Reframe(bounds, run.Style, run.Measured, run.Y);
+                }
+
+                Fragment(run.Selector, bounds, run.Backdrops, run.Y, matrix);
+            }
+
+            // An inline element's padding and border are part of the rectangle a browser
+            // reports for it, and no text run reaches them — so without these an element with
+            // `padding: 1px 4px` measures 8px narrow and 2px short.
+            foreach (var edge in line.Edges)
+            {
+                Fragment(edge.Selector, edge.Bounds, edge.Ancestors, edge.Baseline, matrix);
+            }
+
+            foreach (var image in line.Images)
+            {
+                if (image.Selector is {} selector &&
+                    SelectorPath.IsElement(selector))
+                {
+                    boxes.Add(Geometry(selector, Visual(image.Bounds, matrix)));
+                }
+            }
+
+            foreach (var ended in line.Breaks)
+            {
+                boxes.Add(Geometry(ended.Selector, Visual(ended.Bounds, matrix)));
+            }
+
+            foreach (var mark in line.Marks)
+            {
+                if (mark.Apart is {} apart)
+                {
+                    Room(mark, apart, matrix);
+                    continue;
+                }
+
+                Fragment(mark.Selector, mark.Bounds, mark.Ancestors, mark.Baseline, matrix);
+            }
+
+            foreach (var atomic in line.Boxes)
+            {
+                Walk(atomic, matrix);
+            }
+
+            foreach (var (inline, part) in line.Parts)
+            {
+                OnLine(part, Transformed(inline, matrix));
+            }
         }
 
+        // The room an element painted apart left behind, which is part of whatever is round it. A
+        // browser keeps no box for an element that paints nothing, though, and says instead where its
+        // content is, wherever that has been moved to. Measured, and so is that content in another size
+        // is enough to make it keep one.
+        void Room(InlineMark mark, LayoutBox apart, Matrix3x2? matrix)
+        {
+            var follows = true;
+            var size = apart.Style.FontSize;
+
+            foreach (var (identity, style, face, _, offset) in
+                     InlineFragments.Enclosing(mark.Selector, mark.Ancestors).Reverse())
+            {
+                follows &= style is
+                           {
+                               HasSurround: false,
+                               IsPositioned: false,
+                               OutlineWidth: 0,
+                               BackgroundColor: null,
+                               BackgroundImage: null
+                           } &&
+                           style.FontSize == size;
+
+                var rect = InlineMetrics.Reframe(mark.Bounds, style, face, mark.Baseline + offset);
+
+                if (follows)
+                {
+                    rect = rect.Offset(apart.RelativeOffset.X, apart.RelativeOffset.Y);
+                }
+
+                Reach((string) identity, Visual(rect, matrix));
+            }
+        }
+
+        // Unions one run into the element that produced it AND into every inline ancestor of that
+        // element, because a browser's rectangle for `<em>` covers the `<b>` nested inside it. A
+        // selector path is its own ancestry, so every prefix of it names one.
         void Fragment(
             string? selector,
             Rect bounds,
@@ -173,63 +265,49 @@ public static class BoxDump
                 return;
             }
 
-            var path = selector;
-
-            // The innermost enclosing inline element is LAST in the chain, and the walk goes
-            // outward, so the index counts down alongside the prefixes.
-            var index = ancestors?.Count ?? 0;
-
-            Add(path, bounds);
-
-            while (true)
+            if (SelectorPath.IsElement(selector))
             {
-                var cut = path.LastIndexOf(" > ", StringComparison.Ordinal);
-                if (cut < 0)
-                {
-                    return;
-                }
+                Reach(selector, Visual(bounds, matrix));
+            }
 
-                path = path[..cut];
-                index--;
-
+            foreach (var (identity, style, face, _, offset) in InlineFragments.Enclosing(selector, ancestors))
+            {
                 // An enclosing inline element is reported at ITS OWN height rather than at the
-                // height of whatever is nested inside it: a browser's rectangle for a plain
+                // height of whatever is nested inside it: a browser's rectangle for a highlighted
                 // <span> holding a bordered one stops at the span's own text box, and taking the
                 // union of the two vertically is two pixels too tall at each end. Horizontally the
-                // union is right, which is why only the vertical span is replaced.
-                //
-                // Past the inline ancestry the prefixes are block-level and have boxes of their
-                // own, so whatever is accumulated for them here is discarded.
-                Add(
-                    path,
-                    index >= 0 &&
-                    ancestors is not null
-                        ? InlineMetrics.Reframe(bounds, ancestors[index].Style, ancestors[index].Face, baseline)
-                        : bounds);
-            }
+                // union is right, which is why only the vertical span is replaced. Where there is no
+                // height at all, on no line, there is none for what is round it either.
+                var rect = bounds.Height > 0
+                    ? InlineMetrics.Reframe(bounds, style, face, baseline + offset)
+                    : bounds;
 
-            void Add(string key, Rect rect)
-            {
-                var visual = Visual(rect, matrix);
-
-                inlines[key] = inlines.TryGetValue(key, out var existing)
-                    ? Union(existing, visual)
-                    : visual;
+                Reach((string) identity, Visual(rect, matrix));
             }
         }
+
+        void Reach(string selector, Rect rect) =>
+            inlines[selector] = inlines.TryGetValue(selector, out var existing)
+                ? Rect.Union(existing, rect)
+                : rect;
     }
 
-    /// <summary>The smallest rectangle containing both.</summary>
-    static Rect Union(Rect first, Rect second)
+    /// <summary>The transform that applies inside a box, given the one that applies round it.</summary>
+    static Matrix3x2? Transformed(LayoutBox box, Matrix3x2? inherited)
     {
-        var left = MathF.Min(first.X, second.X);
-        var top = MathF.Min(first.Y, second.Y);
+        if (box.Style.Transform is not {} transform)
+        {
+            return inherited;
+        }
 
-        return new(
-            left,
-            top,
-            MathF.Max(first.Right, second.Right) - left,
-            MathF.Max(first.Bottom, second.Bottom) - top);
+        var own = transform.Resolve(box.BorderBox);
+
+        if (inherited is {} outer)
+        {
+            return CssTransform.Combine(outer, own);
+        }
+
+        return own;
     }
 
     /// <summary>
@@ -265,13 +343,18 @@ public static class BoxDump
         using var document = await HtmlConverter
             .ParseAsync(html, options, cancel);
 
-        // Through the same `@page` fold the conversion goes through, or a document declaring its own
-        // paper would be measured against one rectangle and painted against another.
-        using var layout = HtmlConverter.LayoutDocument(
+        return Nesting.Run(
             document,
-            HtmlConverter.Paged(document, options, out _));
+            () =>
+            {
+                // Through the same `@page` fold the conversion goes through, or a document declaring its
+                // own paper would be measured against one rectangle and painted against another.
+                using var layout = HtmlConverter.LayoutDocument(
+                    document,
+                    HtmlConverter.Paged(document, options, out _));
 
-        return Collect(layout.Root);
+                return Collect(layout.Root);
+            });
     }
 
     /// <summary>

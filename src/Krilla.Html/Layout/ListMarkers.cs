@@ -36,8 +36,7 @@ static class ListMarkers
     /// The gap an outside marker leaves between itself and the item's border edge.
     /// </summary>
     /// <remarks>
-    /// Read by <see cref="InlineLayout"/> for a marker IMAGE, which is placed the same way and so
-    /// must not carry a second copy of the number.
+    /// A marker IMAGE leaves it as well, and <see cref="InlineLayout"/> reads it for an <c>inside</c> one.
     /// </remarks>
     public const int MarkerGap = symbolPadding;
 
@@ -59,27 +58,53 @@ static class ListMarkers
     /// wherever that line turned out to be, including inside a descendant block and below a
     /// margin that collapsed through.
     /// </remarks>
-    public static void Place(LayoutBox box, FontSet fonts)
+    /// <param name="box">The box, which need not be a list item.</param>
+    /// <param name="fonts">The faces to measure in.</param>
+    /// <param name="intrusion">
+    /// How far the floats written before the item reach into it at a position down the page. They move an
+    /// <c>outside</c> marker with the line beside it, and one written in the item does not.
+    /// </param>
+    public static void Place(LayoutBox box, FontSet fonts, Func<float, float> intrusion)
     {
-        if (box.Marker is not {} marker)
+        if (box.Marker is null &&
+            box.MarkerImage is null)
         {
             return;
         }
 
         var style = box.Style;
         var face = fonts.Resolve(style.FontFamilies, style.FontWeight, style.Italic);
+
+        if (box.MarkerImage is {} image)
+        {
+            var top = Math.Min(image.Bounds.Y, image.Bounds.Bottom - Above(style, face));
+
+            box.MarkerImage = image.Offset(box.BorderBox.X + intrusion(top) - MarkerGap - image.Bounds.Right, 0);
+            return;
+        }
+
+        var marker = box.Marker!;
         var baseline = FirstBaseline(box, face);
 
         // The item's BORDER box, not its content box. A marker is placed outside the item's
         // padding as well as its border, so padding-left on an <li> indents the text and leaves
         // the bullet where it was.
         //
-        // Under `inside` it is the CONTENT box instead, and the marker sits at the start of the
-        // first line rather than before it — so padding does move it, because it is content now.
+        // Under `inside` the marker is the first thing on the first line instead, so that is where
+        // it goes, and whatever moves the text of that line has moved it: a float, an indent or an
+        // alignment.
         var inside = style.ListStylePosition == ListStylePositionKind.Inside;
-        var edge = inside
-            ? box.ContentBox.X + Advance(style, face, marker)
-            : box.BorderBox.X;
+        float edge;
+
+        if (inside)
+        {
+            var holder = box.Lines.Count == 0 && box.Children is [var first, ..] ? first : box;
+            edge = holder.ContentBox.X + (FirstLine(box)?.Start ?? 0);
+        }
+        else
+        {
+            edge = box.BorderBox.X + intrusion(baseline - Above(style, face));
+        }
 
         if (style.HasSymbolMarker)
         {
@@ -87,57 +112,119 @@ static class ListMarkers
             return;
         }
 
-        PlaceCounter(marker, style, face, baseline, edge);
+        PlaceCounter(marker, style, face, baseline, edge, inside);
     }
 
     /// <summary>
-    /// How much room an <c>inside</c> marker takes at the start of the first line.
+    /// The size of a <c>list-style-image</c>, which fits in half the ascent each way where it has
+    /// none of its own. Measured at two font sizes in <c>image/svg_sizes</c>.
+    /// </summary>
+    public static (float Width, float Height) Size(ImageData image, ComputedStyle style, FontSet fonts)
+    {
+        var face = fonts.Resolve(style.FontFamilies, style.FontWeight, style.Italic);
+        var side = face.Ascent(style.FontSize) / 2;
+
+        return image.Within(side, side);
+    }
+
+    /// <summary>
+    /// Where an <c>outside</c> image goes beside content, and how far down that content has to move for
+    /// the two to have one baseline.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The marker is laid out on a line of its own, in the item's own font, with the image standing on
+    /// the baseline. Where that line reaches further above the baseline than the content does, it is
+    /// the content that gives way. So an item with a 32px image is 36px tall and not 18, whether its
+    /// words are in it or in a block, and a block before the one with the words stays where it is.
+    /// Measured, and <c>block/marker_images</c> keeps it.
+    /// </para>
+    /// <para>
+    /// Across, it is left where it is for <see cref="Place"/>, the item's own rectangle not being known.
+    /// </para>
+    /// </remarks>
+    /// <param name="style">The item's style.</param>
+    /// <param name="fonts">The faces to measure in.</param>
+    /// <param name="top">The top of the content.</param>
+    /// <param name="baseline">Its first baseline.</param>
+    public static (InlineImage Image, float Push) ImageBeside(
+        ComputedStyle style,
+        FontSet fonts,
+        float top,
+        float baseline)
+    {
+        var (image, _) = Image(style, fonts, top);
+        var push = image.Bounds.Bottom - baseline;
+
+        if (push > 0)
+        {
+            return (image, push);
+        }
+
+        return (image.Offset(0, -push), 0);
+    }
+
+    /// <summary>
+    /// Where an <c>outside</c> image goes with nothing to stand beside, and how tall the line it is on
+    /// is.
+    /// </summary>
+    public static (InlineImage Image, float Height) ImageAlone(ComputedStyle style, FontSet fonts, float top) =>
+        Image(style, fonts, top);
+
+    static (InlineImage Image, float Height) Image(ComputedStyle style, FontSet fonts, float top)
+    {
+        var face = fonts.Resolve(style.FontFamilies, style.FontWeight, style.Italic);
+        var (width, height) = Size(style.MarkerImage!, style, fonts);
+        var above = Above(style, face);
+        var baseline = Math.Max(above, height);
+        var bounds = new Rect(0, top + baseline - height, width, height);
+
+        return (
+            new(style.MarkerImage!, bounds, bounds, null, style, Decorated: false, Order: 0),
+            baseline + style.ResolveLineHeight(face) - above);
+    }
+
+    /// <summary>
+    /// How much room an <c>inside</c> marker takes on its line, and how much the space after it does.
+    /// Null for one with no space, which a word after it is stuck to.
     /// </summary>
     /// <remarks>
     /// <para>
     /// A counter takes the advance of its own text, <c>N. </c> with the trailing space, which is
     /// the same string the outside marker is right-aligned by. Measured to a hundredth of a pixel
     /// at three sizes, and it agrees because both sides shape the string rather than summing raw
-    /// advances.
+    /// advances. The space is an ordinary one: a line may break at it, it goes at the end of one,
+    /// and it is widened in a justified one.
     /// </para>
     /// <para>
     /// A symbol takes <c>side + font-size + 1</c>, in whole pixels off the whole-pixel ascent —
     /// which is not derivable from anything and was measured at six sizes from 12px to 40px, where
     /// it is exact at every one. No fraction of the em fits: the ratio drifts from 1.375 to 1.325
     /// across that range because the symbol's own side moves in the uneven steps
-    /// <see cref="SymbolSize"/> produces.
+    /// <see cref="SymbolSize"/> produces. There is a space after it as well, and all of the room is
+    /// taken even where that one goes.
     /// </para>
     /// </remarks>
-    public static float Advance(ComputedStyle style, FontFace face, ListMarker marker)
+    public static (float Width, float? Space) Advance(ComputedStyle style, FontFace face, ListMarker marker)
     {
-        if (!style.HasSymbolMarker)
+        if (style.HasSymbolMarker)
         {
-            var text = Text(style, marker);
-            return ShapedText.Create(face, text, style.FontSize).Width(0, text.Length);
+            return (SymbolSize((int) face.Ascent(style.FontSize)) + style.FontSize + 1, 0);
         }
 
-        return SymbolSize((int) face.Ascent(style.FontSize)) + style.FontSize + 1;
-    }
+        var text = Text(style, marker);
+        var shaped = Shape(style, face, text);
 
-    /// <summary>
-    /// The room an <c>inside</c> marker needs on <paramref name="box"/>'s first line, or zero.
-    /// </summary>
-    /// <remarks>
-    /// Read by <see cref="InlineLayout"/> before the line is filled, where
-    /// <see cref="Place"/> runs after the whole subtree is laid out. The two have to agree, so the
-    /// arithmetic lives in one place and both call it.
-    /// </remarks>
-    public static float Reserved(LayoutBox box, FontSet fonts)
-    {
-        if (box.Marker is not {} marker ||
-            box.Style.ListStylePosition != ListStylePositionKind.Inside)
+        if (text.EndsWith(' '))
         {
-            return 0;
+            return (shaped.Width(0, text.Length - 1), shaped.Width(text.Length - 1, text.Length));
         }
 
-        var style = box.Style;
-        return Advance(style, fonts.Resolve(style.FontFamilies, style.FontWeight, style.Italic), marker);
+        return (shaped.Width(0, text.Length), null);
     }
+
+    static ShapedText Shape(ComputedStyle style, FontFace face, string text) =>
+        ShapedText.Create(face, text, style.FontSize, style.LetterSpacing, style.WordSpacing, style.Features);
 
     /// <summary>
     /// Places a disc, circle or square.
@@ -164,10 +251,9 @@ static class ListMarkers
         var top = baseline - ascent + 3 * (ascent - ascent * 2 / 3) / 2;
 
         // Outside, the marker's right edge is held clear of the item; inside, its LEFT edge starts
-        // the line and the reserved advance was already added to `edge`, so the same number is
-        // subtracted back off.
+        // the line.
         var left = inside
-            ? edge - Advance(style, face, marker)
+            ? edge
             : edge - symbolPadding - ascent / 3 - size;
 
         marker.Bounds = new(left, top, size, size);
@@ -177,8 +263,8 @@ static class ListMarkers
     /// Places a number, letter or numeral.
     /// </summary>
     /// <remarks>
-    /// Right-aligned so the END of the advance — the trailing space included — lands on the item's
-    /// edge. Shaped through the same path as any other text, so the marker's glyphs come out of
+    /// Outside, right-aligned so the END of the advance — the trailing space included — lands on the
+    /// item's edge. Shaped through the same path as any other text, so the marker's glyphs come out of
     /// the same shaper that measured them.
     /// </remarks>
     static void PlaceCounter(
@@ -186,14 +272,15 @@ static class ListMarkers
         ComputedStyle style,
         FontFace face,
         float baseline,
-        float edge)
+        float edge,
+        bool inside)
     {
         var text = Text(style, marker);
-        var shaped = ShapedText.Create(face, text, style.FontSize);
+        var shaped = Shape(style, face, text);
         var width = shaped.Width(0, text.Length);
         var (glyphs, runText) = shaped.Slice(0, text.Length);
 
-        var x = edge - width;
+        var x = inside ? edge : edge - width;
         var ascent = face.Ascent(style.FontSize);
         var descent = face.Descent(style.FontSize);
 
@@ -222,24 +309,39 @@ static class ListMarkers
     /// </remarks>
     static float FirstBaseline(LayoutBox box, FontFace face)
     {
+        if (BoxBaseline.First(box) is {} baseline)
+        {
+            return baseline;
+        }
+
+        return box.ContentBox.Y + Above(box.Style, face);
+    }
+
+    /// <summary>
+    /// How far the baseline of a line with nothing on it is below its top, by the same half-leading
+    /// rule inline layout uses. Floored for the same reason: an exact half lands on .5 constantly, and
+    /// half a pixel is a whole pixel once it is rasterised.
+    /// </summary>
+    static float Above(ComputedStyle style, FontFace face)
+    {
+        var ascent = face.Ascent(style.FontSize);
+        var leading = style.ResolveLineHeight(face) - ascent - face.Descent(style.FontSize);
+
+        return MathF.Floor(leading / 2) + ascent;
+    }
+
+    /// <summary>The first line in an item, however deep, which is the one its marker is on.</summary>
+    public static LineBox? FirstLine(LayoutBox box)
+    {
         foreach (var descendant in box.Descendants())
         {
             if (descendant.Lines.Count > 0)
             {
-                var line = descendant.Lines[0];
-                return line.Bounds.Y + line.Baseline;
+                return descendant.Lines[0];
             }
         }
 
-        // The strut's baseline, by the same half-leading rule inline layout uses. Floored for the
-        // same reason: an exact half lands on .5 constantly, and half a pixel is a whole pixel once
-        // it is rasterised.
-        var style = box.Style;
-        var lineHeight = style.ResolveLineHeight(face);
-        var ascent = face.Ascent(style.FontSize);
-        var descent = face.Descent(style.FontSize);
-
-        return box.ContentBox.Y + MathF.Floor((lineHeight - (ascent + descent)) / 2) + ascent;
+        return null;
     }
 
     /// <summary>

@@ -51,7 +51,7 @@ What each row is for:
 
 611 pixels differ and none of them is this feature: one or two on each corner of the bevelled
 rules, a few on the list markers' antialiased circles, and the rest glyph edges among the corpus's
-unattributed residuals — most of them in the first `<font>` paragraph, which carries six sizes on
+residuals `text/kerning` measures — most of them in the first `<font>` paragraph, which carries six sizes on
 three lines.
 
 ## What to look at when it moves

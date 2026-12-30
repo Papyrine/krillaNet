@@ -7,8 +7,8 @@
   "PageDiffs": [
     {
       "Page": 1,
-      "AbsoluteError": 0.0009,
-      "Ssim": 0.999,
+      "AbsoluteError": 0.0008,
+      "Ssim": 0.9993,
       "ReferenceFile": "reference_0001.png",
       "RenderedFile": "result#page_0001.verified.png"
     }

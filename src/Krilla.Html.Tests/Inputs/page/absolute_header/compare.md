@@ -7,12 +7,8 @@ Chromium repeats both, the same as it does for a table in flow. This engine repe
 walk that collects the groups to repeat went through a box's children, its floats and its lines, and
 not through the boxes positioned against it.
 
-The paragraph is in flow and ends above the table, on the first sheet. It is there because of the
-limit on this. Room for a repeated header is made by moving everything on the page down, and what an
-absolute table is drawn over is not part of the table, so Chromium leaves it where it was. Nothing
-here can move the table and not the text beside it, so the groups repeat only on a page the rest of
-the document does not reach. `RunningContentTests.AnAbsoluteTableMovesNothingBesideIt` keeps that
-half, since this engine and the browser do differ there.
+The paragraph is in flow and ends above the table, on the first sheet. The table has pages of its own,
+so room for its header moves nothing beside it. `page/absolute_edges` has one with text beside it.
 
 Neither band has a fill, so this measures the same thing `page/header_band` does as well: a row from
 the page before would show through the header, and the header would be under it.

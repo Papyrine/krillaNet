@@ -56,6 +56,58 @@ public class SvgTests
         await Assert.That(svg.Height).IsEqualTo(10f);
     }
 
+    /// <summary>
+    /// The parser, the drawing and the freeing each go a call deeper for every level, and running out
+    /// of stack would end the process.
+    /// </summary>
+    [Test]
+    public async Task ADeepOneTakesNoneOfTheCallersStack()
+    {
+        var pdf = Array.Empty<byte>();
+
+        OnASmallStack(() =>
+        {
+            using var svg = Parse(Nested(1_000));
+            pdf = Pdf(_ => _.DrawSvg(svg, new(0, 0, 64, 32)));
+        });
+
+        await Assert.That(pdf.Length).IsGreaterThan(0);
+    }
+
+    [Test]
+    public async Task OneThatIsTooDeepThrows()
+    {
+        KrillaException? failure = null;
+
+        OnASmallStack(() =>
+        {
+            try
+            {
+                Parse(Nested(10_000)).Dispose();
+            }
+            catch (KrillaException exception)
+            {
+                failure = exception;
+            }
+        });
+
+        await Assert.That(failure!.Message).Contains("could not be parsed");
+    }
+
+    static string Nested(int depth) =>
+        """<svg xmlns="http://www.w3.org/2000/svg" width="64" height="32">""" +
+        string.Concat(Enumerable.Repeat("<g>", depth)) +
+        """<rect width="64" height="32" fill="red"/>""" +
+        string.Concat(Enumerable.Repeat("</g>", depth)) +
+        "</svg>";
+
+    static void OnASmallStack(Action work)
+    {
+        var thread = new Thread(() => work(), 256 * 1024);
+        thread.Start();
+        thread.Join();
+    }
+
     [Test]
     public async Task MalformedDataThrows() =>
         await Assert.That(() => Parse("<svg><unclosed>"))

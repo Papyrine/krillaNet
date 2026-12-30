@@ -32,26 +32,19 @@ side — so the trapezium's purpose, joining two colours cleanly on a diagonal, 
 `#mixed` is what keeps the two paths honest: three patterned edges and one solid on the same box,
 so the solid edge still mitres while the others do not.
 
-**Residual**: SSIM 0.9995, and it is confined to the VERTICAL dotted edges. Every horizontal edge in
-the scenario is exact — dashes and dots alike, corner to corner, at both widths — and the dots on
-`#dotted`'s left and right sides are not.
+Three patterned edges that differ, as in `#mixed`, are each cut on the diagonal where they meet.
+`block/patterned_corners` measures that, and `block/dot_fitting` how dots fill a side. The dots of a vertical edge
+used to be the residual here. They are fitted in whole pixels, with what is left over at the ends.
 
-A horizontal dotted edge fits its pattern into the whole side, corner to corner, and the flush rule
-above reproduces it exactly. A vertical one does not: on a 30px box Chromium's left edge carries
-five dots at a pitch of 6.25 starting a pixel below the top corner, where the same rule applied to
-the full side gives six at 5.4. It is a different construction rather than an offset — probed at
-four heights, with and without adjacent horizontal borders, and no inset of the side reproduces it.
-The end of such an edge carries a solid square that no dot in the sequence accounts for, which is
-the shape of Blink filling a rect at each endpoint of a dashed line and dashing between them.
+**Residual**: 49 pixels, SSIM 0.9999. 40 are where a double border meets another side: the inner line of each side
+runs on to the outer edge here and stops at the inner line of the next side there. The rest are one level.
 
-What to look at: dash and dot SIZE and spacing along the HORIZONTAL edges, which should match
-exactly. A difference there is a real regression; a difference on a left or right dotted edge is
-the residual above.
+What to look at: dash and dot size and spacing along every edge, which should match exactly.
 
 **Boxes**: 7 matched, worst offset 0.00px, worst size 0.00px.
 
 | Reference (Chrome) | Krilla.Html |
 | --- | --- |
-| **Page 1** | **Page 1. AE 0.0002 · SSIM 0.9995** |
+| **Page 1** | **Page 1. AE 0.0001 · SSIM 0.9999** |
 | <img src="reference_0001.png" width="480"> | <img src="result%23page_0001.verified.png" width="480"> |
 

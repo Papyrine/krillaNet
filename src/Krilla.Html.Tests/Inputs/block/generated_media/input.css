@@ -1,0 +1,33 @@
+p, #box, #wide {
+  background: #e8eef8;
+  margin-bottom: 10px;
+}
+
+@media print {
+  #print::before { content: "This is "; }
+  #box::before { content: "Above it"; display: block; background: #c33; color: #fff; }
+}
+
+@media screen {
+  #screen::before { content: "This is not "; }
+  #both::after { font-size: 40px; }
+}
+
+#both::after { content: "."; }
+
+#wide::before {
+  content: "";
+  display: inline-block;
+  width: 60px;
+  height: 20px;
+  background: #36c;
+}
+
+@media print {
+  #both::after { content: ", namely this"; }
+  #wide::before { width: 120px; }
+}
+
+@media screen {
+  #wide::before { width: 300px; }
+}

@@ -19,6 +19,8 @@ static partial class KrillaNative
         ReadOnlySpan<byte> text,
         nuint textLength,
         int textDirection,
+        ReadOnlySpan<byte> features,
+        nuint featuresLength,
         out IntPtr glyphs,
         out nuint glyphCount);
 

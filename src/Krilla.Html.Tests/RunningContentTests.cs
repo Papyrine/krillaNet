@@ -148,12 +148,11 @@ public class RunningContentTests
     }
 
     /// <summary>
-    /// A table in a positioned box repeats its header only where nothing lies beside it.
+    /// A table in a positioned box repeats its header, and moves nothing beside it.
     /// </summary>
     /// <remarks>
-    /// Making room for the band moves the whole page's content, and what an absolute table is
-    /// drawn over was never part of the table. Chromium repeats the header here too and leaves the
-    /// text beside it where it was; leaving the text where it was is the half that can be had.
+    /// What an absolute table is drawn over is no part of the table, so room for its header is made in
+    /// the table's own pages and in no others.
     /// </remarks>
     [Test]
     public async Task AnAbsoluteTableMovesNothingBesideIt()
@@ -165,7 +164,7 @@ public class RunningContentTests
         var shared = await Render(Ledger(rows: 30, css, after: beside), 1);
 
         await Assert.That(MarkedRows(alone)[0]).IsLessThan(8);
-        await Assert.That(MarkedRows(shared)).IsEmpty();
+        await Assert.That(MarkedRows(shared)).IsEquivalentTo(MarkedRows(alone));
         await Assert.That(FirstInkedRow(shared)).IsEqualTo(0);
     }
 

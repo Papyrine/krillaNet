@@ -1,0 +1,19 @@
+.row { height: 60px; margin-bottom: 4px; background: #eeeeee; }
+.a { position: relative; }
+.w { width: 200px; }
+.fill { background: #ccddee; }
+.box { width: 200px; background: #ccddee; }
+.m { height: 17px; margin: 5px 0 9px; background: #3366cc; }
+.n { margin: 3px 0 12px; }
+.e { margin: 7px 0 11px; }
+.o { margin: 4px 0 6px; }
+.f { float: left; }
+.h { overflow: hidden; }
+.i { display: inline-block; vertical-align: top; }
+.p { position: absolute; }
+.x { display: flex; align-items: flex-start; }
+.v { vertical-align: middle; }
+.t { max-height: 20px; margin-right: 10px; }
+.s { min-height: 40px; }
+.next { height: 6px; background: #cc3333; }
+table { border-spacing: 0; }

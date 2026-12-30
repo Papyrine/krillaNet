@@ -1,0 +1,24 @@
+﻿{
+  "ReferencePageCount": 1,
+  "ResultingPageCount": 1,
+  "Boxes": {
+    "Matched": 102
+  },
+  "Links": [
+    {
+      "Page": 1,
+      "Target": "https://example.com",
+      "Y": 336.0,
+      "Width": 62.25,
+      "Height": 17.0
+    }
+  ],
+  "PageDiffs": [
+    {
+      "Page": 1,
+      "Ssim": 1.0,
+      "ReferenceFile": "reference_0001.png",
+      "RenderedFile": "result#page_0001.verified.png"
+    }
+  ]
+}

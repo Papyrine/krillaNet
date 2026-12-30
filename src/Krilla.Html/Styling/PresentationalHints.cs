@@ -18,8 +18,8 @@ namespace Krilla.Html.Styling;
 /// standards-mode document; <c>&lt;font size="5px"&gt;</c> and <c>&lt;hr size="9px"&gt;</c>, which
 /// a browser reads by their leading digits; an <c>&lt;hr size&gt;</c> of one or less, or of nothing
 /// readable, which a browser draws as a single pixel; <c>&lt;img align="center"&gt;</c> and
-/// <c>"abscenter"</c>; and <c>&lt;caption align&gt;</c>, which AngleSharp does not map at all. A
-/// fallback is written only where the cascade holds NOTHING for the property, which keeps it below
+/// <c>"abscenter"</c>; and <c>&lt;caption align&gt;</c> and the <c>height</c> of a row group, which
+/// AngleSharp does not map at all. A fallback is written only where the cascade holds NOTHING for the property, which keeps it below
 /// every author rule and below AngleSharp's own answer.
 /// </para>
 /// <para>
@@ -131,10 +131,19 @@ static class PresentationalHints
                 Cell(hints);
                 break;
             case "tr":
+                hints.Colour("bgcolor", "background-color");
+                break;
             case "thead":
             case "tbody":
             case "tfoot":
                 hints.Colour("bgcolor", "background-color");
+
+                if (hints.Raw("height") is {} height &&
+                    Dimension(height) is {} length)
+                {
+                    hints.Set("height", length);
+                }
+
                 break;
             case "p":
                 Paragraph(hints);
@@ -348,7 +357,11 @@ static class PresentationalHints
     /// </remarks>
     static void Rule(Hints hints)
     {
-        hints.Colour("color", "color", "background-color");
+        // The rule is grey already, so it is the background that shows whether anything read the value.
+        if (hints.Colour("color", "background-color") is {} colour)
+        {
+            hints.Set("color", colour, replacing: gray);
+        }
 
         if (hints.Raw("size") is not {} declared)
         {
@@ -540,6 +553,48 @@ static class PresentationalHints
         }
 
         return number;
+    }
+
+    /// <summary>
+    /// HTML's parse of a dimension attribute: leading digits with an optional fraction, a percentage
+    /// where a percent sign follows them and pixels where anything else does, or null without any.
+    /// </summary>
+    static string? Dimension(string value)
+    {
+        var text = value.Trim();
+        var length = Digits(0);
+
+        if (length == 0)
+        {
+            return null;
+        }
+
+        if (length < text.Length &&
+            text[length] == '.')
+        {
+            length = Digits(length + 1);
+        }
+
+        var number = text[..length].TrimEnd('.');
+
+        if (length < text.Length &&
+            text[length] == '%')
+        {
+            return $"{number}%";
+        }
+
+        return $"{number}px";
+
+        int Digits(int index)
+        {
+            while (index < text.Length &&
+                   char.IsAsciiDigit(text[index]))
+            {
+                index++;
+            }
+
+            return index;
+        }
     }
 
     /// <summary>Whether a dimension attribute's digits are followed by a percent sign.</summary>
@@ -737,29 +792,31 @@ static class PresentationalHints
         /// the legacy reading of its hex digits where it did not, and a report where only the
         /// legacy parse's reading of other characters would name one.
         /// </summary>
-        public void Colour(string attribute, params string[] properties)
+        /// <returns>The legacy reading, where that is what was applied.</returns>
+        public string? Colour(string attribute, string property)
         {
             if (Raw(attribute) is not {} raw)
             {
-                return;
+                return null;
             }
 
-            if (Legacy(raw) is {} legacy)
+            var legacy = Legacy(raw);
+
+            if (legacy is not null)
             {
-                foreach (var property in properties)
-                {
-                    Set(property, legacy);
-                }
+                Set(property, legacy);
             }
 
             // Still empty is a value nothing here could read. An author rule winning leaves it
             // non-empty, so the two cases stay apart without either being tested for.
             if (Reporting &&
                 LegacyOnly(raw) &&
-                Declared(properties[0]).Length == 0)
+                Declared(property).Length == 0)
             {
                 Report(attribute, raw);
             }
+
+            return legacy;
         }
 
         public void Report(string attribute, string value) =>

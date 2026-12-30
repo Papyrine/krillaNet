@@ -1,0 +1,8 @@
+.f { width: 190px; height: 48px; margin: 0 0 6px; background: #eeeeee; overflow: hidden; }
+.f:nth-child(4n+2) { margin: -54px 0 6px 196px; }
+.f:nth-child(4n+3) { margin: -54px 0 6px 392px; }
+.f:nth-child(4n) { margin: -54px 0 6px 588px; }
+.r { position: relative; background: #fc8; }
+.g::before { content: "zz"; position: relative; top: 4px; background: #fc8; }
+table { border-spacing: 0; background: #ccf; }
+td { padding: 4px; }

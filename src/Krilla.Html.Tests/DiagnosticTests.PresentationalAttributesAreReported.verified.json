@@ -43,13 +43,6 @@
   },
   {
     "Kind": "IgnoredAttribute",
-    "Element": "tbody",
-    "Name": "height",
-    "Value": "90",
-    "Reason": "not applied: a row group's height is not laid out"
-  },
-  {
-    "Kind": "IgnoredAttribute",
     "Element": "td",
     "Name": "bgcolor",
     "Value": "chucknorris",

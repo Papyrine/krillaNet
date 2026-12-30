@@ -1,0 +1,9 @@
+.f { width: 126px; height: 90px; margin: 0 0 6px; background: #eeeeee; overflow: hidden; }
+.f:nth-child(6n+2) { margin: -96px 0 6px 132px; }
+.f:nth-child(6n+3) { margin: -96px 0 6px 264px; }
+.f:nth-child(6n+4) { margin: -96px 0 6px 396px; }
+.f:nth-child(6n+5) { margin: -96px 0 6px 528px; }
+.f:nth-child(6n) { margin: -96px 0 6px 660px; }
+p { margin: 0; background: #ccddcc; }
+b { font-weight: 400; background: #eecc88; }
+u { text-decoration: none; background: #88cc88; }

@@ -46,7 +46,9 @@ static class UnsupportedCss
     /// </remarks>
     static readonly (string Property, string[] NoOps, string Reason)[] ignored =
     [
-        ("font-variant", ["normal"], "the regular face is used"),
+        ("font-variant-caps", ["normal"], "the letters are drawn as they are written"),
+        ("font-variant-numeric", ["normal"], "the font's ordinary figures are used"),
+        ("font-feature-settings", ["normal"], "the font is used with its ordinary features"),
         ("font-stretch", ["normal"], "the regular face is used"),
         ("font-size-adjust", ["none"], "the face is used at its declared size"),
         ("font-kerning", ["auto", "normal"], "the text is shaped with the font's kerning"),
@@ -405,25 +407,13 @@ static class UnsupportedCss
     /// suppresses breaks this engine does not make in the first place — but only for the scripts it
     /// applies to, so it is reported rather than assumed to be a no-op.
     /// </para>
-    /// <para>
-    /// <c>word-break: break-word</c> is the deprecated spelling of <c>overflow-wrap: break-word</c>
-    /// and is not read, so it reports.
-    /// </para>
     /// </remarks>
     static void Wrapping(ICssStyleDeclaration declaration, string element, Action<HtmlDiagnostic> sink)
     {
-        if (Set(declaration, "word-break") is {} word and ("keep-all" or "break-word"))
+        if (Set(declaration, "word-break") is {} word and "keep-all")
         {
-            Diagnostic.Property(
-                sink,
-                element,
-                "word-break",
-                word,
-                word == "keep-all"
-                    ? "lines break between words as usual"
-                    : "not read; the overflow-wrap spelling is");
+            Diagnostic.Property(sink, element, "word-break", word, "lines break between words as usual");
         }
-
     }
 
     /// <summary>
@@ -480,6 +470,9 @@ static class UnsupportedCss
     /// engine does not distinguish — so it reads as unparseable and would otherwise be dropped in
     /// silence. A single number is dropped by AngleSharp before it arrives and cannot be reported
     /// at all.
+    ///
+    /// Not on an <c>img</c>, where it already has the answer the browser gives: a picture that
+    /// loaded keeps its own ratio, and one that did not is reported for that.
     /// </remarks>
     static void Ratio(
         ICssStyleDeclaration declaration,
@@ -488,6 +481,7 @@ static class UnsupportedCss
         Action<HtmlDiagnostic> sink)
     {
         if (style.AspectRatio <= 0 &&
+            element != "img" &&
             Set(declaration, "aspect-ratio") is {} value &&
             value != "auto" &&
             !IsInitial(value))

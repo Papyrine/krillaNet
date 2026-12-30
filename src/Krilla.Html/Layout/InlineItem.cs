@@ -43,10 +43,40 @@
 /// measured: a 32px image marker grows a 24px item to 39px, exactly as an atomic inline of that
 /// height would. The two placements differ in the advance they take.
 /// </param>
+/// <param name="ListMarker">
+/// The marker of a list item under <c>list-style-position: inside</c>, which is the first thing on
+/// the item's first line and takes room on it.
+/// </param>
+/// <param name="Anchor">
+/// An absolutely positioned box written among the content, which takes no room and makes no line. The
+/// line it is on is where it goes when it has no offsets.
+/// </param>
+/// <param name="Floated">
+/// A float written among the content, which is placed beside the line it is on, or under it.
+/// </param>
+/// <param name="IsOpening">
+/// Set where an inline element with no edge of its own begins with something that takes no room. A line
+/// that breaks in front of the element takes that down with it.
+/// </param>
+/// <param name="IsHollow">
+/// Set with <paramref name="IsEmpty"/> where nothing out of flow is in the element either.
+/// </param>
 /// <param name="Edge">
 /// Set when this item is not content at all but the opening or closing edge of an inline element
 /// carrying padding or a border. Emitted only for an element that has one, so a document full of
 /// plain <c>&lt;span&gt;</c>s produces none.
+/// </param>
+/// <param name="IsEmpty">
+/// Set for an inline element with nothing in it. It takes no room and makes no line, and is carried
+/// because a browser says where it is.
+/// </param>
+/// <param name="Apart">
+/// The innermost inline element round this that is painted apart, or null. It is this one for an image
+/// that is.
+/// </param>
+/// <param name="Order">
+/// Where this item comes in the document, on the count <see cref="LayoutBox.Order"/> is on. Taken for
+/// text and pictures, which are what a structure tree holds, and zero for everything else.
 /// </param>
 sealed record InlineItem(
     string Text,
@@ -57,7 +87,25 @@ sealed record InlineItem(
     ImageData? Image = null,
     AnchorLink? Link = null,
     LayoutBox? Box = null,
-    IReadOnlyList<ComputedStyle>? Backdrops = null,
+    LayoutBox? Anchor = null,
+    LayoutBox? Floated = null,
+    bool IsOpening = false,
+    bool IsHollow = false,
+    InlineAncestors? Backdrops = null,
     InlineEdgeKind Edge = InlineEdgeKind.None,
     MarkerPlacement Marker = MarkerPlacement.None,
-    bool Generated = false);
+    ListMarker? ListMarker = null,
+    bool Generated = false,
+    bool IsEmpty = false,
+    LayoutBox? Apart = null,
+    int Order = 0)
+{
+    /// <summary>
+    /// Whether this takes no room on a line and does not make one, whatever its style.
+    /// </summary>
+    public bool TakesNoRoom =>
+        IsEmpty ||
+        IsOpening ||
+        Anchor is not null ||
+        Floated is not null;
+}

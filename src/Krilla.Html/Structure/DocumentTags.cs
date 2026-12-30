@@ -36,9 +36,8 @@ sealed class DocumentTags
     readonly Dictionary<string, List<Span>> byMarker = new(StringComparer.Ordinal);
     readonly Dictionary<string, Tag> cells = new(StringComparer.Ordinal);
     TableAssociations? associations;
-    int next;
 
-    /// <summary>One recorded span, and where in the painting it was opened.</summary>
+    /// <summary>One recorded span, and where in the document its content was written.</summary>
     readonly record struct Span(TagIdentifier Identifier, int Order);
 
     /// <summary>
@@ -49,8 +48,8 @@ sealed class DocumentTags
     /// One element usually has several: a paragraph is one span per line, and a heading that
     /// straddles a page break has spans on both sheets.
     /// </remarks>
-    public void Record(string selector, TagIdentifier identifier) =>
-        Record(byElement, selector, identifier);
+    public void Record(string selector, int order, TagIdentifier identifier) =>
+        Record(byElement, selector, order, identifier);
 
     /// <summary>
     /// Notes that <paramref name="identifier"/> is the MARKER of the list item at
@@ -63,17 +62,17 @@ sealed class DocumentTags
     /// the walk that puts the item's own text down, so the split costs nothing but a second
     /// dictionary.
     /// </remarks>
-    public void RecordMarker(string selector, TagIdentifier identifier) =>
-        Record(byMarker, selector, identifier);
+    public void RecordMarker(string selector, int order, TagIdentifier identifier) =>
+        Record(byMarker, selector, order, identifier);
 
-    void Record(Dictionary<string, List<Span>> into, string selector, TagIdentifier identifier)
+    static void Record(Dictionary<string, List<Span>> into, string selector, int order, TagIdentifier identifier)
     {
         if (!into.TryGetValue(selector, out var identifiers))
         {
             into[selector] = identifiers = [];
         }
 
-        identifiers.Add(new(identifier, next++));
+        identifiers.Add(new(identifier, order));
     }
 
     /// <summary>Whether anything was recorded at all.</summary>
@@ -121,7 +120,7 @@ sealed class DocumentTags
         {
             tree.WithLanguage(language);
 
-            if (Walk(element) is {} top)
+            if (Walk(element, SelectorPath.For(element)) is {} top)
             {
                 // After the walk, because a `headers` attribute may name a cell anywhere in the
                 // table — including one the walk has not reached yet — and a reference to a cell
@@ -129,7 +128,7 @@ sealed class DocumentTags
                 // by what the walk actually built, so they can only be asked once it has.
                 Link();
 
-                tree.Add(top);
+                tree.Add(top.Tag);
                 return tree;
             }
         }
@@ -152,20 +151,24 @@ sealed class DocumentTags
     /// the tree to the elements a reader would meet: a <c>&lt;head&gt;</c>, a wrapper that only
     /// carries a background, and every element a stylesheet hid contribute nothing.
     /// </remarks>
-    Tag? Walk(IElement element)
+    /// <returns>
+    /// The tag, and where in the document the first content the subtree put on a page was written.
+    /// </returns>
+    (Tag Tag, int First)? Walk(IElement element, string path)
     {
-        var path = SelectorPath.For(element);
-
         byElement.TryGetValue(path, out var own);
         byMarker.TryGetValue(path, out var marker);
 
-        List<(Tag Tag, int Order)>? children = null;
+        List<(Tag Tag, int First)>? children = null;
+        var position = 0;
 
         foreach (var child in element.Children)
         {
-            if (Walk(child) is {} tag)
+            position++;
+
+            if (Walk(child, SelectorPath.For(child, path, position)) is {} walked)
             {
-                (children ??= []).Add((tag, First(child)));
+                (children ??= []).Add(walked);
             }
         }
 
@@ -180,16 +183,17 @@ sealed class DocumentTags
         var parent = Body(node, marker, own is not null || children is not null);
 
         // The children stay in DOM order and the element's OWN spans are merged in among them, by
-        // the order the two were PAINTED in. Within CSS 2.1 Appendix E's inline content phase the
-        // painter visits lines top to bottom and runs left to right, which is reading order — so a
-        // paragraph holding a word in bold produces text, then the bold, then the rest of the text,
-        // where before it produced both halves of its own text and then the bold.
+        // where each was WRITTEN — so a paragraph holding a word in bold produces text, then the
+        // bold, then the rest of the text.
         //
-        // The merge is deliberately one-sided. Sorting the CHILDREN by paint order too would move a
-        // float ahead of the text it was declared after and an absolutely positioned box behind
-        // everything, both painting in a phase of their own; keeping them where the document put
-        // them means such a child simply takes every own span whose paint order precedes it, which
-        // is what the tree did before this.
+        // Not by where it was painted. That agrees for a run of text and its inline children, and
+        // for nothing CSS 2.1 Appendix E gives a phase of its own: a float goes down before the text
+        // it was declared after, and a positioned or faded box after all of the text around it.
+        //
+        // The sort is stable, so the several spans one text node leaves keep the order they were
+        // painted in, which is line by line down the page.
+        own = own?.OrderBy(_ => _.Order).ToList();
+
         var index = 0;
 
         foreach (var (child, order) in children ?? [])
@@ -208,38 +212,15 @@ sealed class DocumentTags
             parent.Add(own![index++].Identifier);
         }
 
-        return node.Tag;
-    }
+        // The marker as well as the text, because it comes AHEAD of the item's own content — so an
+        // item whose text is all in child elements still begins where its marker is.
+        var first = (marker ?? [])
+            .Concat(own ?? [])
+            .Select(_ => _.Order)
+            .Concat((children ?? []).Select(_ => _.First))
+            .Min();
 
-    /// <summary>
-    /// Where in the painting <paramref name="element"/>'s subtree first put ink, or
-    /// <see cref="int.MaxValue"/> when it put none of its own.
-    /// </summary>
-    int First(IElement element)
-    {
-        var first = int.MaxValue;
-        var path = SelectorPath.For(element);
-
-        // The marker as well as the text, because it is drawn AHEAD of the item's own lines — so
-        // an item whose text is all in child elements still first put ink where its bullet went.
-        if (byMarker.TryGetValue(path, out var marker) &&
-            marker.Count > 0)
-        {
-            first = marker[0].Order;
-        }
-
-        if (byElement.TryGetValue(path, out var own) &&
-            own.Count > 0)
-        {
-            first = Math.Min(first, own[0].Order);
-        }
-
-        foreach (var child in element.Children)
-        {
-            first = Math.Min(first, First(child));
-        }
-
-        return first;
+        return (node.Tag, first);
     }
 
     /// <summary>

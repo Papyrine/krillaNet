@@ -54,6 +54,31 @@ public class PageMarginBoxTests
     }
 
     /// <summary>
+    /// A relative offset moves a margin box, as it does any other.
+    /// </summary>
+    /// <remarks>
+    /// Offsets are applied by a pass over the document's tree, which a margin box is not in, so
+    /// this one has to be asked for.
+    /// </remarks>
+    [Test]
+    public async Task ARelativeOffsetMovesAMarginBox()
+    {
+        var still = await Marked(
+            Document(
+                """@page { @top-center { content: "Moved"; color: #00c000 } }""",
+                pages: 1),
+            0);
+        var moved = await Marked(
+            Document(
+                """@page { @top-center { content: "Moved"; color: #00c000; position: relative; top: 10px; left: 20px } }""",
+                pages: 1),
+            0);
+
+        await Assert.That(moved!.Value.Top - still!.Value.Top).IsEqualTo(10);
+        await Assert.That(moved.Value.Left - still.Value.Left).IsEqualTo(20);
+    }
+
+    /// <summary>
     /// <c>counter(page)</c> and <c>counter(pages)</c> are the two counters that only exist here.
     /// </summary>
     /// <remarks>

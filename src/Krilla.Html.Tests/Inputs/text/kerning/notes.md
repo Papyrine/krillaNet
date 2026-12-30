@@ -32,11 +32,13 @@ is to write `/W` as integers AND derive the adjustments from those integers, so 
 absorb the rounding and the position is right whether the renderer truncates or not. krilla is
 pinned at 0.8.2, which is the newest published version.
 
-Why it shows HERE and not across the whole corpus is the useful half. PDFium truncates for both
-producers, so this is not something krilla does and Chromium avoids. What differs is when Skia stops
-relying on `/W`: for a plain paragraph Chromium writes bare `Tj` operators and leans on the widths
-exactly as krilla does, so both truncate identically and the renders match — `ua/paragraphs` is that
-case and is pixel-identical. Where the text is KERNED, Skia switches to an explicit `Td` before
-every glyph and becomes immune, while krilla stays on one `TJ` array whose base advance still comes
-from `/W`. Which is why the corpus shows this in the two scenarios written to exercise kerning and
-ligatures and nowhere else.
+Why it shows HERE most is the useful half. PDFium truncates for both producers, so this is not something
+krilla does and Chromium avoids. What differs is where Skia stops relying on `/W`. Where Chromium leans on
+the widths exactly as krilla does, both truncate identically and the renders match — `ua/paragraphs` is that
+case and is pixel-identical. Where the text is KERNED, Skia writes a position of its own for every glyph and
+becomes immune, while krilla stays on one `TJ` array whose base advance still comes from `/W`.
+
+It shows in most of the corpus all the same, a letter or two at a time, and this file said for a long time
+that it did not. Elsewhere the loss is a hundredth of a pixel or two. PDFium draws a glyph at the third of a
+pixel at or below its position, so a letter that belongs exactly at 8 and comes out at 7.987 is drawn a third
+of a pixel to the left. That was measured by asking PDFium where it puts each glyph of both files.

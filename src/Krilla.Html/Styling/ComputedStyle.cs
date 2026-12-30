@@ -34,6 +34,15 @@ enum DisplayKind
     ListItem,
 
     /// <summary>
+    /// A table that joins a line the way an <c>inline-block</c> does.
+    /// </summary>
+    /// <remarks>
+    /// Told apart from <see cref="Table"/> only while the box tree is built, which puts it on a line
+    /// or, where it floats or is positioned, does not. Its box is a <see cref="Table"/> either way.
+    /// </remarks>
+    InlineTable,
+
+    /// <summary>
     /// A table wrapper, which lays out its descendants itself rather than as blocks.
     /// </summary>
     /// <remarks>
@@ -390,6 +399,29 @@ enum TextTransformKind
     Capitalize
 }
 
+/// <summary>The kinds of ligature that <c>font-variant-ligatures</c> turns on and off.</summary>
+[Flags]
+enum LigatureKinds
+{
+    /// <summary>None of them, which leaves those a script cannot do without.</summary>
+    None = 0,
+
+    /// <summary>The ordinary ones, such as <c>fi</c>.</summary>
+    Common = 1,
+
+    /// <summary>Those that depend on the letters around them.</summary>
+    Contextual = 2,
+
+    /// <summary>The decorative ones.</summary>
+    Discretionary = 4,
+
+    /// <summary>The old-fashioned ones.</summary>
+    Historical = 8,
+
+    /// <summary>What a font is used with when nothing says otherwise.</summary>
+    Normal = Common | Contextual
+}
+
 /// <summary>Whether a box clips what overflows it.</summary>
 enum OverflowKind
 {
@@ -416,23 +448,36 @@ enum TextAlignKind
     Justify
 }
 
-/// <summary>When a line may break INSIDE a word rather than only between words.</summary>
-/// <remarks>
-/// Two CSS properties collapse into this, because the engine treats their values by what they
-/// permit rather than by which property asked. <c>word-break: break-all</c> and
-/// <c>overflow-wrap: anywhere</c> both mean <see cref="Always"/>; <c>overflow-wrap: break-word</c>
-/// means <see cref="OnOverflow"/>.
-/// </remarks>
+/// <summary>Whether a line may break inside a word that would fit on the next one.</summary>
 enum WordBreaking
 {
     /// <summary>Only at the ordinary opportunities: spaces, dashes, atomic inlines.</summary>
     Normal,
 
-    /// <summary>Anywhere, but only for a word too wide to fit on a line of its own.</summary>
-    OnOverflow,
+    /// <summary>Between most letters and symbols.</summary>
+    BreakAll,
 
-    /// <summary>Anywhere, whether or not the word would overflow.</summary>
-    Always
+    /// <summary>
+    /// As <see cref="Normal"/>, with <see cref="OverflowWrapping.Anywhere"/> whatever <c>overflow-wrap</c> says.
+    /// </summary>
+    BreakWord
+}
+
+/// <summary>Whether a line may break inside a word that fits on no line at all.</summary>
+/// <remarks>
+/// A property of its own and not another degree of <see cref="WordBreaking"/>. Each inherits without the other,
+/// so <c>word-break: normal</c> inside a <c>break-all</c> element leaves what <c>overflow-wrap</c> said.
+/// </remarks>
+enum OverflowWrapping
+{
+    /// <summary>The word sticks out.</summary>
+    Normal,
+
+    /// <summary>It is cut, and a box sized by its content still asks for all of it.</summary>
+    BreakWord,
+
+    /// <summary>It is cut, and a box sized by its content asks for no more than one letter.</summary>
+    Anywhere
 }
 
 /// <summary>
@@ -565,6 +610,17 @@ enum PositionKind
     /// is the whole of what makes relative positioning cheap: it never invalidates a measurement.
     /// </remarks>
     Relative,
+
+    /// <summary>
+    /// Laid out in flow, then kept inside a limit.
+    /// </summary>
+    /// <remarks>
+    /// Its offsets are limits on how near the edge of the scrolling area the box may come, not
+    /// distances to move it by. Measured in print, <c>top: 30px</c> moves a box only when it starts
+    /// within 30px of the top of the first page, and a header cell with <c>top: 56px</c> further
+    /// down does not move at all. <c>AbsoluteLayout</c> applies them, after flow.
+    /// </remarks>
+    Sticky,
 
     /// <summary>
     /// Taken out of flow and positioned against the nearest positioned ancestor.
@@ -909,35 +965,6 @@ sealed record ComputedStyle
     public CssLength VerticalAlignOffset { get; init; }
 
     /// <summary>
-    /// The colour every text decoration is drawn in, or null to take the text's own.
-    /// </summary>
-    /// <remarks>
-    /// Inherited alongside <see cref="Decorations"/>, since a decoration declared on an ancestor
-    /// is drawn through its descendants and carries the ancestor's colour with it. Null rather than
-    /// the resolved colour so that "nobody said" stays distinguishable from "said black" — the
-    /// first takes each run's own colour and the second does not.
-    /// </remarks>
-    public Color? DecorationColor { get; init; }
-
-    /// <summary>
-    /// How opaque a text decoration is, from <c>rgba()</c>.
-    /// </summary>
-    /// <remarks>
-    /// Inherits with the decoration and not with the text, exactly as
-    /// <see cref="DecorationColor"/> does: an element starting a rule of its own starts its own
-    /// opacity with it, and one merely inheriting an ancestor's keeps the ancestor's.
-    /// </remarks>
-    public float DecorationAlpha { get; init; } = 1;
-
-    /// <summary>How a text decoration's rule is drawn.</summary>
-    /// <remarks>
-    /// Reuses the border enumeration because the four values that matter here are four of its own,
-    /// and every one of them means the same thing. <c>wavy</c> has no border counterpart and is
-    /// reported rather than approximated.
-    /// </remarks>
-    public BorderStyleKind DecorationStyle { get; init; }
-
-    /// <summary>
     /// How far apart the tab stops are, as a multiple of the space advance.
     /// </summary>
     /// <remarks>
@@ -958,8 +985,24 @@ sealed record ComputedStyle
     /// </remarks>
     public float? TabStop { get; init; }
 
-    /// <summary>When a line may break inside a word. Inherited, as both source properties are.</summary>
+    /// <summary>Whether a line may break inside a word. Inherited.</summary>
     public WordBreaking WordBreaking { get; init; }
+
+    /// <summary>Whether a line may break inside a word that fits on no line. Inherited.</summary>
+    public OverflowWrapping OverflowWrapping { get; init; }
+
+    /// <summary>Whether a line may break between most letters of the text.</summary>
+    public bool CutsWords => Wraps && WordBreaking == WordBreaking.BreakAll;
+
+    /// <summary>Whether a line may break between any two letters, where it can nowhere else.</summary>
+    public bool CutsLongWords =>
+        Wraps &&
+        (OverflowWrapping != OverflowWrapping.Normal || WordBreaking == WordBreaking.BreakWord);
+
+    /// <summary>Whether a box sized by the text asks for no more than its widest letter.</summary>
+    public bool ShrinksWords =>
+        CutsLongWords &&
+        (OverflowWrapping == OverflowWrapping.Anywhere || WordBreaking == WordBreaking.BreakWord);
 
     /// <summary>
     /// A raster image painted as the background, or null.
@@ -1031,6 +1074,15 @@ sealed record ComputedStyle
     /// <c>list-style-type</c> asked for when the image behind it is missing.
     /// </remarks>
     public ImageData? MarkerImage { get; init; }
+
+    /// <summary>Whether it is a list item with an image for a marker, beside it and not on its first line.</summary>
+    public bool HasOutsideImage =>
+        this is
+        {
+            Display: DisplayKind.ListItem,
+            ListStylePosition: ListStylePositionKind.Outside,
+            MarkerImage: not null
+        };
 
     /// <summary>Where a replaced element's content sits inside its box.</summary>
     /// <remarks>
@@ -1130,12 +1182,8 @@ sealed record ComputedStyle
     public BoxShadow[] TextShadows { get; init; } = [];
 
     /// <summary>
-    /// The thickness of a text decoration's rule, or null to take the font's own.
-    /// </summary>
-    public float? DecorationThickness { get; init; }
-
-    /// <summary>
-    /// How far below the font's own underline position the rule sits, or null for none.
+    /// What <c>text-underline-offset</c> asks for, or null for none. Inherited, where the thickness of
+    /// a decoration is not.
     /// </summary>
     public float? UnderlineOffset { get; init; }
 
@@ -1248,6 +1296,76 @@ sealed record ComputedStyle
         BorderLeftColor == colour;
 
     /// <summary>
+    /// Whether there is a border on all four sides that nothing behind its outer edge shows through.
+    /// </summary>
+    public bool BorderHidesBackground
+    {
+        get
+        {
+            return Hides(BorderTop, BorderTopStyle, BorderTopAlpha) &&
+                   Hides(BorderRight, BorderRightStyle, BorderRightAlpha) &&
+                   Hides(BorderBottom, BorderBottomStyle, BorderBottomAlpha) &&
+                   Hides(BorderLeft, BorderLeftStyle, BorderLeftAlpha);
+
+            static bool Hides(float width, BorderStyleKind style, float alpha) =>
+                width > 0 &&
+                alpha >= 1 &&
+                style is not (BorderStyleKind.Dashed or BorderStyleKind.Dotted);
+        }
+    }
+
+    /// <summary>
+    /// How opaque the border is, or null where its edges differ.
+    /// </summary>
+    public float? BorderAlpha
+    {
+        get
+        {
+            float? shared = null;
+
+            foreach (var (width, alpha) in new[]
+                     {
+                         (BorderTop, BorderTopAlpha),
+                         (BorderRight, BorderRightAlpha),
+                         (BorderBottom, BorderBottomAlpha),
+                         (BorderLeft, BorderLeftAlpha)
+                     })
+            {
+                if (width <= 0)
+                {
+                    continue;
+                }
+
+                if (shared is {} other && other != alpha)
+                {
+                    return null;
+                }
+
+                shared = alpha;
+            }
+
+            return shared;
+        }
+    }
+
+    /// <summary>The same style with nothing showing through its border.</summary>
+    public ComputedStyle WithOpaqueBorder() =>
+        this with
+        {
+            BorderTopAlpha = 1,
+            BorderRightAlpha = 1,
+            BorderBottomAlpha = 1,
+            BorderLeftAlpha = 1
+        };
+
+    /// <summary>Whether any edge is two lines with a gap between them.</summary>
+    public bool HasDoubleBorder =>
+        BorderTopStyle == BorderStyleKind.Double ||
+        BorderRightStyle == BorderStyleKind.Double ||
+        BorderBottomStyle == BorderStyleKind.Double ||
+        BorderLeftStyle == BorderStyleKind.Double;
+
+    /// <summary>
     /// Whether every edge is drawn as one unbroken band.
     /// </summary>
     public bool IsBorderSolid =>
@@ -1351,15 +1469,15 @@ sealed record ComputedStyle
     /// </remarks>
     public float? LineHeightScale { get; init; }
 
-    /// <summary>The rules drawn through this text.</summary>
+    /// <summary>The decorations drawn through this element's text, outermost first.</summary>
     /// <remarks>
-    /// Treated as inherited, which <c>text-decoration</c> strictly is not — CSS says a decoration
-    /// is drawn ACROSS descendants by the element that declared it, rather than being inherited by
-    /// them. The distinction shows only where a descendant sets its own colour, since a propagated
-    /// decoration keeps the colour of the element that declared it while an inherited one does not.
-    /// Inheriting is the far simpler model and agrees with propagation everywhere else.
+    /// Its own last. An element that is not part of the text round it, which is a float, an absolute box
+    /// or an atomic inline, has none but its own.
     /// </remarks>
-    public TextDecorations Decorations { get; init; }
+    public IReadOnlyList<TextDecoration> Decorations { get; init; } = [];
+
+    /// <summary>The decoration this element declares, or null.</summary>
+    public TextDecoration? Decoration { get; init; }
 
     /// <summary>What marker a list item shows.</summary>
     public ListStyleKind ListStyle { get; init; } = ListStyleKind.Disc;
@@ -1389,26 +1507,6 @@ sealed record ComputedStyle
 
     /// <summary>How a cell's content sits within a taller row, or a box sits on its line.</summary>
     public VerticalAlignKind VerticalAlign { get; init; } = VerticalAlignKind.Baseline;
-
-    /// <summary>
-    /// Whether the cascade actually carried <c>vertical-align</c> for this element.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// Needed because this engine INHERITS the property, which CSS does not. The inheritance is
-    /// deliberate and load-bearing for tables: the user-agent sheet puts <c>middle</c> on the table
-    /// and <c>inherit</c> on the cells, so a cell can only read its value by having it handed down.
-    /// </para>
-    /// <para>
-    /// The cost is that every run of text inside a cell also arrives carrying <c>middle</c>, and
-    /// line layout must not act on it — a text token shifted half an x-height would move every
-    /// cell's text and break every table scenario at once. So inline alignment applies only where
-    /// the value was declared rather than inherited, which is true of <c>&lt;sub&gt;</c> and
-    /// <c>&lt;sup&gt;</c> (the default stylesheet declares theirs) and false of a bare
-    /// <c>&lt;span&gt;</c> in a cell.
-    /// </para>
-    /// </remarks>
-    public bool VerticalAlignDeclared { get; init; }
 
     /// <summary>How lines are aligned.</summary>
     public TextAlignKind TextAlign { get; init; } = TextAlignKind.Left;
@@ -1555,6 +1653,16 @@ sealed record ComputedStyle
         (IsPositioned &&
          ZIndex is not null);
 
+    /// <summary>
+    /// Whether this box is painted after the content around it rather than among it.
+    /// </summary>
+    /// <remarks>
+    /// Everything positioned, and everything establishing a stacking context, whatever else the box
+    /// is: a float and an inline-block have phases of their own in Appendix E and leave them for
+    /// this like any block.
+    /// </remarks>
+    public bool PaintsApart => IsPositioned || CreatesStackingContext;
+
     /// <summary>How this box's text is cased before shaping.</summary>
     public TextTransformKind TextTransform { get; init; } = TextTransformKind.None;
 
@@ -1569,10 +1677,67 @@ sealed record ComputedStyle
     /// <summary>Extra advance added to each space, in CSS pixels.</summary>
     public float WordSpacing { get; init; }
 
+    /// <summary>Which of the font's ligatures are used. Inherited.</summary>
+    public LigatureKinds Ligatures { get; init; } = LigatureKinds.Normal;
+
+    /// <summary>
+    /// The OpenType features the shaper is asked to turn on or off, or nothing for its own.
+    /// </summary>
+    /// <remarks>
+    /// Letters that are set apart are not joined, whatever <c>font-variant-ligatures</c> says and
+    /// whichever way they are moved. Measured in <c>text/ligature_kinds</c>.
+    /// </remarks>
+    public string Features
+    {
+        get
+        {
+            if (LetterSpacing != 0)
+            {
+                return features[0];
+            }
+
+            return features[(int) Ligatures];
+        }
+    }
+
+    /// <summary><see cref="Features"/> for each combination of <see cref="LigatureKinds"/>.</summary>
+    static readonly string[] features =
+    [
+        .. Enumerable
+            .Range(0, 16)
+            .Select(_ => (LigatureKinds) _)
+            .Select(_ => string.Join(',', Switches(_)))
+    ];
+
+    static IEnumerable<string> Switches(LigatureKinds kinds)
+    {
+        // The first two are on in any shaper and the others off, so only a change is named.
+        if (!kinds.HasFlag(LigatureKinds.Common))
+        {
+            yield return "liga=0";
+            yield return "clig=0";
+        }
+
+        if (!kinds.HasFlag(LigatureKinds.Contextual))
+        {
+            yield return "calt=0";
+        }
+
+        if (kinds.HasFlag(LigatureKinds.Discretionary))
+        {
+            yield return "dlig";
+        }
+
+        if (kinds.HasFlag(LigatureKinds.Historical))
+        {
+            yield return "hlig";
+        }
+    }
+
     /// <summary>Whether this box clips what overflows it.</summary>
     /// <remarks>
     /// Not inherited, unlike everything above it here. Anything other than <c>visible</c> also
-    /// makes the box establish a block formatting context, which <see cref="EstablishesContext"/>
+    /// makes the box establish a block formatting context, which <see cref="LayoutBox.EstablishesContext"/>
     /// answers.
     /// </remarks>
     public OverflowKind Overflow { get; init; } = OverflowKind.Visible;
@@ -1594,34 +1759,6 @@ sealed record ComputedStyle
 
     /// <summary>Offset from the containing block's left edge.</summary>
     public CssLength Left { get; init; } = CssLength.Auto;
-
-    /// <summary>
-    /// Whether this box establishes a block formatting context of its own.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// Only <c>overflow</c> and <c>display: flex</c> answer here. A float, an inline-block and a
-    /// table cell establish one too, and each reaches it structurally instead — by being laid out through a call that
-    /// passes no <see cref="FloatContext"/> — because each is already on a path of its own. This
-    /// property is for the one case that is an ordinary in-flow block and has to be recognised
-    /// from its style.
-    /// </para>
-    /// <para>
-    /// Two consequences, and both are measured by <c>float/overflow_bfc</c>: the box grows to
-    /// contain its own floats, and it is placed BESIDE a float outside it rather than overlapping
-    /// it. The second is the reason the property is written at all in practice — a float with a
-    /// text block beside it is the pre-flexbox way to lay out a media object, and the text block
-    /// is given <c>overflow: hidden</c> for exactly this effect.
-    /// </para>
-    /// <para>
-    /// A flex container establishes one as well, and for a reason of its own rather than by
-    /// analogy: a flex item is neither a block in normal flow nor an inline, so a float from
-    /// outside has nothing to shorten and a float declared inside has no line to sit beside.
-    /// </para>
-    /// </remarks>
-    public bool EstablishesContext =>
-        Overflow != OverflowKind.Visible ||
-        IsFlexContainer;
 
     /// <summary>Whether this box is taken out of flow by positioning.</summary>
     public bool IsAbsolute => Position is PositionKind.Absolute or PositionKind.Fixed;
@@ -1662,6 +1799,12 @@ sealed record ComputedStyle
     /// of what this property is asked.
     /// </remarks>
     public bool IsAtomicInline => Display is DisplayKind.InlineBlock or DisplayKind.InlineFlex;
+
+    /// <summary>
+    /// Whether an absolutely positioned box was inline-level before that made it a block, which
+    /// decides where on a line it goes when it has no offsets.
+    /// </summary>
+    public bool WasInline { get; init; }
 
     /// <summary>Whether this box arranges its children by the flex algorithm.</summary>
     public bool IsFlexContainer => Display is DisplayKind.Flex or DisplayKind.InlineFlex;
@@ -1806,6 +1949,15 @@ sealed record ComputedStyle
         !IsZeroLength(PaddingBottom) || !IsZeroLength(PaddingLeft) ||
         // The horizontal margins alone. CSS applies those to an inline element and drops the
         // vertical pair, so a top margin here is not a reason to give the element edges.
+        !IsZeroLength(MarginLeft) || !IsZeroLength(MarginRight);
+
+    /// <summary>
+    /// Whether this element has a margin, a border or a padding on its left or its right, which is
+    /// what an inline element takes up along the line besides its content.
+    /// </summary>
+    public bool HasHorizontalSurround =>
+        BorderRight > 0 || BorderLeft > 0 ||
+        !IsZeroLength(PaddingRight) || !IsZeroLength(PaddingLeft) ||
         !IsZeroLength(MarginLeft) || !IsZeroLength(MarginRight);
 
     static bool IsZeroLength(CssLength length) =>

@@ -11,6 +11,7 @@
          lays out, which is the whole of Layout/. -->
     <PackageReference Include="AngleSharp" />
     <PackageReference Include="AngleSharp.Css" />
+    <Compile Include="..\Krilla\DeepStack.cs" Link="DeepStack.cs" />
     <None Include="nuget-readme.md" Pack="true" PackagePath="\" />
     <ProjectReference Include="..\Krilla\Krilla.csproj" />
   </ItemGroup>

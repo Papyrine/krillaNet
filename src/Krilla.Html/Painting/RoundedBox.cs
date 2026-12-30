@@ -24,17 +24,6 @@ readonly record struct RoundedBox(
     (float X, float Y) BottomRight,
     (float X, float Y) BottomLeft)
 {
-    /// <summary>
-    /// How far a cubic bezier control point sits along the tangent to approximate a quarter arc.
-    /// </summary>
-    /// <remarks>
-    /// The standard circle constant, 4/3 × (√2 − 1). It is what every renderer uses to draw a
-    /// circle out of four beziers, browsers included — which is the reason to use it here rather
-    /// than any closer approximation: the corpus compares against Chrome's own output, so matching
-    /// its construction matters more than matching a true arc.
-    /// </remarks>
-    const float kappa = 0.5522847498f;
-
     /// <summary>Whether any corner is actually rounded.</summary>
     public bool IsRounded =>
         TopLeft.X > 0 || TopLeft.Y > 0 ||
@@ -107,6 +96,25 @@ readonly record struct RoundedBox(
             (MathF.Max(0, BottomRight.X - right), MathF.Max(0, BottomRight.Y - bottom)),
             (MathF.Max(0, BottomLeft.X - left), MathF.Max(0, BottomLeft.Y - bottom)));
 
+    /// <summary>
+    /// This shape moved outwards by the same distance all round, which is an edge of an outline. A
+    /// square corner stays square.
+    /// </summary>
+    public RoundedBox Grow(float x, float y)
+    {
+        return new(Corner(TopLeft), Corner(TopRight), Corner(BottomRight), Corner(BottomLeft));
+
+        (float X, float Y) Corner((float X, float Y) radius)
+        {
+            if (radius.X <= 0 || radius.Y <= 0)
+            {
+                return (0, 0);
+            }
+
+            return (MathF.Max(0, radius.X + x), MathF.Max(0, radius.Y + y));
+        }
+    }
+
     RoundedBox Scaled(float factor) =>
         new(
             (TopLeft.X * factor, TopLeft.Y * factor),
@@ -123,7 +131,8 @@ readonly record struct RoundedBox(
     /// Which way round to wind. A ring is an outer contour one way and an inner contour the other,
     /// so the non-zero fill rule cuts the middle out.
     /// </param>
-    public void Trace(PathBuilder builder, Rect rect, bool clockwise)
+    /// <param name="tolerance">How round a corner has to be, which is less for a clip.</param>
+    public void Trace(PathBuilder builder, Rect rect, bool clockwise, float tolerance = CornerCurve.Drawn)
     {
         var (left, top, right, bottom) = (rect.X, rect.Y, rect.Right, rect.Bottom);
 
@@ -153,8 +162,7 @@ readonly record struct RoundedBox(
 
         builder.Close();
 
-        // One quarter of an ellipse, from wherever the pen is to (endX, endY). The control points
-        // sit `kappa` of the way along each tangent, which is the same construction a browser uses.
+        // One quarter of an ellipse, from wherever the pen is to (endX, endY).
         void Arc(float startX, float startY, float endX, float endY, (float X, float Y) radius, bool horizontalFirst)
         {
             if (radius.X <= 0 || radius.Y <= 0)
@@ -163,15 +171,14 @@ readonly record struct RoundedBox(
                 return;
             }
 
-            var (c1x, c1y) = horizontalFirst
-                ? (startX + (endX - startX) * kappa, startY)
-                : (startX, startY + (endY - startY) * kappa);
+            var corner = (startX, endY);
 
-            var (c2x, c2y) = horizontalFirst
-                ? (endX, endY + (startY - endY) * kappa)
-                : (endX + (startX - endX) * kappa, endY);
+            if (horizontalFirst)
+            {
+                corner = (endX, startY);
+            }
 
-            builder.CubicTo(c1x, c1y, c2x, c2y, endX, endY);
+            CornerCurve.Add(builder, (startX, startY), corner, (endX, endY), tolerance);
         }
     }
 }

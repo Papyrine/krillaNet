@@ -36,13 +36,13 @@ nothing had measured. Measuring it refuted it, replaced it for the scenarios car
 | `page/table_footer` | 0.0114 | 0.9984 | UNATTRIBUTED — no line drift, cause not yet measured |
 | `block/shadows` | 0.0057 | 0.9985 | Antialiasing on `#rounded`'s corner; no pixel differs by more than 2 of 255 |
 | `image/svg` | 0.0028 | 0.9988 | UNATTRIBUTED — no line drift, cause not yet measured |
-| `block/border_radius_sides` | 0.0019 | 0.9988 | A corner seam where two colours hand over, below |
+| `block/border_radius_sides` | 0.0017 | 0.9996 | A corner seam where two colours hand over, below, and glyph edges |
 | `block/bevelled_borders` | 0.0009 | 0.9990 | Antialiasing where two colours meet on a mitre, below |
 | `table/bevelled_borders` | 0.0005 | 0.9990 | The same mitres |
 | `page/break_avoid` | 0.0045 | 0.9991 | UNATTRIBUTED — no line drift, cause not yet measured |
 | `page/fixed_repeat` | 0.0039 | 0.9992 | UNATTRIBUTED — no line drift, cause not yet measured |
 | `flex/min_size` | 0.0012 | 0.9994 | UNATTRIBUTED — no line drift, cause not yet measured |
-| `block/border_styles` | 0.0002 | 0.9995 | A vertical dotted edge, below |
+| `block/border_styles` | 0.0001 | 0.9999 | The corners of a double border |
 | `flex/basic` | 0.0000 | 0.9996 | Forty pixels in one column: a box edge at x=352.5, below |
 | `page/break_between_lines` | 0.0017 | 0.9996 | UNATTRIBUTED — no line drift, cause not yet measured |
 | `page/trailing_margin` | 0.0024 | 0.9996 | UNATTRIBUTED — no line drift, cause not yet measured |
@@ -90,7 +90,7 @@ positions does not. And `block/translucent`'s high `AE`, which is a one-unit rou
 alpha compositing over large flat areas. In all four the box comparison is exact, which is what says
 the disagreement is with the printer rather than with the layout.
 
-Four of the rest are property gaps with a fix behind them — a vertical dotted edge,
+Three of the rest are property gaps with a fix behind them —
 `text-decoration-skip-ink`, the gradient quantisation and a rounded corner where two colours hand
 over — and each is written up in the sections below. Two more are `text/kerning` and
 `text/ligatures`, which are PDFium truncating krilla's fractional `/W` widths, measured and written
@@ -215,31 +215,14 @@ layout mode falling back to a block.
   needs glyph outlines rather than advances. A report would fire on every underlined document ever
   converted, so `text/decoration_style` records it as a named residual instead — sixteen pixels, at
   two `p` descenders and a comma.
-- **Two overlapping strokes double their own alpha.** A patterned border edge is stroked corner to
-  corner rather than mitred, and a collapsed table's grid lines run half a crossing line past each
-  end so that no junction is left unpainted — both are deliberate, and both composite to more than
-  the colour asked for once the colour is translucent. `block/translucent` keeps its dashed row to
-  one side and names the table's junctions for this reason. The same is true of two antialiased
-  trapezia meeting on a mitre, which is the residual both `bevelled_borders` scenarios record.
-- **A rounded BLOCK border whose edges disagree about a colour leaves a seam at each corner.** The
-  ring is drawn through the trapezium clip a mitred edge already uses, so the split runs from the
-  outer corner to the inner one — which is where a browser hands over, to within a pixel. Chromium
-  carries one colour a fraction further around the arc, so `block/border_radius_sides` sits at
-  0.9988 with its geometry exact. The same mechanism as the mitre residual above, and not reported:
-  a patterned edge on a rounded corner IS reported, and this is the case where the corner is drawn
-  and is a pixel out.
+- **Two antialiased fills meeting on a diagonal do not add up to full coverage.** It is the residual both
+  `bevelled_borders` scenarios record, and `block/border_radius_sides`, where a rounded border has edges of two
+  colours. Chromium draws edges of one colour as one shape and these are drawn one at a time, so it shows there as
+  well. Dashed edges and the rules of a collapsed table used to overlap, and no longer do.
 - **A gradient's ramp is quantised differently from Chrome's.** No pixel in `block/gradients`
   differs by more than two of 255 and `#stops` and `#hard` are exactly identical, so this is a
   rounding difference along the ramp rather than a geometry one. Probably not worth chasing; it is
   listed so that the high `AE` is recognisable as expected rather than as a regression.
-- **A vertical dotted border edge follows a construction this does not reproduce.** A horizontal
-  one fits its pattern into the whole side, corner to corner, and the flush rule reproduces it
-  exactly; a vertical one does not. On a 30px box Chromium's left edge carries five dots at a pitch
-  of 6.25 starting a pixel below the top corner, where the same rule applied to the full side gives
-  six at 5.4. Probed at four heights, with and without adjacent horizontal borders, and no inset of
-  the side reproduces it — the end of such an edge carries a solid square no dot in the sequence
-  accounts for, which is the shape of Blink filling a rect at each endpoint of a dashed line and
-  dashing between them. `block/border_styles` records it and is otherwise exact.
 
 ## Flexbox
 
@@ -385,10 +368,8 @@ the table does NOT cover belongs here:
   a stylesheet begins — and it is still not the cascade's rule. The same shape as the entry below.
 - **A pseudo-element's own declarations are separated by VALUE, not by origin**, which is the same
   limitation seen from the other side. Its cascade carries the host's declarations too, so a
-  property is treated as the pseudo's when it differs from what the host's cascade says — and a
-  pseudo declaring exactly what its host declares therefore loses the declaration. `display` is
-  recovered from the rules instead, that being the property the two agree on for every block host;
-  everything else takes the heuristic.
+  property is treated as the pseudo's when it differs from what the host's cascade says — and where
+  the two agree, the stylesheet is asked whether a rule for the pseudo-element declares the property.
 - **A value nothing PARSES is a value nothing can report.** The audit that diffs what
   `StyleResolver` reads against what `UnsupportedCss` lists cannot see a syntax the resolver does
   not recognise — `calc()` was that case, falling through to the unparseable fallback with no
@@ -426,13 +407,13 @@ work rather than as tidying.
   `white-space-collapse: break-spaces`, `background-position` given four components,
   `caption-side: inline-start`, `text-justify: none` and `inter-character`, `filter`, `clip-path`,
   `shape-outside`, `zoom`, `text-emphasis`, `background-clip: text`, `text-underline-position`,
-  `font-variant-caps` and `font-variant-ligatures`, and — from the flex round — `flex-basis` given
-  `min-content`, `max-content` or `fit-content`. SIX more were dropped and are now recovered from
-  the stylesheet's own text by `CssSource`: `string-set`, `page`, a `content` value carrying
-  `string()`, a `::before`'s `display`, `flex: none`, and the CSS Box Alignment keywords —
-  `start`, `end`, `normal` and `space-evenly` — on `justify-content`, `align-items`,
-  `align-content` and `align-self`. The whole of `@page` except its margins goes the same
-  way — its `size`, its selector, and its margin box at-rules.
+  and — from the flex round — `flex-basis` given `min-content`, `max-content` or `fit-content`.
+  SEVEN more were dropped and are now recovered from the stylesheet's own text by `CssSource`:
+  `string-set`, `page`, `font-variant` given `none` or a kind of ligature, a `content` value
+  carrying `string()`, a `::before`'s `display`, `flex: none`, and the CSS Box Alignment keywords
+  — `start`, `end`, `normal` and `space-evenly` — on `justify-content`, `align-items`,
+  `align-content` and `align-self`. The whole of `@page` except its margins goes the same way —
+  its `size`, its selector, and its margin box at-rules.
 - **AngleSharp TRANSPOSES `gap`'s two values.** CSS writes the shorthand
   `gap: <row-gap> <column-gap>`; the cascade hands back the first value as `column-gap` and the
   second as `row-gap`, which is the picture rotated rather than a number out. It cannot be

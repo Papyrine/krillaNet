@@ -1,0 +1,29 @@
+.f { width: 190px; height: 42px; margin: 0 0 6px; background: #eeeeee; position: relative; }
+.f:nth-child(4n+2) { margin: -48px 0 6px 196px; }
+.f:nth-child(4n+3) { margin: -48px 0 6px 392px; }
+.f:nth-child(4n) { margin: -48px 0 6px 588px; }
+b { font-weight: normal; } b::before { content: counters(x, "."); background: #fc8; margin-right: 3px; }
+h4, h5 { margin: 0; display: inline-block; font-size: 16px; font-weight: normal; }
+#sib h4 { counter-reset: y; }  #sib h5::before { counter-increment: y; content: counter(y) "."; }
+#sibe h4 { counter-reset: y; }  #sibe h5 { counter-increment: y; } #sibe h5::before { content: counter(y) "."; }
+#auto b { counter-increment: x; }
+#autod i { counter-increment: x; }
+#twice .r { counter-reset: x 5; }
+#nest .r { counter-reset: x 5; }
+#deep .r { counter-reset: x 5; } #deep b { counter-increment: x; }
+#set .r { counter-set: x 5; } #set b { counter-increment: x; }
+#two .r { counter-reset: x 5; } #two b { counter-increment: x; }
+#bef i::before { counter-reset: x 7; content: "z"; } #bef b { counter-increment: x; }
+#befk i::before { counter-reset: x 7; content: "z"; } #befk b { counter-increment: x; }
+#befi i::before { counter-increment: x 2; content: counter(x); } #befi i::after { counter-increment: x; content: counter(x); }
+#aft i::after { counter-reset: x 7; content: "z"; } 
+#noc i::after { counter-reset: x 7; } 
+#img img { counter-increment: x 3; }
+#none i { display: none; counter-increment: x 3; } #none b { counter-increment: x; }
+#ol .r { counter-reset: x; } #ol .k { counter-increment: x; }
+#hid i { visibility: hidden; counter-increment: x 3; }
+#br br { counter-increment: x 3; }
+#abs i { position: absolute; right: 0; counter-increment: x 3; }
+#wbr wbr { counter-increment: x 3; }
+#svg svg { counter-increment: x 3; }
+#nesta .r { counter-reset: x 5; } #nesta b { counter-increment: x; }
