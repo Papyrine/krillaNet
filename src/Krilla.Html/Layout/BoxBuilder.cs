@@ -466,7 +466,7 @@ static class BoxBuilder
             // than through the general element path because an <img> never has children to build.
             if (sized.IsFloating)
             {
-                floats.Add(new(box, blocks.Count));
+                Float(box, blocks, inlines, floats);
                 return;
             }
 
@@ -1039,6 +1039,20 @@ static class BoxBuilder
     }
 
     /// <summary>
+    /// Records a float against the number of in-flow siblings already collected, which is where in the
+    /// flow it was declared and therefore how far down the page it starts.
+    /// </summary>
+    static void Float(LayoutBox box, List<LayoutBox> blocks, List<InlineItem> inlines, List<FloatChild> floats)
+    {
+        floats.Add(new(box, blocks.Count));
+
+        if (inlines.Count > 0)
+        {
+            inlines[^1].IsBeforeFloat = true;
+        }
+    }
+
+    /// <summary>
     /// Puts a finished box where its style has it: beside the flow, on the line, or among the blocks.
     /// </summary>
     static void Add(
@@ -1056,9 +1070,7 @@ static class BoxBuilder
 
         if (style.IsFloating)
         {
-            // Recorded against the number of in-flow siblings already collected, which is where in
-            // the flow the float was declared and therefore how far down the page it starts.
-            floats.Add(new(box, blocks.Count));
+            Float(box, blocks, inlines, floats);
             return;
         }
 
@@ -1577,6 +1589,9 @@ static class BoxBuilder
     /// </remarks>
     static void Columns(IElement element, ComputedStyle style, DocumentContext context)
     {
+        // HTML's own limit. Each of them is a column of the grid.
+        const int most = 1000;
+
         int span;
         if (int.TryParse(
                 element.GetAttribute("span"),
@@ -1585,7 +1600,7 @@ static class BoxBuilder
                 out var declared) &&
             declared > 0)
         {
-            span = declared;
+            span = Math.Min(declared, most);
         }
         else
         {

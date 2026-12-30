@@ -46,7 +46,9 @@ static class UnsupportedCss
     /// </remarks>
     static readonly (string Property, string[] NoOps, string Reason)[] ignored =
     [
-        ("font-variant", ["normal"], "the regular face is used"),
+        ("font-variant-caps", ["normal"], "the letters are drawn as they are written"),
+        ("font-variant-numeric", ["normal"], "the font's ordinary figures are used"),
+        ("font-feature-settings", ["normal"], "the font is used with its ordinary features"),
         ("font-stretch", ["normal"], "the regular face is used"),
         ("font-size-adjust", ["none"], "the face is used at its declared size"),
         ("font-kerning", ["auto", "normal"], "the text is shaped with the font's kerning"),

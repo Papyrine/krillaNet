@@ -32,12 +32,22 @@ sealed class TableGrid
     public required int ColumnCount { get; init; }
 
     /// <summary>
-    /// The table box itself, for the things that belong to the table rather than to the grid.
+    /// The width each column's <c>&lt;col&gt;</c> declares, which is <c>auto</c> where it has none.
+    /// </summary>
+    public required List<CssLength> Definitions { get; init; }
+
+    /// <summary>
+    /// How many of the grid's columns come before each one the document counts, and before the end.
     /// </summary>
     /// <remarks>
-    /// Its <see cref="LayoutBox.Columns"/> in particular: a <c>&lt;col&gt;</c> generates no box, so
-    /// its declared width lives on the table and the column algorithm reads it from here.
+    /// The two counts differ by the columns <see cref="Merge"/> leaves out, and a <c>&lt;col&gt;</c> is
+    /// numbered by the document's.
     /// </remarks>
+    public required int[] Before { get; init; }
+
+    /// <summary>
+    /// The table box itself, for the things that belong to the table rather than to the grid.
+    /// </summary>
     public required LayoutBox Table { get; init; }
 
     /// <summary>
@@ -102,6 +112,8 @@ sealed class TableGrid
             .SelectMany(_ => _.Rows)
             .ToList();
         var (cells, columns) = Place(rows);
+        var definitions = table.Columns.ToList();
+        var before = Merge(table, cells, definitions, Math.Max(columns, definitions.Count));
 
         return new()
         {
@@ -109,9 +121,75 @@ sealed class TableGrid
             Rows = rows,
             Cells = cells,
             Sections = sections,
-            ColumnCount = columns,
+            ColumnCount = before[^1],
+            Definitions = definitions,
+            Before = before,
             Table = table
         };
+    }
+
+    /// <summary>
+    /// Leaves out the columns that no cell starts in.
+    /// </summary>
+    /// <remarks>
+    /// A <c>colspan</c> can make more columns than there are cells to fill them, and <c>colspan="9"</c>
+    /// across a table of two columns is how a title row is often written. A browser gives such a column
+    /// no width and no <c>border-spacing</c>, as though the cells across it spanned one fewer. With a
+    /// width from a <c>&lt;col&gt;</c> it stays, beyond the last cell too, and in the fixed layout every
+    /// column does. <c>table/unstarted_columns</c> measures it.
+    /// </remarks>
+    /// <returns>The value of <see cref="Before"/>.</returns>
+    static int[] Merge(LayoutBox table, List<TableCell> cells, List<CssLength> definitions, int columns)
+    {
+        var isKept = new bool[columns];
+
+        foreach (var cell in cells)
+        {
+            isKept[cell.Column] = true;
+        }
+
+        var before = new int[columns + 1];
+        var isFixed = TableColumns.IsFixed(table);
+
+        for (var column = 0; column < columns; column++)
+        {
+            isKept[column] |=
+                isFixed ||
+                (column < definitions.Count && IsGiven(definitions[column]));
+            before[column + 1] = before[column] + (isKept[column] ? 1 : 0);
+        }
+
+        if (before[^1] == columns)
+        {
+            return before;
+        }
+
+        for (var index = 0; index < cells.Count; index++)
+        {
+            var cell = cells[index];
+            var first = before[cell.Column];
+
+            cells[index] = cell with
+            {
+                Column = first,
+                ColumnSpan = before[cell.Column + cell.ColumnSpan] - first
+            };
+        }
+
+        for (var column = definitions.Count - 1; column >= 0; column--)
+        {
+            if (!isKept[column])
+            {
+                definitions.RemoveAt(column);
+            }
+        }
+
+        return before;
+
+        // A width of nothing is as good as none.
+        static bool IsGiven(CssLength width) =>
+            !width.IsAuto &&
+            width is not {Kind: LengthKind.Absolute, Value: 0};
     }
 
     static TableSection Section(LayoutBox? group) =>
@@ -171,7 +249,7 @@ sealed class TableGrid
                     ? rows.Count - rowIndex
                     : Math.Min(declaredRowSpan, rows.Count - rowIndex);
 
-                cells.Add(new(box, rowIndex, column, Math.Max(1, rowSpan), columnSpan));
+                cells.Add(new(box, rowIndex, column, Math.Max(1, rowSpan), columnSpan, columnSpan));
 
                 for (var r = rowIndex; r < rowIndex + rowSpan; r++)
                 {

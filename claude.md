@@ -209,7 +209,7 @@ It records two independent measurements, and **asserts neither**:
 - **`reference.boxes.json`** — the browser's `getBoundingClientRect()` per element, against our box tree. Integer-exact, localising ("this paragraph is 14px low" is a defect report), and — the practical reason it leads — computable without the native library, so it works on a machine with no Rust toolchain.
 - **`reference_0001.png`** — pixels, via AbsoluteError and SSIM.
 
-**Box geometry currently sits at zero across all 284 scenarios, with nothing unmatched**, and 239
+**Box geometry currently sits at zero across all 298 scenarios, with nothing unmatched**, and 248
 read SSIM 1.0000. Several got there by finding a defect first, which is the argument for adding a
 scenario for anything the engine implements rather than only for what it implements well:
 `block/anonymous` found trailing inline content hoisted above a block sibling, `position/fixed`
@@ -230,9 +230,10 @@ colours meet on a mitre, `text/decoration_style`, `text/underline_offset` and th
 fractional position. Some are the browser's rather than this engine's: `table/cell_baseline`
 (0.9926), `table/cell_baseline_empty` (0.9872), `flex/min_height` (0.9992) and one row of
 `table/rowspan_heights` (0.9997), where Chromium's printer disagrees with its own layout; `page/tall_image`
-(0.9750), where its printer drops a margin the same layout keeps; and `block/background_repeat`
+(0.9750), where its printer drops a margin the same layout keeps; `image/faded` (0.9998), where it writes a
+picture between two pixels; and `block/background_repeat`
 (0.9842), where it blurs a spaced background's tile edges. A scenario reading SSIM 1.0000 is not necessarily
-pixel-identical. A hundred and sixty are identical outright, compared pixel by pixel. `AE` shows most of
+pixel-identical. A hundred and sixty-nine are identical outright, compared pixel by pixel. `AE` shows most of
 the others, but it is rounded, and leaves out a difference of a few dozen pixels.
 
 **The unmatched count is an assertion, not a statistic.** `BaselineHealthTests.EveryElementIsMeasured`
@@ -531,13 +532,30 @@ Three of these were found the same way: a scenario sat at SSIM ~0.93 while its b
   `text/line_fit` measures it.
 - **Text is kerned ACROSS an element boundary** where both sides are in one font, `<span>A</span>V` being as wide
   as `AV`. A margin, a border or a padding between them ends that, and so do a `vertical-align`, a box, a `<wbr>` and
-  another letter spacing. An empty element, a colour and a position do not. No ligature goes across.
-  `InlineLayout.Shaping` shapes everything that goes together as one. `text/element_kerning` measures it.
+  another letter spacing. An empty element, a colour and a position do not. A FLOAT between two letters ends it too,
+  and an absolute box does not, which `text/float_kerning` measures. `InlineLayout.Shaping` shapes everything that
+  goes together as one. `text/element_kerning` measures it.
+- **A LIGATURE goes across an element boundary as well.** The first element has all of its width and the second one
+  none. This said that no ligature does. Liberation has none for Latin text, and `fi` in it is two letters, so
+  nothing showed it. `Fonts/Ligatures.ttf` was made for this, by the script beside it, with one ligature of each
+  kind that CSS turns on and off.
+- **A line that ends inside a ligature draws its letters apart**, with `break-all`, a soft hyphen or a `<wbr>`.
+  `ShapedText.Kerning` has the difference in width and `InlineLayout.Parted` shapes what is left for the next line.
+  `text/ligature_breaks` measures both.
+- **`font-variant-ligatures` turns on and off three kinds that are on and two that are not**, and any
+  `letter-spacing` turns all five off, whatever was asked for. `ComputedStyle.Features` is what the shaper is told.
+  `font-variant: none` is dropped by AngleSharp and read from the stylesheet. `text/ligature_kinds` measures it.
 - **The last letter of a line is kerned with the space the line DROPS, but only where the width does not matter.**
   On a line aligned left it is. On one aligned any other way it is not, nor in an element with a background, a
   border, a shadow or a decoration. What decides is the element the letter is in, and where the space is in the next
   element the letter keeps its kerning always. A line that breaks without a space never kerns across the break.
   `text/line_end_kerning` and `text/line_end_widths` measure it.
+- **It keeps its kerning in two more cases.** One is where the padding after the space is what does not fit. The
+  other is where every letter back to the start is kerned with the next, `VA ` being one, since a browser shapes a
+  line's end again from the last place where that changes nothing. `inline/closing_edge_kerning` measures both.
+- **A justified line is stretched at every space, tab and NO-BREAK space**, and not at the white space that hangs off
+  its end, nor at a tab or a no-break space that is the last thing in the text. Under `pre-wrap` what hangs was
+  counted, so the last word stopped short. `text/justify_preserved` and `text/no_break_spaces` measure it.
 - **`line-height: normal` needs the font's metrics rounded to whole pixels *before* summing.** Liberation Sans at 16px gives 14.48 + 3.39 + 0.52, which is 18.4 unrounded but 14 + 3 + 1 = 18 the way a browser does it. Four tenths of a pixel per line is invisible on one line and a whole line of drift down a page. This is the one place the engine imitates a specific implementation rather than a specification — CSS defines `normal` as UA-defined, so there is no correct value to compute and agreeing with the reference browser is the useful choice.
 - **A page break can be needed where no line offers one.** `Paginator` breaks before a line that would straddle the boundary, but a block taller than the page contains no lines at all — so there is no candidate anywhere inside it, the break lands after the whole block, and everything between the page edge and the block's end is never drawn. `NextTop` falls back to breaking at the page edge for exactly that case.
 - **A page ends where the next one begins, not at the bottom of the paper.** `Paginator` moves a straddling line whole to the next page, so the last line on a page can end well short of the sheet. `PdfPainter.Paint` therefore takes `pageEnd` separately from the page box: painting down to the paper instead draws that line here clipped in half AND again overleaf in full.
@@ -1039,6 +1057,10 @@ Like list markers, almost none of this is specified in usable detail. CSS 2.1 §
 - **It does not while the table is only being MEASURED for a cell or a flex container round it**, or a
   column of 100% would make every table outside as wide as the page. `table/percent_columns_inside`
   measures it.
+- **A column that no cell STARTS in is no column**, in the automatic layout: it has no width and no gap beside it.
+  It got a share of both. A `<col>` with a width makes it one, even past the last cell, and a `<col>` with none or
+  `0` does not. A width on a cell that goes across such a column is not the width of the one that is left.
+  `TableGrid.Merge` takes them out and `table/unstarted_columns` measures it. In the fixed layout all are columns.
 - **A colspan shortfall is shared by those same rules.** For columns with no width of their own the first is proportional to content. Sharing a wide spanning cell's extra width equally puts it into columns that had almost nothing in them.
 - **A rowspan shortfall goes to the first of these that there are**: the rows after its first that another
   spanning cell starts in, equally; the rows with some height that declared none, in proportion to it; the
@@ -1356,6 +1378,10 @@ cannot express, each of which is about something NOT being repeated.
 - **A box with opacity below 1 leaves its parent's phases and paints with the positioned content.** So a faded box written FIRST covers an opaque sibling written after it. Document order gives the opposite answer and looks entirely reasonable until it is rendered — `block/opacity`'s last row is the one that tells them apart.
 - **`PaintContext` recurses only for a box that establishes a context.** A positioned box's own positioned descendants are already flattened to the page by the walk that found it, so recursing there paints every one of them twice. That is how this first ran, and the four `position/` and `page/absolute_break` scenarios reported it at once.
 - **`Hoist` must not descend INTO a stacking context.** Whatever is positioned inside a faded box belongs to that box's group; flattening it to the page paints it at full strength beside its faded siblings.
+- **A faded PICTURE that starts between two units of the browser's PDF is a pixel out in the browser's.** Its file has
+  300 units to the inch. It puts the group on a whole one and leaves the rest on the picture in it, and PDFium then
+  draws that a pixel too large and cuts it off at the group. Moving the rest to the group, in the browser's own
+  file, gives this engine's page exactly. `image/faded` measures it. The size of the group has nothing to do with it.
 - **A float or an inline-block carrying opacity is hoisted like any other box**, and paints over whatever comes after it. It was faded in its own phase, which looks the same until something overlaps it.
 
 ## Traps in decorations, sizing keywords and borders
@@ -1517,8 +1543,9 @@ Five properties that were read and not honoured, each measured out of Chrome bef
 - **`text-transform: capitalize` does not capitalise after an apostrophe or a digit.** `page-break o'clock 3rd (bracketed) "quoted"` becomes `Page-Break O'clock 3rd (Bracketed) "Quoted"`. The obvious rule — a word starts after any non-letter — gives `O'Clock` and `3Rd` and is wrong in two cases out of five. The rule that reproduces Chrome is per preceding character: a letter starts a word unless what precedes it is a letter, a digit, or an apostrophe.
 - **Casing is applied after white-space processing and before shaping.** It changes the advances, so it cannot be a painting concern — upper-casing makes a line half again as wide and wraps a paragraph a line earlier.
 - **`letter-spacing` counts after the LAST character too.** Seven characters at 3px are 21px wider, not 18px. Only a shrink-wrapped box can show this, which is why every row in `text/letter_spacing` is an inline-block.
-- **`letter-spacing` is per CHARACTER, not per glyph, and the ligature survives.** `office` with 3px is 18px wider — six characters — while the `ffi` stays one glyph and the base width is unchanged. Per glyph is the reading a shaper invites and gives 12px. The extra advance is attributed to the glyph covering the characters it is owed to, which keeps the painted width equal to the measured one however the shaper grouped the text.
+- **`letter-spacing` is per CHARACTER, not per glyph.** The extra advance is attributed to the glyph covering the characters it is owed to, which keeps the painted width equal to the measured one however the shaper grouped the text. This said that a ligature survives it, which was read off `office` in a face with no ligatures. None does.
 - **`word-spacing` is per SPACE, not per word.** Three words and two spaces at 10px gain 20px, not 30px. `text/word_spacing`'s one-word row is what makes the two readings distinguishable, since they otherwise differ by one increment everywhere and both look plausible.
+- **`word-spacing` is on a no-break space too**, and tab stops are as far apart as so many spaces with both spacings on them.
 - **Both spacings belong inside `ShapedText`.** They change the answer to every question it exists to answer, and adding them afterwards at some call sites and not others is the shape that bug takes.
 
 ## Traps in line breaking
@@ -1558,7 +1585,17 @@ the exceptions a careful reading of the specification suggests turn out not to e
   the `<i>`, whatever padding stands between them. A space after an opening tag at the start of a line
   goes, and so does one before a closing tag at the end. `inline/edge_spaces` measures it.
 - **A PRESERVED space at the end of a line stays.** It counts towards the width and is aligned with the
-  text. Where the line wraps at it, it hangs off the end instead.
+  text. Where the line wraps at it, it hangs off the end instead. All of the white space there does, tabs
+  included, whichever elements it is in. `text/hanging_spaces` measures it.
+- **What closes an element stays on the line with what is before it.** After a space the word is fitted WITHOUT
+  the padding, the space goes, and the padding is kept, room or not. The line broke in front of it. After a dash,
+  a `<wbr>` or a picture the padding is part of what has to fit. For the least width of a box it counts with the
+  word before the space. `inline/closing_edges` and `inline/closing_edge_widths` measure it.
+- **So does an element with padding and nothing in it**, unless it is inside one that goes down.
+- **An opening edge followed by its own space has two places to break**: before the edge, where what comes before
+  fits and the edge does not, and otherwise at the space.
+- **A space inside `nowrap` is no opportunity for the text after it**, though that text wraps. A dash is.
+  `inline/nowrap_edges` measures it.
 - **A space that will be dropped is not part of an unbreakable run**, or of what a box asks for, even
   under `nowrap`. Counted, `cd ef ` in a box sized by it did not fit its own box and wrapped.
 - **A change of FACE inside a word is not a break opportunity either.** Coverage-driven fallback
@@ -1625,6 +1662,9 @@ they came from, which is the point the section below about measurement makes.
   `TokenKind.Empty` carries it and `inline/empty_elements` measures it.
 - **An outline on an empty inline element is a ring round that rectangle.** So is one round a space that is gone, or
   round nothing but a `<br>`. Where there is no line there is none. `inline/empty_outline` measures it.
+- **An element with no WORDS on a line is painted where it stands among them**, and not before them all. The
+  background of what comes next covers the part of an italic letter that hangs over it. `inline/overhang`
+  measures it.
 - **An edge of no width says nothing about how TALL an element is.** One with a border above or below only has two of
   those, so `BoxDump` takes the height from the text as well.
 - **Ancestors are reachable without extra bookkeeping, because a selector path is its own ancestry.**
@@ -1885,6 +1925,11 @@ and pixel-identical to Chrome.
   probe rather than assumed: a box fitting three tiles with NO gap renders crisply, and the same box
   with a 4px gap at integer positions does not — so the trigger is the spacing putting the paint on
   a different code path, not a fractional position.
+- **On an INLINE element the picture is placed in all of its lines laid end to end**, as a gradient is, so one that
+  does not repeat is on the first line only. It was not painted. `inline/background_picture` measures it.
+- **What a browser writes for a picture that is cut or repeated can be a pixel off**, and that is where the
+  differences left are. It cuts the shown part out of the picture with a fraction of a pixel, and draws the last row
+  of one on past its end where a single row of tiles is needed.
 - **`object-position` is the same rule as `background-position`**, and it has to apply AFTER
   `object-fit`: under `cover` the slack goes negative and the offset chooses which band of the image
   survives the clip.
@@ -2132,7 +2177,8 @@ and its serialisation had to be worked around, and all were found by measuring.
   left over. Sharing it evenly leaves them identical.
 - **A `<col>` has a rectangle a browser reports** — its column's extent by the height of the row area
   — so it has to be reported here too, or every column definition counts as an element this engine did
-  not produce.
+  not produce. One whose column has no width has no height, and is where the column before it ends. One past the
+  last column is at the corner of its `<colgroup>` or of the table.
 
 ## Traps in SVG
 
@@ -2337,7 +2383,7 @@ The other thing the audit cannot see is a syntax the resolver does not PARSE. `c
 
 The presentational attributes left the table wholesale, which is the largest single removal it has had: `<table width>`, `cellpadding`, `cellspacing`, `border`, `bgcolor`, `align`, `valign`, `nowrap`, `<hr>`'s four, `<font>`'s three, `<img align/border/hspace/vspace>` and `type` on both kinds of list are all mapped onto CSS now — by AngleSharp.Css itself since 1.6, with `PresentationalHints` supplying what its mapping refuses and correcting the bordered table and the paragraph `align` it gets wrong. What is left in `UnsupportedAttributes` reaches no property at all — `rules` and `frame` on a table, and body's three link colours — and `PresentationalHints` reports a colour only the legacy parse reads, `<table align="middle">`, and a list `type` that belongs to the other kind of list. A value that names nothing is no longer reported: Chrome ignores each one as this does, which makes the report a false positive.
 
-Still reported rather than implemented: `column-count` and `column-width`, `writing-mode`, `direction`, `unicode-bidi`, `font-variant`, `font-stretch`, `font-size-adjust`, `font-kerning`, `text-justify`, `line-break`, `text-wrap: balance` and `pretty`, `white-space-collapse: preserve-spaces`, `mix-blend-mode` and `background-blend-mode`, `isolation`, `background-attachment`, `border-image-source`, `mask-image`, `content-visibility`, `initial-letter`, `perspective` and `transform-style`, a wavy text decoration, `word-break: keep-all`, a blurred or spread shadow, automatic hyphenation, a `position: fixed` box with neither `top` nor `bottom` given, `visibility: collapse` on a table row, an unrecognised `list-style-type`, an unresolved `list-style-image`, a `content` value that names something unreadable, a named `@page` selector, and a rounded corner on a DASHED, DOTTED or DOUBLE border.
+Still reported rather than implemented: `column-count` and `column-width`, `writing-mode`, `direction`, `unicode-bidi`, `font-variant-caps`, `font-variant-numeric`, `font-feature-settings`, `font-stretch`, `font-size-adjust`, `font-kerning`, `text-justify`, `line-break`, `text-wrap: balance` and `pretty`, `white-space-collapse: preserve-spaces`, `mix-blend-mode` and `background-blend-mode`, `isolation`, `background-attachment`, `border-image-source`, `mask-image`, `content-visibility`, `initial-letter`, `perspective` and `transform-style`, a wavy text decoration, `word-break: keep-all`, a blurred or spread shadow, automatic hyphenation, a `position: fixed` box with neither `top` nor `bottom` given, `visibility: collapse` on a table row, an unrecognised `list-style-type`, an unresolved `list-style-image`, a `content` value that names something unreadable, a named `@page` selector, and a rounded corner on a DASHED, DOTTED or DOUBLE border.
 
 The INNER corner of a rounded inline element whose border edges disagree about a colour used to end that list, having narrowed onto it from the whole corner. It is gone too: the edges that cannot be drawn as one ring are drawn as one mitre sector each, cut to that same ring, and `inline/border_radius` reads SSIM 1.0000 and reports nothing. `white-space: break-spaces` came off the list the other way — not implemented, but found to be unreachable: AngleSharp drops it from both the shorthand and the longhand, so nothing can see it to report it.
 

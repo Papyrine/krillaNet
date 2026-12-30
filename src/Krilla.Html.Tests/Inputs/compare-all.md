@@ -1,4 +1,4 @@
-# All scenarios (284)
+# All scenarios (298)
 
 The browser reference (left) beside the page Krilla.Html produced (right). `AE` is the fraction of pixels that differ and `SSIM` is structural similarity; neither is asserted. The worst offset is the largest positional disagreement in CSS pixels between the rendered element geometry and the browser's, and is the number to watch — it reaches zero exactly when the layout is right.
 
@@ -112,6 +112,7 @@ The browser reference (left) beside the page Krilla.Html produced (right). `AE` 
 - [float/trailing](#float-trailing)
 - [image/block_centred](#image-block_centred)
 - [image/data_uri](#image-data_uri)
+- [image/faded](#image-faded)
 - [image/inline_flow](#image-inline_flow)
 - [image/inline_surround](#image-inline_surround)
 - [image/inline_svg](#image-inline_svg)
@@ -129,7 +130,11 @@ The browser reference (left) beside the page Krilla.Html produced (right). `AE` 
 - [image/svg_fit](#image-svg_fit)
 - [image/svg_sizes](#image-svg_sizes)
 - [inline/backgrounds](#inline-backgrounds)
+- [inline/background_picture](#inline-background_picture)
 - [inline/border_radius](#inline-border_radius)
+- [inline/closing_edges](#inline-closing_edges)
+- [inline/closing_edge_kerning](#inline-closing_edge_kerning)
+- [inline/closing_edge_widths](#inline-closing_edge_widths)
 - [inline/edge_spaces](#inline-edge_spaces)
 - [inline/empty_elements](#inline-empty_elements)
 - [inline/empty_outline](#inline-empty_outline)
@@ -150,8 +155,10 @@ The browser reference (left) beside the page Krilla.Html produced (right). `AE` 
 - [inline/line_height_normal](#inline-line_height_normal)
 - [inline/nested_inline](#inline-nested_inline)
 - [inline/nowrap](#inline-nowrap)
+- [inline/nowrap_edges](#inline-nowrap_edges)
 - [inline/outline](#inline-outline)
 - [inline/outline_content](#inline-outline_content)
+- [inline/overhang](#inline-overhang)
 - [inline/padded](#inline-padded)
 - [inline/relative](#inline-relative)
 - [inline/relative_absolute](#inline-relative_absolute)
@@ -251,6 +258,7 @@ The browser reference (left) beside the page Krilla.Html produced (right). `AE` 
 - [table/spacing_borders](#table-spacing_borders)
 - [table/spans](#table-spans)
 - [table/stray_cells](#table-stray_cells)
+- [table/unstarted_columns](#table-unstarted_columns)
 - [text/align_last](#text-align_last)
 - [text/break_all_words](#text-break_all_words)
 - [text/decorations](#text-decorations)
@@ -260,13 +268,19 @@ The browser reference (left) beside the page Krilla.Html produced (right). `AE` 
 - [text/decoration_style](#text-decoration_style)
 - [text/element_kerning](#text-element_kerning)
 - [text/ex_ch](#text-ex_ch)
+- [text/float_kerning](#text-float_kerning)
 - [text/font_size_keywords](#text-font_size_keywords)
+- [text/hanging_spaces](#text-hanging_spaces)
+- [text/justify_preserved](#text-justify_preserved)
 - [text/kerning](#text-kerning)
 - [text/letter_spacing](#text-letter_spacing)
 - [text/ligatures](#text-ligatures)
+- [text/ligature_breaks](#text-ligature_breaks)
+- [text/ligature_kinds](#text-ligature_kinds)
 - [text/line_end_kerning](#text-line_end_kerning)
 - [text/line_end_widths](#text-line_end_widths)
 - [text/line_fit](#text-line_fit)
+- [text/no_break_spaces](#text-no_break_spaces)
 - [text/piece_runs](#text-piece_runs)
 - [text/piece_widths](#text-piece_widths)
 - [text/soft_hyphen](#text-soft_hyphen)
@@ -3907,6 +3921,29 @@ is otherwise identical to a file source, so this measures the decoding path rath
 | <img src="image/data_uri/reference_0001.png" width="480"> | <img src="image/data_uri/result%23page_0001.verified.png" width="480"> |
 
 
+## image/faded
+
+# A picture with `opacity`, between two pixels
+
+**`#between`** is 7px across and 5px down, where no edge of the picture is on a whole unit of the browser's PDF,
+which has 300 to the inch. The pixels that differ are the browser's.
+
+It puts the group that is faded on a whole unit, and what is left over goes on the picture inside the group.
+PDFium then draws the picture one pixel larger, and its right and top edges are cut off by the group. Moving
+that rest from the picture to the group, in the browser's own file and with nothing else changed, gives
+exactly the page this engine draws. The size of the group makes no difference.
+
+**`#nearly`** has an opacity of `.999` and is the same. **`#whole`** is at the corner of the page and has nothing
+left over, and **`#opaque`** has no group.
+
+**Boxes**: 10 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0002 · SSIM 0.9998** |
+| <img src="image/faded/reference_0001.png" width="480"> | <img src="image/faded/result%23page_0001.verified.png" width="480"> |
+
+
 ## image/inline_flow
 
 An image is an atomic inline: it flows on the line like a word, breaks before or after but never
@@ -4446,6 +4483,40 @@ paragraph edge in `#leading`.
 | <img src="inline/backgrounds/reference_0001.png" width="480"> | <img src="inline/backgrounds/result%23page_0001.verified.png" width="480"> |
 
 
+## inline/background_picture
+
+# A background picture on an inline element
+
+It was not painted. It is placed in all the lines of the element laid end to end, the way a gradient is, so
+each line shows its own part.
+
+- **`#once` to `#wrapright`** do not repeat. The picture is on the first line only, or on the last one where
+  it is placed at the right.
+- **`#size` to `#contain`** are the sizes.
+- **`#pad` to `#borderonce`**, **`#clip`** and **`#origin`** have padding and a border, and say what the picture
+  is placed in and cut by. **`#radius`** cuts its corners.
+- **`#colour`** has a colour under it, and **`#nested`** another background over it.
+- **`#icon`** and **`#wrapicon`** are the usual case, a small picture beside the text.
+- **`#wrapsurround`** has a border that is open where the line breaks.
+- **`#repx` to `#round`** are the other ways to repeat.
+
+The pixels that differ are how the browser writes the picture in its PDF, and a block has the same ones:
+
+- **`#right`** and **`#cover`** show part of the picture. The browser cuts that part out of it with a fraction of
+  a pixel, which moves one column or row.
+- **`#contain`** and **`#repx`** need a single row of the picture, and the browser draws its last row of pixels
+  on past the end.
+- **`#round`** is scaled twice, first as a picture and then as a pattern.
+- **`#border`**, **`#radius`** and **`#image`** are up to 8 levels out along an edge.
+
+**Boxes**: 95 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0012 · SSIM 0.9997** |
+| <img src="inline/background_picture/reference_0001.png" width="480"> | <img src="inline/background_picture/result%23page_0001.verified.png" width="480"> |
+
+
 ## inline/border_radius
 
 # inline/border_radius
@@ -4505,6 +4576,84 @@ the background of one run then covered the part of a letter that hung over from 
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0010 · SSIM 1.0000** |
 | <img src="inline/border_radius/reference_0001.png" width="480"> | <img src="inline/border_radius/result%23page_0001.verified.png" width="480"> |
+
+
+## inline/closing_edges
+
+# The end of an element where a line breaks
+
+An element's closing padding, border and margin stay on the line with what is before them. The line
+broke in front of them, so the padding of `<span>xx A </span>` was drawn at the start of the next one.
+
+- **`#fits` to `#margin`** have a space before the closing edge. The word is fitted without the edge and
+  the space goes, so the edge can stick out of the box.
+- **`#nested` to `#opentight`** have two elements ending together, a space on both sides of the edge, on the
+  outside only, and another element after it.
+- **`#only` to `#onlyfit`** and **`#spaceonly` to `#spaceonlytight`** are padded elements with only a space in
+  them.
+- **`#nowrapin` to `#wrapin`** have `white-space: nowrap` inside and outside.
+- **`#pre` and `#prethree`** are `pre-wrap`, where the spaces stay and hang off the end.
+- **`#right` to `#two`** are aligned lines, and lines that go on with a picture, a box, a `<br>`, an empty
+  element, or nothing.
+- **`#fit` to `#cellboth`** are sized by their content. The closing edge counts with the word before it.
+- **`#dash`**, **`#wbr`** and **`#imageclosed`** have no space. The edge is part of the word there, and all of
+  it goes down.
+- **`#hollow` to `#hollowwithinfits`** have an element with padding and nothing in it. It stays on the line,
+  room or not, unless it is inside another that goes down.
+- **`#breakin`** and **`#breakbefore`** have a `<br>` in front of the edge and in front of the element.
+- **`#breakall`** and **`#breakalllong`** can be cut anywhere.
+
+**Boxes**: 224 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="inline/closing_edges/reference_0001.png" width="480"> | <img src="inline/closing_edges/result%23page_0001.verified.png" width="480"> |
+
+
+## inline/closing_edge_kerning
+
+# Kerning with a space before a closing edge
+
+An `A` is kerned with the space after it. Where a line ends at the space the letter is as wide as it is by
+itself, if anything goes by that width. There are two exceptions:
+
+- **`#padded` to `#inner`** and **`#innerlong` to `#innerlongfits`** have padding after the space. Where the
+  padding is what does not fit, the letter keeps its kerning.
+- **`#throughout`** and **`#throughouttight`** are `VA `, in which every letter is kerned with the next one. A
+  browser shapes the end of a line again from the last place where that changes nothing. There is none
+  here, so it stays as it is. **`#notall`** has such a place.
+
+The others have the space in the next element, in the middle of a text, and under an underline.
+
+**Boxes**: 92 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="inline/closing_edge_kerning/reference_0001.png" width="480"> | <img src="inline/closing_edge_kerning/result%23page_0001.verified.png" width="480"> |
+
+
+## inline/closing_edge_widths
+
+# Where each line stops fitting
+
+The arrangements of `inline/closing_edges` at eight or four widths each, on both sides of every width at
+which something moves. The number in the name is the width.
+
+- **`#space*`** ends with a space inside the padding, **`#dash*`** with a dash, **`#open*`** starts with a
+  space, and **`#nested*`** has two paddings to close.
+- **`#both*`** has a space on each side of the opening edge, **`#hollow*`** an empty element after the space,
+  **`#two*`** two elements side by side, and **`#each*`** spaces on every side.
+- **`#nowrap*`** goes on with text that does not wrap, and **`#wbr*`** and **`#image*`** end with those.
+- **`#centre*`** is centred.
+
+**Boxes**: 226 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="inline/closing_edge_widths/reference_0001.png" width="480"> | <img src="inline/closing_edge_widths/result%23page_0001.verified.png" width="480"> |
 
 
 ## inline/edge_spaces
@@ -5018,6 +5167,26 @@ meant to hold.
 | <img src="inline/nowrap/reference_0001.png" width="480"> | <img src="inline/nowrap/result%23page_0001.verified.png" width="480"> |
 
 
+## inline/nowrap_edges
+
+# Text that does not wrap, beside text that does
+
+A space inside `white-space: nowrap` is no place to break, even where what follows it can wrap. A dash is
+one, at the end of such an element and in front of it.
+
+- **`#space` to `#both`** have the space inside, outside, and on both sides.
+- **`#paddedboth` to `#paddeddash`** have padding too.
+- **`#leading` to `#leadingboth`** start with the space.
+- **`#two` to `#thenholds`** have two elements, one or both of which do not wrap.
+
+**Boxes**: 55 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="inline/nowrap_edges/reference_0001.png" width="480"> | <img src="inline/nowrap_edges/result%23page_0001.verified.png" width="480"> |
+
+
 ## inline/outline
 
 # An outline on an inline element
@@ -5081,6 +5250,23 @@ in text drawn twice in one place (`#ibover`) and 12 on the edge of an image betw
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0002 · SSIM 1.0000** |
 | <img src="inline/outline_content/reference_0001.png" width="480"> | <img src="inline/outline_content/result%23page_0001.verified.png" width="480"> |
+
+
+## inline/overhang
+
+# A letter that hangs over the next element
+
+An italic letter reaches past its own width. The background of the element after it covers that part, and
+the element's own background does not cover its own letters.
+
+**`#empty`** has padding and no words, and its background was painted before all of the words on the line.
+
+**Boxes**: 70 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="inline/overhang/reference_0001.png" width="480"> | <img src="inline/overhang/result%23page_0001.verified.png" width="480"> |
 
 
 ## inline/padded
@@ -8273,6 +8459,34 @@ anonymous table round each run of such parts, and it is as wide as its content.
 | <img src="table/stray_cells/reference_0001.png" width="480"> | <img src="table/stray_cells/result%23page_0001.verified.png" width="480"> |
 
 
+## table/unstarted_columns
+
+# Columns that no cell starts in
+
+A column that cells only go across is not a column in the automatic layout. It has no width, and the
+gap beside it goes too.
+
+- **`#all` to `#widthcrossed`** have such columns first, second, third and in pairs, with a width on the table
+  and without.
+- **`#spacing` to `#collapsepairs`** have wide gaps, and rules in place of gaps.
+- **`#fixed` to `#fixedcell`** and **`#colfix`**, **`#colfixw`** and **`#fixedover`** are the fixed layout, where all of
+  them are columns.
+- **`#col` to `#colpercent`**, **`#colmany`** and **`#colpct` to `#groupwidth`** have `<col>`s. One with a width is a
+  column even where there is no cell. One that says nothing, or `0`, is not.
+- **`#cellwidth`**, **`#pinned`** and **`#percentspan`** have a width on a cell that goes across. It does not
+  become the width of the one column that is left.
+- **`#over` to `#overspacing`** have a cell that goes further than the table does.
+- **`#none` and `#norow`** have a `<col>` and no cells, and a `<col>` and an empty row.
+- **`#midzero` to `#captioned`** are about where a browser says a `<col>` is that has no column.
+
+**Boxes**: 490 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="table/unstarted_columns/reference_0001.png" width="480"> | <img src="table/unstarted_columns/result%23page_0001.verified.png" width="480"> |
+
+
 ## text/align_last
 
 # text/align_last
@@ -8582,6 +8796,29 @@ is handed the parent's font rather than one built from a size it is still comput
 | <img src="text/ex_ch/reference_0001.png" width="480"> | <img src="text/ex_ch/result%23page_0001.verified.png" width="480"> |
 
 
+## text/float_kerning
+
+# A float inside a word
+
+`AVA` is kerned, and with a float between two of the letters those two are not. Nor do they make a
+ligature.
+
+- **`#left`** to **`#right`** and **`#inspan` to `#inspanfirst`** have the float in the word and in an element in it.
+- **`#absolute`**, **`#absolutebox`** and **`#absoluteinspan`** have an absolute box instead, which changes
+  nothing. Neither does anything in **`#gone`** to **`#comment`**.
+- **`#narrow`**, **`#nowidth`** and **`#beforespace`** have it where nothing is kerned, with no width, and before a
+  space.
+
+The letters that differ are a third of a pixel to the left, for the reason `text/justify_preserved` gives.
+
+**Boxes**: 53 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0012 · SSIM 0.9999** |
+| <img src="text/float_kerning/reference_0001.png" width="480"> | <img src="text/float_kerning/result%23page_0001.verified.png" width="480"> |
+
+
 ## text/font_size_keywords
 
 # text/font_size_keywords
@@ -8622,6 +8859,54 @@ inherited size.
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
 | <img src="text/font_size_keywords/reference_0001.png" width="480"> | <img src="text/font_size_keywords/result%23page_0001.verified.png" width="480"> |
+
+
+## text/hanging_spaces
+
+# Preserved spaces at the end of a line
+
+Under `pre-wrap` the white space at which a line wraps hangs off its end, whichever elements it is in, and
+the line is aligned without it. Padding there is still part of the line.
+
+- **`#right` to `#left`** have two spaces before a closing edge, and **`#twicer` to `#twicel`** have more in the
+  next element.
+- **`#glued` to `#hollow`** have the edge between the spaces, before them, and round nothing else.
+- **`#forcedr`**, **`#forcedj`** and **`#breakr` to `#longc`** end at a line break instead, and **`#endr`** at the
+  end of the text. The spaces count towards the width there.
+- **`#opentight` to `#onlyfits`** have an element that starts with the space.
+- **`#tabwraps` to `#tabbreak`** end with a tab, which hangs too.
+
+**Boxes**: 113 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="text/hanging_spaces/reference_0001.png" width="480"> | <img src="text/hanging_spaces/result%23page_0001.verified.png" width="480"> |
+
+
+## text/justify_preserved
+
+# Justified text that keeps its spaces
+
+With `pre-wrap` the spaces at the end of the line were counted as places to stretch, so the last word
+stopped short of the edge.
+
+- **`#one` to `#newlinespaces`** have one, two and three spaces between words, and a line break in the text.
+- **`#tab` to `#tabcollapsed`** and **`#tabstretched` to `#tabbreak`** have tabs. A tab is a place to stretch, but
+  not where it is the last thing in the text.
+- **`#span` to `#spanspaces`** and **`#preservedin`** to **`#collapsedin`** have an element with the spaces in it.
+- **`#ends` to `#longj`** are last lines that are justified too.
+- **`#letters`** and **`#words`** have spacing of their own.
+
+The letters that differ are a third of a pixel to the left, in eight rows. PDFium cuts the widths of the
+letters down to whole thousandths of an em, which moves each of those by a hundredth of a pixel or two.
+
+**Boxes**: 121 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0010 · SSIM 0.9998** |
+| <img src="text/justify_preserved/reference_0001.png" width="480"> | <img src="text/justify_preserved/result%23page_0001.verified.png" width="480"> |
 
 
 ## text/kerning
@@ -8690,17 +8975,13 @@ lets this scenario ask the two questions that a full-width paragraph could not a
 back 21px wider, not 18px. So yes, and a shrink-wrapped box carries the spacing past its final
 glyph. This is the measurement that decides it and it is invisible in flowing text.
 
-**Is it per character or per glyph?** `office` with 3px comes back 18px wider — six characters —
-even though the `ffi` is drawn as one ligature glyph. Per character, and the ligature SURVIVES: the
-base width is unchanged at 37.95px either way. A shaper invites the other reading, since what it
-hands back is glyphs, and per glyph would be 12px on four glyphs. `#ligature` and `#ligature-spaced`
-are the pair that tells them apart, and the corpus can only ask because text is shaped rather than
-summed.
+**Is it per character or per glyph?** `#ligature` and `#ligature-spaced` were written to ask, and
+cannot: this font has no `ffi`, so `office` is six glyphs for six characters and 18px wider either
+way. `text/ligature_kinds` has a font with ligatures in it, and any `letter-spacing` turns them off.
 
-The implementation follows from that: the extra advance is attributed to the glyph covering the
-characters it is owed to, so a ligature glyph carries three characters' worth. That keeps the run's
-painted width equal to its measured one however the shaper happened to group the text — the two
-being computed separately is exactly how a renderer ends up drawing something other than what it
+The extra advance is attributed to the glyph covering the characters it is owed to. That keeps the
+run's painted width equal to its measured one however the shaper happened to group the text — the
+two being computed separately is exactly how a renderer ends up drawing something other than what it
 laid out.
 
 `#spaced` shows the spacing applies to the space character too: `two words` is nine characters and
@@ -8711,7 +8992,7 @@ gains 27px, not 24px.
 Geometry is exact and pixels read SSIM 0.9999.
 
 What to look at: the width of `#wide` against `#normal`. An 18px difference rather than 21px is the
-trailing character being dropped; `#ligature-spaced` at 49.95px is spacing applied per glyph.
+trailing character being dropped.
 
 **Boxes**: 8 matched, worst offset 0.00px, worst size 0.00px.
 
@@ -8723,12 +9004,9 @@ trailing character being dropped; `#ligature-spaced` at 49.95px is spacing appli
 
 ## text/ligatures
 
-Ligatures, where shaping changes the glyph count rather than only the spacing: fi and fl become a
-single glyph, so the text measures narrower than its characters would suggest.
-
-The cluster mapping matters here as much as the width. A ligature covers several characters with
-one glyph, so its text range spans them all — get that wrong and the PDF's text extraction returns
-the wrong characters for the run even though the page looks right.
+Words that have ligatures in most fonts, at two sizes. This font has none for Latin text, so `fi` is
+two letters here and what is measured is their kerning. `text/ligature_kinds` and
+`text/ligature_breaks` have a font with ligatures in it.
 
 **Residual**: SSIM 0.9982, the same cause `text/kerning` writes up in full — PDFium truncates the
 fractional `/W` glyph widths krilla writes, so a run drifts left by up to a thousandth of an em per
@@ -8741,6 +9019,55 @@ is proportional to the font size.
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0099 · SSIM 0.9982** |
 | <img src="text/ligatures/reference_0001.png" width="480"> | <img src="text/ligatures/result%23page_0001.verified.png" width="480"> |
+
+
+## text/ligature_breaks
+
+# A line or an element that ends inside a ligature
+
+The font is the one in `text/ligature_kinds`, in which `f` and `i` make one frame.
+
+- **`#all8` to `#all36`** and **`#word8` to `#word36`** are `fififi` in boxes too narrow for it, cut by `break-all`
+  and by `break-word`. A cut between the two letters of a pair draws both by themselves.
+- **`#none20` and `#none28`** have no ligatures to cut, and **`#apart28` to `#after40`** have other letters round
+  them.
+- **`#across` to `#coloured`** have the `i` in an element of its own. The two are still joined, whatever the
+  colour and the position. All of the width is the first element's, and the second one is there with none.
+  With padding between them, or other ligatures asked for in **`#differs`**, they are not joined.
+- **`#softall` to `#wbr28`** have a soft hyphen or a `<wbr>` between them.
+
+**Boxes**: 79 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="text/ligature_breaks/reference_0001.png" width="480"> | <img src="text/ligature_breaks/result%23page_0001.verified.png" width="480"> |
+
+
+## text/ligature_kinds
+
+# Which ligatures are used
+
+`font-variant-ligatures` was not read. The font is one made for this, `Fonts/ligatures.py`, with one ligature
+of each kind. `fi` is a common one, `oe` depends on what is round it, `ab` is an `a` that changes before a
+`b`, `ct` is discretionary and `sl` historical. A letter is a block 8px wide, and two that are joined are a
+frame of 11px.
+
+- **`#plain` to `#shortcommon`** are the values, in the property and in the `font-variant` shorthand. The first
+  three kinds are used when nothing is said, and `none` turns all of them off.
+- **`#sheet`** has the shorthand in a rule, and **`#inherited`** and **`#back`** take it from outside.
+- **`#wide` to `#zero`** have `letter-spacing`, which turns everything off, what was asked for included.
+  `word-spacing`, in **`#words`**, turns nothing off.
+- **`#wraps` to `#justify`** go by the width.
+- **`#soft`** has a soft hyphen and a `<wbr>` inside a ligature, which stays.
+- **`#before`** is generated content.
+
+**Boxes**: 65 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="text/ligature_kinds/reference_0001.png" width="480"> | <img src="text/ligature_kinds/result%23page_0001.verified.png" width="480"> |
 
 
 ## text/line_end_kerning
@@ -8815,6 +9142,31 @@ padding, `break-all`, `break-word`, letter spacing, floats, an indent, preserved
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
 | <img src="text/line_fit/reference_0001.png" width="480"> | <img src="text/line_fit/result%23page_0001.verified.png" width="480"> |
+
+
+## text/no_break_spaces
+
+# No-break spaces
+
+A line cannot be broken at one. Otherwise it is a space: a justified line is stretched there, and
+`word-spacing` applies. Neither happened.
+
+- **`#middle` to `#afterelement`** and **`#elements` to `#elementround`** are justified, with one in the text, and
+  between and inside elements.
+- **`#end`**, **`#endempty`** and **`#endofline`** have one at the end. The last thing in the text is no place to
+  stretch, and it still takes up room.
+- **`#wide` to `#justifywidespace`** and **`#words`** and **`#wordsin`** have `word-spacing`. **`#tabwords`** has a
+  tab, whose stops are as far apart as so many spaces with that spacing.
+- **`#zerowidth`** and **`#dash`** are places to break and not to stretch.
+
+The letters that differ are a third of a pixel to the left, for the reason `text/justify_preserved` gives.
+
+**Boxes**: 98 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0005 · SSIM 0.9999** |
+| <img src="text/no_break_spaces/reference_0001.png" width="480"> | <img src="text/no_break_spaces/result%23page_0001.verified.png" width="480"> |
 
 
 ## text/piece_runs

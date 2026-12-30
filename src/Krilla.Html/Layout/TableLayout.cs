@@ -172,7 +172,7 @@ static class TableLayout
 
         FillCells(grid, natural, widths, rowWidth, spacingX, spacingY, fonts);
         PlaceCells(grid, natural, widths, rowWidth, columnX, contentX, contentY, spacingX, spacingY);
-        PlaceColumns(grid, widths, columnX, contentX, contentY);
+        PlaceColumns(grid, widths, columnX, contentX, contentY, borderBoxX, gridY);
         PlaceRowBoxes(grid, contentX, contentY, contentWidth, spacingX);
 
         var borderBoxHeight = captionHeight + gridHeight;
@@ -996,30 +996,54 @@ static class TableLayout
     /// A group covers its columns from the first one's left edge to the last one's right, which
     /// includes the spacing between them.
     /// </remarks>
-    static void PlaceColumns(TableGrid grid, float[] widths, float[] columnX, float contentX, float contentY)
+    static void PlaceColumns(
+        TableGrid grid,
+        float[] widths,
+        float[] columnX,
+        float contentX,
+        float contentY,
+        float tableX,
+        float tableY)
     {
-        if (grid.Table.ColumnBoxes.Count == 0 || grid.Rows.Count == 0)
+        var top = contentY;
+        var height = 0f;
+
+        if (grid.Cells.Count > 0)
         {
-            return;
+            top += grid.Rows[0].Y;
+            height = grid.Rows[^1].Y + grid.Rows[^1].Height - grid.Rows[0].Y;
         }
 
-        var top = contentY + grid.Rows[0].Y;
-        var height = grid.Rows[^1].Y + grid.Rows[^1].Height - grid.Rows[0].Y;
-
-        foreach (var column in grid.Table.ColumnBoxes)
+        // From the end, where a group is after the columns in it.
+        for (var index = grid.Table.ColumnBoxes.Count - 1; index >= 0; index--)
         {
-            if (column.First >= widths.Length || column.Span <= 0)
+            var column = grid.Table.ColumnBoxes[index];
+            var first = grid.Before[column.First];
+            var last = grid.Before[column.First + column.Span] - 1;
+
+            if (first == grid.ColumnCount)
             {
-                // More definitions than the grid has columns. A browser reports nothing for the
-                // extras, and a zero rectangle would be reported as a difference.
-                column.Bounds = new(0, 0, 0, 0);
+                // After the last there is, it is nowhere, which is the corner of its group or of the table.
+                var group = grid.Table.ColumnBoxes
+                    .Skip(index + 1)
+                    .FirstOrDefault(_ => _.First <= column.First && column.First < _.First + _.Span);
+
+                column.Bounds = new(group?.Bounds.X ?? tableX, group?.Bounds.Y ?? tableY, 0, 0);
                 continue;
             }
 
-            var last = Math.Min(column.First + column.Span, widths.Length) - 1;
-            var left = columnX[column.First];
+            if (last < first)
+            {
+                // One that is left out is at the end of the one before it.
+                column.Bounds = new(contentX + columnX[last] + widths[last], top, 0, 0);
+                continue;
+            }
 
-            column.Bounds = new(contentX + left, top, columnX[last] + widths[last] - left, height);
+            var left = columnX[first];
+            var width = columnX[last] + widths[last] - left;
+
+            // With no width it has no height either.
+            column.Bounds = new(contentX + left, top, width, width > 0 ? height : 0);
         }
     }
 

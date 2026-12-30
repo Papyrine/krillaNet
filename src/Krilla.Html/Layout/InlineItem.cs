@@ -85,4 +85,11 @@ sealed record InlineItem(
     bool Generated = false,
     bool IsEmpty = false,
     LayoutBox? Apart = null,
-    int Order = 0);
+    int Order = 0)
+{
+    /// <summary>
+    /// Whether a float was written after this and before the next. It is on no line, and the letters
+    /// either side of it are not kerned with each other.
+    /// </summary>
+    public bool IsBeforeFloat { get; set; }
+}

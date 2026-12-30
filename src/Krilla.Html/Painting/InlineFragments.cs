@@ -15,8 +15,8 @@
 /// its closing edge on that line.
 /// </para>
 /// <para>
-/// A background GRADIENT needs it for a different reason: its box is the element's fragments laid end
-/// to end, so a ramp continues over a break rather than restarting on the next line, and a fragment
+/// A background GRADIENT or PICTURE needs it for a different reason: its box is the element's fragments
+/// laid end to end, so it continues over a break rather than restarting on the next line, and a fragment
 /// reaches past its first and last run by whatever padding and border the element carries.
 /// </para>
 /// <para>
@@ -180,6 +180,7 @@ sealed class InlineFragments
     /// </summary>
     static bool Paints(ComputedStyle style) =>
         style.BackgroundImage is not null ||
+        style.BackgroundPicture is not null ||
         style.BackgroundColor is not null ||
         style.BoxShadows.Length > 0 ||
         style.HasBorder;
@@ -388,7 +389,8 @@ sealed class InlineFragments
 /// </param>
 /// <param name="Closing">Whether it carries the closing edge, and so the two right corners.</param>
 /// <param name="First">
-/// The first run inside it, which it is painted just before, or null for a fragment with no text in it.
+/// The first run inside it, which it is painted just before, or null for a fragment with no text in it,
+/// which is painted before the run after it.
 /// </param>
 /// <param name="Before">How much of the element's advance stands before this fragment.</param>
 /// <param name="Total">

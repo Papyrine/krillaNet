@@ -63,17 +63,4 @@ static partial class InlineLayout
             return LayoutGrid.Down(piece);
         }
     }
-
-    /// <summary>How wide what is on a line is.</summary>
-    static float Measure(List<Token> tokens)
-    {
-        var advance = new LineAdvance();
-
-        foreach (var token in tokens)
-        {
-            advance.Add(token);
-        }
-
-        return advance.Width;
-    }
 }

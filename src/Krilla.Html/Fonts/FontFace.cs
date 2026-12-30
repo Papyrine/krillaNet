@@ -188,8 +188,10 @@ public sealed class FontFace :
     /// The one operation here that needs the native library, because the shaper lives in krilla.
     /// Everything else this type does is read out of the font bytes in managed code.
     /// </remarks>
-    public Glyph[] Shape(string text) =>
-        Font.Shape(text);
+    /// <param name="text">The text to shape.</param>
+    /// <param name="features">The OpenType features to turn on or off.</param>
+    public Glyph[] Shape(string text, string features = "") =>
+        Font.Shape(text, TextDirection.Auto, features);
 
     /// <summary>The glyph for <paramref name="codepoint"/>, or 0 when the face lacks it.</summary>
     public ushort GlyphIndex(int codepoint) =>

@@ -1334,6 +1334,11 @@ static class PdfPainter
                     tiles: false));
         }
 
+        if (style.BackgroundPicture is {} picture)
+        {
+            PaintInlinePicture(surface, fragment, rect, radii, picture);
+        }
+
         foreach (var shadow in style.BoxShadows)
         {
             if (shadow.Inset)
@@ -1360,6 +1365,77 @@ static class PdfPainter
 
             using var path = builder.Build();
             surface.SetFill(new Fill(owned, opacity)).DrawPath(path);
+        }
+    }
+
+    /// <summary>
+    /// Paints the part of an inline element's background picture that is on one line.
+    /// </summary>
+    /// <remarks>
+    /// The picture is placed in the element's lines laid end to end, as one box as wide as all of them,
+    /// and each line shows its own part of that. So one that does not repeat is on the first line alone,
+    /// or on the last where it is placed to the right, and one that does goes on after a break where it
+    /// had got to. Measured, for every value of the properties that place one.
+    /// </remarks>
+    static void PaintInlinePicture(Surface surface, InlineFragment fragment, Rect rect, RoundedBox radii, ImageData picture)
+    {
+        var style = fragment.Style;
+        var whole = Pixels(fragment.Bounds with
+        {
+            X = fragment.Bounds.X - fragment.Before,
+            Width = fragment.Total
+        });
+        var clip = Area(style.BackgroundClip);
+        var left = Math.Max(rect.X, clip.X);
+        var painted = clip with
+        {
+            X = left,
+            Width = Math.Min(rect.Right, clip.Right) - left
+        };
+
+        if (painted.Width <= 0 ||
+            painted.Height <= 0)
+        {
+            return;
+        }
+
+        using var rounded = Round();
+
+        PaintBackgroundImage(surface, style, painted, Area(style.BackgroundOrigin), picture);
+
+        Rect Area(BoxArea area)
+        {
+            if (area == BoxArea.Border)
+            {
+                return whole;
+            }
+
+            var padding = whole.Deflate(style.BorderTop, style.BorderRight, style.BorderBottom, style.BorderLeft);
+
+            if (area == BoxArea.Padding)
+            {
+                return padding;
+            }
+
+            return padding.Deflate(
+                style.PaddingTop.Resolve(0),
+                style.PaddingRight.Resolve(0),
+                style.PaddingBottom.Resolve(0),
+                style.PaddingLeft.Resolve(0));
+        }
+
+        Layer? Round()
+        {
+            if (!radii.IsRounded)
+            {
+                return null;
+            }
+
+            using var builder = new PathBuilder();
+            radii.Trace(builder, rect, clockwise: true);
+
+            using var path = builder.Build();
+            return surface.PushClip(path);
         }
     }
 
@@ -1947,10 +2023,7 @@ static class PdfPainter
 
             using var resumed = Resume(surface, box, line.Bounds, page);
 
-            var fragments = grouped?.On(line) ?? [];
-
-            // Those round nothing but an image or an inline-block, which are painted after the words.
-            PaintFragments(null);
+            var fragments = grouped?.On(line)?.ToList() ?? [];
 
             // The piece of text that a run is in, which has one rule under or through all of it.
             var piece = default(TextRun);
@@ -2019,6 +2092,8 @@ static class PdfPainter
                 PaintLink(surface, run, page, page.ToPage);
             }
 
+            PaintFragments(null);
+
             foreach (var image in line.Images)
             {
                 // A marker image is decoration rather than content: it stands in for a bullet, and
@@ -2054,15 +2129,29 @@ static class PdfPainter
                 PaintLayer(surface, atomic, page, owner: owner);
             }
 
-            // Outermost first, so a highlight inside another comes out on top.
+            // Those that start before a run, or all that are left. Outermost first, so a highlight inside
+            // another comes out on top. One with no text in it goes by where it is, or it would be under
+            // what the letter before it hangs over by.
             void PaintFragments(TextRun? before)
             {
-                foreach (var fragment in fragments)
+                for (var index = 0; index < fragments.Count; index++)
                 {
+                    var fragment = fragments[index];
+
+                    if (before is {} run &&
+                        (fragment.First is {} first
+                            ? (first.X, first.Y) != (run.X, run.Y)
+                            : fragment.Bounds.X > run.X))
+                    {
+                        continue;
+                    }
+
+                    fragments.RemoveAt(index);
+                    index--;
+
                     // Text can be visible inside an element that is not, and the background is the
                     // element's.
-                    if ((fragment.First?.X, fragment.First?.Y) == (before?.X, before?.Y) &&
-                        fragment.Style.Visibility == VisibilityKind.Visible)
+                    if (fragment.Style.Visibility == VisibilityKind.Visible)
                     {
                         using var _ = Artifact(surface, page);
 

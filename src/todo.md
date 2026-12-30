@@ -407,13 +407,13 @@ work rather than as tidying.
   `white-space-collapse: break-spaces`, `background-position` given four components,
   `caption-side: inline-start`, `text-justify: none` and `inter-character`, `filter`, `clip-path`,
   `shape-outside`, `zoom`, `text-emphasis`, `background-clip: text`, `text-underline-position`,
-  `font-variant-caps` and `font-variant-ligatures`, and — from the flex round — `flex-basis` given
-  `min-content`, `max-content` or `fit-content`. SIX more were dropped and are now recovered from
-  the stylesheet's own text by `CssSource`: `string-set`, `page`, a `content` value carrying
-  `string()`, a `::before`'s `display`, `flex: none`, and the CSS Box Alignment keywords —
-  `start`, `end`, `normal` and `space-evenly` — on `justify-content`, `align-items`,
-  `align-content` and `align-self`. The whole of `@page` except its margins goes the same
-  way — its `size`, its selector, and its margin box at-rules.
+  and — from the flex round — `flex-basis` given `min-content`, `max-content` or `fit-content`.
+  SEVEN more were dropped and are now recovered from the stylesheet's own text by `CssSource`:
+  `string-set`, `page`, `font-variant` given `none` or a kind of ligature, a `content` value
+  carrying `string()`, a `::before`'s `display`, `flex: none`, and the CSS Box Alignment keywords
+  — `start`, `end`, `normal` and `space-evenly` — on `justify-content`, `align-items`,
+  `align-content` and `align-self`. The whole of `@page` except its margins goes the same way —
+  its `size`, its selector, and its margin box at-rules.
 - **AngleSharp TRANSPOSES `gap`'s two values.** CSS writes the shorthand
   `gap: <row-gap> <column-gap>`; the cascade hands back the first value as `column-gap` and the
   second as `row-gap`, which is the picture rotated rather than a number out. It cannot be

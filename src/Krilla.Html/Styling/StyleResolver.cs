@@ -375,6 +375,7 @@ static class StyleResolver
                             ?? parent.LetterSpacing,
             WordSpacing = Advance(declaration, "word-spacing", font, root)
                           ?? parent.WordSpacing,
+            Ligatures = ParseLigatures(declaration, element, context, parent.Ligatures),
             Overflow = ParseOverflow(declaration),
             Position = ParsePosition(declaration.GetPropertyValue("position")),
             ZIndex = ParseZIndex(declaration.GetPropertyValue("z-index")),
@@ -1607,6 +1608,67 @@ static class StyleResolver
             "none" => TextTransformKind.None,
             _ => inherited
         };
+
+    /// <summary>
+    /// Which ligatures are used, inheriting when the cascade said nothing.
+    /// </summary>
+    /// <remarks>
+    /// The shorthand is asked for by name, AngleSharp having nothing to say about <c>none</c> or a
+    /// ligature in one.
+    /// </remarks>
+    static LigatureKinds ParseLigatures(
+        ICssStyleDeclaration declaration,
+        IElement element,
+        DocumentContext context,
+        LigatureKinds inherited)
+    {
+        var value = declaration.GetPropertyValue("font-variant-ligatures");
+
+        if (value.Length == 0)
+        {
+            value = context.Declared(element, "font-variant") ?? "";
+        }
+
+        if (value.Length == 0)
+        {
+            return inherited;
+        }
+
+        var kinds = LigatureKinds.Normal;
+
+        foreach (var word in value
+                     .ToLowerInvariant()
+                     .Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            switch (word)
+            {
+                case "none":
+                    return LigatureKinds.None;
+                case "inherit" or "unset":
+                    return inherited;
+                case "common-ligatures":
+                    kinds |= LigatureKinds.Common;
+                    break;
+                case "no-common-ligatures":
+                    kinds &= ~LigatureKinds.Common;
+                    break;
+                case "contextual":
+                    kinds |= LigatureKinds.Contextual;
+                    break;
+                case "no-contextual":
+                    kinds &= ~LigatureKinds.Contextual;
+                    break;
+                case "discretionary-ligatures":
+                    kinds |= LigatureKinds.Discretionary;
+                    break;
+                case "historical-ligatures":
+                    kinds |= LigatureKinds.Historical;
+                    break;
+            }
+        }
+
+        return kinds;
+    }
 
     /// <summary>
     /// Whether a box clips its overflow. Not inherited.

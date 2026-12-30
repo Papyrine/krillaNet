@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use krilla::text::{Font, GlyphId, KrillaGlyph as InnerGlyph, TextDirection};
-use rustybuzz::{Direction, GlyphInfo, UnicodeBuffer};
+use rustybuzz::{Direction, Feature, GlyphInfo, UnicodeBuffer};
 
 use crate::guard::{ffi, ffi_doc};
 use crate::handle;
@@ -117,15 +117,21 @@ ffi! {
     /// without touching the numbers in between. `text_start` and `text_end` are UTF-8 byte
     /// offsets into `text`.
     ///
+    /// `features` is a list of OpenType features to turn on or off, written the way HarfBuzz's own
+    /// tools take one: `liga=0,dlig`. Empty leaves the shaper's defaults as they are.
+    ///
     /// Rule R5: the run is allocated here and must be released with `krilla_glyphs_free`.
     ///
     /// Same limits as `krilla_surface_draw_text`: one font, one script, no bidirectional
     /// resolution and no fallback.
+    #[allow(clippy::too_many_arguments)]
     fn krilla_font_shape(
         font: *const KrillaFont,
         text_ptr: *const u8,
         text_len: usize,
         text_direction: i32,
+        features_ptr: *const u8,
+        features_len: usize,
         out_ptr: *mut *mut KrillaGlyph,
         out_len: *mut usize,
     ) {
@@ -135,7 +141,10 @@ ffi! {
         // SAFETY: R4 - borrowed UTF-8 for the duration of the call.
         let text = unsafe { handle::str_arg(text_ptr, text_len)? };
 
-        let glyphs = shape(font, text, direction(text_direction)?);
+        // SAFETY: R4 - borrowed UTF-8 for the duration of the call.
+        let features = features(unsafe { handle::str_arg(features_ptr, features_len)? })?;
+
+        let glyphs = shape(font, text, direction(text_direction)?, &features);
 
         // SAFETY: out-parameter contract; `glyphs_out` null-checks both pointers.
         unsafe { handle::glyphs_out(glyphs, out_ptr, out_len)? };
@@ -164,7 +173,12 @@ ffi! {
 /// no measurement at all.
 ///
 /// Variable-font coordinates are not applied, because nothing in this API can set them.
-fn shape(font: &KrillaFont, text: &str, text_direction: TextDirection) -> Vec<KrillaGlyph> {
+fn shape(
+    font: &KrillaFont,
+    text: &str,
+    text_direction: TextDirection,
+    features: &[Feature],
+) -> Vec<KrillaGlyph> {
     // An unparseable face yields no glyphs rather than an error. The bytes already parsed once,
     // in `krilla_font_new`, so reaching this would mean the two parsers disagree, and dropping
     // one run is a better outcome than failing a whole document over it.
@@ -188,7 +202,7 @@ fn shape(font: &KrillaFont, text: &str, text_direction: TextDirection) -> Vec<Kr
         Direction::LeftToRight | Direction::TopToBottom
     );
 
-    let output = rustybuzz::shape(&face, &[], buffer);
+    let output = rustybuzz::shape(&face, features, buffer);
     let positions = output.glyph_positions();
     let infos = output.glyph_infos();
     let units_per_em = font.inner.units_per_em();
@@ -216,6 +230,15 @@ fn shape(font: &KrillaFont, text: &str, text_direction: TextDirection) -> Vec<Kr
     }
 
     glyphs
+}
+
+/// Reads a list of features such as `liga=0,dlig`.
+fn features(list: &str) -> Result<Vec<Feature>, i32> {
+    list.split(',')
+        .map(str::trim)
+        .filter(|feature| !feature.is_empty())
+        .map(|feature| feature.parse().map_err(|_| status::INVALID_ARGUMENT))
+        .collect()
 }
 
 /// The index of the first glyph past `index`'s cluster, or `None` at the end of the run.

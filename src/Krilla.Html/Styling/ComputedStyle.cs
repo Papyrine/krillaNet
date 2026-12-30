@@ -399,6 +399,29 @@ enum TextTransformKind
     Capitalize
 }
 
+/// <summary>The kinds of ligature that <c>font-variant-ligatures</c> turns on and off.</summary>
+[Flags]
+enum LigatureKinds
+{
+    /// <summary>None of them, which leaves those a script cannot do without.</summary>
+    None = 0,
+
+    /// <summary>The ordinary ones, such as <c>fi</c>.</summary>
+    Common = 1,
+
+    /// <summary>Those that depend on the letters around them.</summary>
+    Contextual = 2,
+
+    /// <summary>The decorative ones.</summary>
+    Discretionary = 4,
+
+    /// <summary>The old-fashioned ones.</summary>
+    Historical = 8,
+
+    /// <summary>What a font is used with when nothing says otherwise.</summary>
+    Normal = Common | Contextual
+}
+
 /// <summary>Whether a box clips what overflows it.</summary>
 enum OverflowKind
 {
@@ -1624,6 +1647,63 @@ sealed record ComputedStyle
 
     /// <summary>Extra advance added to each space, in CSS pixels.</summary>
     public float WordSpacing { get; init; }
+
+    /// <summary>Which of the font's ligatures are used. Inherited.</summary>
+    public LigatureKinds Ligatures { get; init; } = LigatureKinds.Normal;
+
+    /// <summary>
+    /// The OpenType features the shaper is asked to turn on or off, or nothing for its own.
+    /// </summary>
+    /// <remarks>
+    /// Letters that are set apart are not joined, whatever <c>font-variant-ligatures</c> says and
+    /// whichever way they are moved. Measured in <c>text/ligature_kinds</c>.
+    /// </remarks>
+    public string Features
+    {
+        get
+        {
+            if (LetterSpacing != 0)
+            {
+                return features[0];
+            }
+
+            return features[(int) Ligatures];
+        }
+    }
+
+    /// <summary><see cref="Features"/> for each combination of <see cref="LigatureKinds"/>.</summary>
+    static readonly string[] features =
+    [
+        .. Enumerable
+            .Range(0, 16)
+            .Select(_ => (LigatureKinds) _)
+            .Select(_ => string.Join(',', Switches(_)))
+    ];
+
+    static IEnumerable<string> Switches(LigatureKinds kinds)
+    {
+        // The first two are on in any shaper and the others off, so only a change is named.
+        if (!kinds.HasFlag(LigatureKinds.Common))
+        {
+            yield return "liga=0";
+            yield return "clig=0";
+        }
+
+        if (!kinds.HasFlag(LigatureKinds.Contextual))
+        {
+            yield return "calt=0";
+        }
+
+        if (kinds.HasFlag(LigatureKinds.Discretionary))
+        {
+            yield return "dlig";
+        }
+
+        if (kinds.HasFlag(LigatureKinds.Historical))
+        {
+            yield return "hlig";
+        }
+    }
 
     /// <summary>Whether this box clips what overflows it.</summary>
     /// <remarks>

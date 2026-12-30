@@ -15,7 +15,8 @@
 /// <param name="Baseline">The baseline of the line.</param>
 /// <param name="Ancestors">The inline elements enclosing it, outermost first, or null.</param>
 /// <param name="Empty">
-/// The element with nothing in it that this is, or null where it is something's room.
+/// The element this is of itself, which has nothing in it or a tab here, or null where it is the room of
+/// something.
 /// </param>
 /// <param name="Apart">
 /// The element painted apart that this is the room of, or null. The room stays where flow put it, and

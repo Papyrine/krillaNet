@@ -34,7 +34,7 @@ static partial class KrillaNative
     /// this check surfaces as an <see cref="AccessViolationException"/> carrying no useful
     /// stack.
     /// </remarks>
-    internal const uint ExpectedAbiVersion = 1;
+    internal const uint ExpectedAbiVersion = 2;
 
     static KrillaNative()
     {

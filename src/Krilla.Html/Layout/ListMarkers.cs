@@ -224,7 +224,7 @@ static class ListMarkers
     }
 
     static ShapedText Shape(ComputedStyle style, FontFace face, string text) =>
-        ShapedText.Create(face, text, style.FontSize, style.LetterSpacing, style.WordSpacing);
+        ShapedText.Create(face, text, style.FontSize, style.LetterSpacing, style.WordSpacing, style.Features);
 
     /// <summary>
     /// Places a disc, circle or square.

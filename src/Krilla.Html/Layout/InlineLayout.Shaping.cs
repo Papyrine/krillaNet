@@ -5,8 +5,8 @@
 /// <para>
 /// Text is kerned with the text beside it, in the next element as much as in its own, as long as the
 /// two are in one font. A margin, a border or padding between them ends that, and so do a
-/// <c>vertical-align</c>, an image or a box, a <c>&lt;wbr&gt;</c>, a <c>&lt;br&gt;</c> and an absolute
-/// box. An empty element does not.
+/// <c>vertical-align</c>, an image or a box, a <c>&lt;wbr&gt;</c>, a <c>&lt;br&gt;</c>, a float and an
+/// absolute box. An empty element does not.
 /// </para>
 /// <para>
 /// A space at the end of the block or before a <c>&lt;br&gt;</c> is gone before any of that, so the
@@ -53,6 +53,12 @@ static partial class InlineLayout
         {
             var item = items[index];
 
+            if (index > first &&
+                items[index - 1].IsBeforeFloat)
+            {
+                break;
+            }
+
             if (item.IsEmpty ||
                 item is {Edge: not InlineEdgeKind.None} && !HoldsApart(item))
             {
@@ -81,7 +87,7 @@ static partial class InlineLayout
             before = item;
         }
 
-        var runs = ShapedRuns(joined.ToString(), items[first].Style, face, fonts, [.. parts.Select(_ => _.Offset)]);
+        var runs = ShapedRuns(joined.ToString(), items[first].Style, face, fonts);
 
         foreach (var (index, text, hyphens, offset) in parts)
         {
@@ -134,6 +140,7 @@ static partial class InlineLayout
                one.Italic == two.Italic &&
                one.LetterSpacing == two.LetterSpacing &&
                one.WordSpacing == two.WordSpacing &&
+               one.Ligatures == two.Ligatures &&
                one.FontFamilies.SequenceEqual(two.FontFamilies) &&
                !IsMoved(before, after) &&
                !IsMoved(after, before);
@@ -166,6 +173,45 @@ static partial class InlineLayout
         token.ItemStart + token.TextEnd < item.End &&
         (shaped.Text[token.TextEnd] != ' ' || isExact || IsMarked(token.Style));
 
+    /// <summary>
+    /// Whether every letter before a space at the end of its text is kerned with the next one, back to
+    /// where the text or the line starts.
+    /// </summary>
+    /// <remarks>
+    /// Chromium shapes the end of a line again from the last place where that changes nothing, and leaves
+    /// it as it is where there is no such place. One letter in an element of its own is the usual case.
+    /// </remarks>
+    static bool IsKernedThroughout(List<Token> line, int last)
+    {
+        var token = line[last];
+
+        if (token is not {Shaped: {} shaped, Item: {} item} ||
+            shaped.Text[token.TextEnd] != ' ' ||
+            token.ItemStart + token.TextEnd + 1 != item.End)
+        {
+            return false;
+        }
+
+        var first = last;
+
+        while (first > 0 &&
+               ReferenceEquals(line[first - 1].Item, item) &&
+               ReferenceEquals(line[first - 1].Shaped, shaped))
+        {
+            first--;
+        }
+
+        for (var position = line[first].TextStart + 1; position < token.TextEnd; position++)
+        {
+            if (shaped.Kerning(position) == 0)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     /// <summary>Whether an element draws something as wide as its text is.</summary>
     static bool IsMarked(ComputedStyle style) =>
         style.BackgroundColor is not null ||
@@ -186,13 +232,45 @@ static partial class InlineLayout
             return token;
         }
 
-        var alone = shaped.Alone(token.TextStart, token.TextEnd);
-        var length = token.TextEnd - token.TextStart;
+        // From where the ligature it starts inside does, or its first letters would be drawn twice.
+        var from = token.TextStart;
+
+        while (shaped.IsJoined(from))
+        {
+            from--;
+        }
+
+        var alone = shaped.Alone(from, token.TextEnd);
 
         return token with
         {
             Shaped = alone,
-            Width = alone.Width(0, length),
+            Width = alone.Width(token.TextStart - from, token.TextEnd - from),
+            ItemStart = token.ItemStart + from,
+            TextStart = token.TextStart - from,
+            TextEnd = token.TextEnd - from
+        };
+    }
+
+    /// <summary>
+    /// A token shaped with nothing before it where it starts inside a ligature, or as it was.
+    /// </summary>
+    static Token Parted(Token token)
+    {
+        if (token is not {Kind: TokenKind.Word, Shaped: {} shaped} ||
+            !shaped.IsJoined(token.TextStart))
+        {
+            return token;
+        }
+
+        // With what comes after it, which it is still kerned with.
+        var parted = shaped.Alone(token.TextStart, shaped.Text.Length);
+        var length = token.TextEnd - token.TextStart;
+
+        return token with
+        {
+            Shaped = parted,
+            Width = parted.Width(0, length),
             ItemStart = token.ItemStart + token.TextStart,
             TextStart = 0,
             TextEnd = length
@@ -261,16 +339,11 @@ static partial class InlineLayout
     /// <param name="style">The style of the element it is in.</param>
     /// <param name="primary">The face it is in.</param>
     /// <param name="fonts">The faces for what that one lacks.</param>
-    /// <param name="items">
-    /// Where an item starts in it. A ligature does not go from one into another, and the two are shaped
-    /// apart instead.
-    /// </param>
     static List<ShapedRun> ShapedRuns(
         string text,
         ComputedStyle style,
         FontFace primary,
-        FontSet fonts,
-        int[] items)
+        FontSet fonts)
     {
         FontFace[]? chosen = null;
 
@@ -332,36 +405,19 @@ static partial class InlineLayout
 
         return runs;
 
-        void Add(int from, int to, FontFace face)
-        {
-            var shaped = ShapedText.Create(
-                face,
-                text[from..to],
-                style.FontSize,
-                style.LetterSpacing,
-                style.WordSpacing);
-
-            var next = from;
-
-            foreach (var item in items)
-            {
-                if (item > next &&
-                    item < to &&
-                    shaped.IsJoined(item - from))
-                {
-                    Add(next, item, face);
-                    next = item;
-                }
-            }
-
-            if (next == from)
-            {
-                runs.Add(new(from, to, face, shaped));
-                return;
-            }
-
-            Add(next, to, face);
-        }
+        void Add(int from, int to, FontFace face) =>
+            runs.Add(
+                new(
+                    from,
+                    to,
+                    face,
+                    ShapedText.Create(
+                        face,
+                        text[from..to],
+                        style.FontSize,
+                        style.LetterSpacing,
+                        style.WordSpacing,
+                        style.Features)));
     }
 
     /// <summary>The run holding <paramref name="position"/>.</summary>

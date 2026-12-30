@@ -227,6 +227,7 @@ public class TaggedPdfTests
                         <th id="area" scope="col">Area</th>
                       </tr>
                       <tr><td headers="pop" rowspan="2">Wide</td><td headers="area">Cell</td></tr>
+                      <tr><td colspan="2">Past the last column</td></tr>
                       <tr><td colspan="2">Spanning</td></tr>
                     </table>
                     """,
@@ -236,9 +237,15 @@ public class TaggedPdfTests
     /// The span written is the one LAYOUT resolved, not the one the attribute declared.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// <c>rowspan="0"</c> means "to the end of the rows", a number only the grid knows — so an
     /// engine reading the attribute would tell a reader the cell covers no rows at all while the
     /// page shows it covering two.
+    /// </para>
+    /// <para>
+    /// A <c>colspan</c> is the same. <see cref="ATableCellCarriesItsShape"/> has one that goes past the
+    /// last column, where there is nothing, and it is in one column.
+    /// </para>
     /// </remarks>
     [Test]
     public async Task ASpanIsTheOneLayoutResolved()

@@ -108,12 +108,10 @@ sealed class TableColumns
     /// <summary>Measures every column from the cells in it.</summary>
     public static TableColumns Measure(TableGrid grid, FontSet fonts, float spacing)
     {
-        // The fixed layout reads the first row and stops, so its columns do not shift as more rows
-        // arrive. It needs a declared width to divide up, and without one it is the automatic layout.
-        var isFixed = grid.Table.Style is {TableLayout: TableLayoutKind.Fixed, Width.IsAuto: false};
+        var isFixed = IsFixed(grid.Table);
         var columns = new TableColumns(grid.ColumnCount, isFixed);
 
-        columns.ReadDefinitions(grid.Table.Columns);
+        columns.ReadDefinitions(grid.Definitions);
 
         if (isFixed)
         {
@@ -128,6 +126,14 @@ sealed class TableColumns
         columns.LimitPercentages();
         return columns;
     }
+
+    /// <summary>Whether a table has the fixed layout.</summary>
+    /// <remarks>
+    /// That one reads the first row and stops, so its columns do not shift as more rows arrive. It needs a
+    /// declared width to divide up, and without one it is the automatic layout.
+    /// </remarks>
+    public static bool IsFixed(LayoutBox table) =>
+        table.Style is {TableLayout: TableLayoutKind.Fixed, Width.IsAuto: false};
 
     /// <summary>Takes in the <c>&lt;col&gt;</c> widths, each as though it were on a cell.</summary>
     void ReadDefinitions(List<CssLength> definitions)
@@ -219,8 +225,14 @@ sealed class TableColumns
     /// Sizes the columns from the cells in only one of them, for the automatic layout.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// In a column where one cell declares a width, the content of the others only counts for how
     /// narrow it can be.
+    /// </para>
+    /// <para>
+    /// A cell with a <c>colspan</c> is not one of them, even where the grid has left out all but one of
+    /// its columns. A width on it does not pin that one.
+    /// </para>
     /// </remarks>
     void ReadCells(TableGrid grid, FontSet fonts)
     {
@@ -228,7 +240,7 @@ sealed class TableColumns
 
         foreach (var cell in grid.Cells)
         {
-            if (cell.ColumnSpan != 1)
+            if (cell.DeclaredSpan != 1)
             {
                 continue;
             }
@@ -260,8 +272,8 @@ sealed class TableColumns
     void ReadSpans(TableGrid grid, FontSet fonts, float spacing)
     {
         var spans = grid.Cells
-            .Where(_ => _.ColumnSpan > 1)
-            .OrderBy(_ => _.ColumnSpan)
+            .Where(_ => _.DeclaredSpan > 1)
+            .OrderBy(_ => _.DeclaredSpan)
             .ThenBy(_ => _.Column);
 
         foreach (var cell in spans)
