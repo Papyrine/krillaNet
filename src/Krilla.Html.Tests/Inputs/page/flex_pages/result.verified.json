@@ -1,0 +1,117 @@
+﻿{
+  "ReferencePageCount": 18,
+  "ResultingPageCount": 18,
+  "Boxes": {
+    "Matched": 128
+  },
+  "PageDiffs": [
+    {
+      "Page": 1,
+      "Ssim": 1.0,
+      "ReferenceFile": "reference_0001.png",
+      "RenderedFile": "result#page_0001.verified.png"
+    },
+    {
+      "Page": 2,
+      "Ssim": 1.0,
+      "ReferenceFile": "reference_0002.png",
+      "RenderedFile": "result#page_0002.verified.png"
+    },
+    {
+      "Page": 3,
+      "Ssim": 1.0,
+      "ReferenceFile": "reference_0003.png",
+      "RenderedFile": "result#page_0003.verified.png"
+    },
+    {
+      "Page": 4,
+      "Ssim": 1.0,
+      "ReferenceFile": "reference_0004.png",
+      "RenderedFile": "result#page_0004.verified.png"
+    },
+    {
+      "Page": 5,
+      "Ssim": 1.0,
+      "ReferenceFile": "reference_0005.png",
+      "RenderedFile": "result#page_0005.verified.png"
+    },
+    {
+      "Page": 6,
+      "Ssim": 1.0,
+      "ReferenceFile": "reference_0006.png",
+      "RenderedFile": "result#page_0006.verified.png"
+    },
+    {
+      "Page": 7,
+      "Ssim": 1.0,
+      "ReferenceFile": "reference_0007.png",
+      "RenderedFile": "result#page_0007.verified.png"
+    },
+    {
+      "Page": 8,
+      "Ssim": 1.0,
+      "ReferenceFile": "reference_0008.png",
+      "RenderedFile": "result#page_0008.verified.png"
+    },
+    {
+      "Page": 9,
+      "Ssim": 1.0,
+      "ReferenceFile": "reference_0009.png",
+      "RenderedFile": "result#page_0009.verified.png"
+    },
+    {
+      "Page": 10,
+      "Ssim": 1.0,
+      "ReferenceFile": "reference_0010.png",
+      "RenderedFile": "result#page_0010.verified.png"
+    },
+    {
+      "Page": 11,
+      "Ssim": 1.0,
+      "ReferenceFile": "reference_0011.png",
+      "RenderedFile": "result#page_0011.verified.png"
+    },
+    {
+      "Page": 12,
+      "Ssim": 1.0,
+      "ReferenceFile": "reference_0012.png",
+      "RenderedFile": "result#page_0012.verified.png"
+    },
+    {
+      "Page": 13,
+      "Ssim": 1.0,
+      "ReferenceFile": "reference_0013.png",
+      "RenderedFile": "result#page_0013.verified.png"
+    },
+    {
+      "Page": 14,
+      "Ssim": 1.0,
+      "ReferenceFile": "reference_0014.png",
+      "RenderedFile": "result#page_0014.verified.png"
+    },
+    {
+      "Page": 15,
+      "Ssim": 1.0,
+      "ReferenceFile": "reference_0015.png",
+      "RenderedFile": "result#page_0015.verified.png"
+    },
+    {
+      "Page": 16,
+      "Ssim": 1.0,
+      "ReferenceFile": "reference_0016.png",
+      "RenderedFile": "result#page_0016.verified.png"
+    },
+    {
+      "Page": 17,
+      "Ssim": 1.0,
+      "ReferenceFile": "reference_0017.png",
+      "RenderedFile": "result#page_0017.verified.png"
+    },
+    {
+      "Page": 18,
+      "Ssim": 1.0,
+      "ReferenceFile": "reference_0018.png",
+      "RenderedFile": "result#page_0018.verified.png"
+    }
+  ]
+}

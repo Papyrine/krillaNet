@@ -1,4 +1,4 @@
-# All scenarios (316)
+# All scenarios (322)
 
 The browser reference (left) beside the page Krilla.Html produced (right). `AE` is the fraction of pixels that differ and `SSIM` is structural similarity; neither is asserted. The worst offset is the largest positional disagreement in CSS pixels between the rendered element geometry and the browser's, and is the number to watch — it reaches zero exactly when the layout is right.
 
@@ -188,6 +188,7 @@ The browser reference (left) beside the page Krilla.Html produced (right). `AE` 
 - [page/absolute_break](#page-absolute_break)
 - [page/absolute_edges](#page-absolute_edges)
 - [page/absolute_header](#page-absolute_header)
+- [page/absolute_percent](#page-absolute_percent)
 - [page/break_after](#page-break_after)
 - [page/break_avoid](#page-break_avoid)
 - [page/break_before](#page-break_before)
@@ -195,20 +196,25 @@ The browser reference (left) beside the page Krilla.Html produced (right). `AE` 
 - [page/break_inside](#page-break_inside)
 - [page/fixed_repeat](#page-fixed_repeat)
 - [page/flex_break](#page-flex_break)
+- [page/flex_pages](#page-flex_pages)
 - [page/float_break](#page-float_break)
 - [page/float_edges](#page-float_edges)
 - [page/float_in_paragraph](#page-float_in_paragraph)
+- [page/float_pages](#page-float_pages)
 - [page/header_band](#page-header_band)
 - [page/height_edges](#page-height_edges)
+- [page/height_pages](#page-height_pages)
 - [page/multi_page_flow](#page-multi_page_flow)
 - [page/orphans_widows](#page-orphans_widows)
 - [page/page_size](#page-page_size)
+- [page/relative_pages](#page-relative_pages)
 - [page/table_break](#page-table_break)
 - [page/table_footer](#page-table_footer)
 - [page/table_header](#page-table_header)
 - [page/tall_block](#page-tall_block)
 - [page/tall_image](#page-tall_image)
 - [page/trailing_margin](#page-trailing_margin)
+- [page/whole_pages](#page-whole_pages)
 - [position/absolute](#position-absolute)
 - [position/absolute_table](#position-absolute_table)
 - [position/anchors](#position-anchors)
@@ -6054,8 +6060,7 @@ There are five groups of two pages:
 5. **With no offsets**, where the box stands. One written on the line that goes overleaf goes with it, and one that is
    before that line stays.
 
-**Left out**: a percentage in `top` or `bottom`. It is of the height of the containing block, and Chromium counts what is
-left empty at the end of a page in that.
+A percentage in `top` or `bottom` is in `page/absolute_percent`.
 
 **Residual**: none.
 
@@ -6115,6 +6120,57 @@ What to look at: `Ledger` at the top of the second sheet, and `Sum` at the foot 
 | <img src="page/absolute_header/reference_0001.png" width="480"> | <img src="page/absolute_header/result%23page_0001.verified.png" width="480"> |
 | **Page 2** | **Page 2. AE 0.0000 · SSIM 1.0000** |
 | <img src="page/absolute_header/reference_0002.png" width="480"> | <img src="page/absolute_header/result%23page_0002.verified.png" width="480"> |
+
+
+## page/absolute_percent
+
+# Absolute boxes in a block that goes over a page
+
+An offset in percent, and a box between two offsets, are of the height that the containing block has on paper. That has
+what is left empty under the last line of each page in it.
+
+1. **`top: 50%`.**
+2. **`top: 0` with `bottom: 0`.** It is as long as the block on both pages.
+3. **`height: 100%`.**
+4. **`bottom: 25%`.**
+5. **A box between two offsets, with `top: 75%` inside it.**
+6. **`top: 75%` in a float.**
+7. **`top: 10%` with `bottom: 10%`**, and `auto` margins that centre a box.
+
+**Residual**: none.
+
+**Boxes**: 66 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/absolute_percent/reference_0001.png" width="480"> | <img src="page/absolute_percent/result%23page_0001.verified.png" width="480"> |
+| **Page 2** | **Page 2. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/absolute_percent/reference_0002.png" width="480"> | <img src="page/absolute_percent/result%23page_0002.verified.png" width="480"> |
+| **Page 3** | **Page 3. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/absolute_percent/reference_0003.png" width="480"> | <img src="page/absolute_percent/result%23page_0003.verified.png" width="480"> |
+| **Page 4** | **Page 4. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/absolute_percent/reference_0004.png" width="480"> | <img src="page/absolute_percent/result%23page_0004.verified.png" width="480"> |
+| **Page 5** | **Page 5. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/absolute_percent/reference_0005.png" width="480"> | <img src="page/absolute_percent/result%23page_0005.verified.png" width="480"> |
+| **Page 6** | **Page 6. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/absolute_percent/reference_0006.png" width="480"> | <img src="page/absolute_percent/result%23page_0006.verified.png" width="480"> |
+| **Page 7** | **Page 7. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/absolute_percent/reference_0007.png" width="480"> | <img src="page/absolute_percent/result%23page_0007.verified.png" width="480"> |
+| **Page 8** | **Page 8. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/absolute_percent/reference_0008.png" width="480"> | <img src="page/absolute_percent/result%23page_0008.verified.png" width="480"> |
+| **Page 9** | **Page 9. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/absolute_percent/reference_0009.png" width="480"> | <img src="page/absolute_percent/result%23page_0009.verified.png" width="480"> |
+| **Page 10** | **Page 10. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/absolute_percent/reference_0010.png" width="480"> | <img src="page/absolute_percent/result%23page_0010.verified.png" width="480"> |
+| **Page 11** | **Page 11. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/absolute_percent/reference_0011.png" width="480"> | <img src="page/absolute_percent/result%23page_0011.verified.png" width="480"> |
+| **Page 12** | **Page 12. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/absolute_percent/reference_0012.png" width="480"> | <img src="page/absolute_percent/result%23page_0012.verified.png" width="480"> |
+| **Page 13** | **Page 13. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/absolute_percent/reference_0013.png" width="480"> | <img src="page/absolute_percent/result%23page_0013.verified.png" width="480"> |
+| **Page 14** | **Page 14. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/absolute_percent/reference_0014.png" width="480"> | <img src="page/absolute_percent/result%23page_0014.verified.png" width="480"> |
 
 
 ## page/break_after
@@ -6393,6 +6449,71 @@ straddles 1056, so the break falls at the page edge, which is exactly where Chro
 | <img src="page/flex_break/reference_0002.png" width="480"> | <img src="page/flex_break/result%23page_0002.verified.png" width="480"> |
 
 
+## page/flex_pages
+
+# A flex row that goes over a page
+
+Every item of a row is broken by itself, at its own lines, and the container ends where the last item does. All of the row was
+broken at one place.
+
+1. **Three items**, stretched, in a container with a border.
+2. **A row that wraps.** An item of its second line has no room, and all of that line goes overleaf.
+3. **`align-items: center`.** An item goes on overleaf from its own first line there.
+4. **Items with paragraphs in them**, one with padding.
+5. **A picture that has no room**, beside lines that have. All of the row goes overleaf.
+6. **A column**, which is broken as blocks are.
+7. **A row that wraps, with gaps.**
+8. **A row beside a float.**
+9. **A page break inside an item.** It is of that item alone.
+
+**Left out**: a flex container inside an item, and a float inside one. What is in an item is laid out before the page is known,
+so neither gains or loses anything.
+
+**Residual**: 1.0000 on all pages. Eight of them have up to three pixels one shade out, from the widths that PDFium
+truncates.
+
+**Boxes**: 128 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/flex_pages/reference_0001.png" width="480"> | <img src="page/flex_pages/result%23page_0001.verified.png" width="480"> |
+| **Page 2** | **Page 2. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/flex_pages/reference_0002.png" width="480"> | <img src="page/flex_pages/result%23page_0002.verified.png" width="480"> |
+| **Page 3** | **Page 3. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/flex_pages/reference_0003.png" width="480"> | <img src="page/flex_pages/result%23page_0003.verified.png" width="480"> |
+| **Page 4** | **Page 4. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/flex_pages/reference_0004.png" width="480"> | <img src="page/flex_pages/result%23page_0004.verified.png" width="480"> |
+| **Page 5** | **Page 5. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/flex_pages/reference_0005.png" width="480"> | <img src="page/flex_pages/result%23page_0005.verified.png" width="480"> |
+| **Page 6** | **Page 6. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/flex_pages/reference_0006.png" width="480"> | <img src="page/flex_pages/result%23page_0006.verified.png" width="480"> |
+| **Page 7** | **Page 7. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/flex_pages/reference_0007.png" width="480"> | <img src="page/flex_pages/result%23page_0007.verified.png" width="480"> |
+| **Page 8** | **Page 8. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/flex_pages/reference_0008.png" width="480"> | <img src="page/flex_pages/result%23page_0008.verified.png" width="480"> |
+| **Page 9** | **Page 9. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/flex_pages/reference_0009.png" width="480"> | <img src="page/flex_pages/result%23page_0009.verified.png" width="480"> |
+| **Page 10** | **Page 10. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/flex_pages/reference_0010.png" width="480"> | <img src="page/flex_pages/result%23page_0010.verified.png" width="480"> |
+| **Page 11** | **Page 11. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/flex_pages/reference_0011.png" width="480"> | <img src="page/flex_pages/result%23page_0011.verified.png" width="480"> |
+| **Page 12** | **Page 12. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/flex_pages/reference_0012.png" width="480"> | <img src="page/flex_pages/result%23page_0012.verified.png" width="480"> |
+| **Page 13** | **Page 13. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/flex_pages/reference_0013.png" width="480"> | <img src="page/flex_pages/result%23page_0013.verified.png" width="480"> |
+| **Page 14** | **Page 14. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/flex_pages/reference_0014.png" width="480"> | <img src="page/flex_pages/result%23page_0014.verified.png" width="480"> |
+| **Page 15** | **Page 15. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/flex_pages/reference_0015.png" width="480"> | <img src="page/flex_pages/result%23page_0015.verified.png" width="480"> |
+| **Page 16** | **Page 16. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/flex_pages/reference_0016.png" width="480"> | <img src="page/flex_pages/result%23page_0016.verified.png" width="480"> |
+| **Page 17** | **Page 17. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/flex_pages/reference_0017.png" width="480"> | <img src="page/flex_pages/result%23page_0017.verified.png" width="480"> |
+| **Page 18** | **Page 18. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/flex_pages/reference_0018.png" width="480"> | <img src="page/flex_pages/result%23page_0018.verified.png" width="480"> |
+
+
 ## page/float_break
 
 # page/float_break
@@ -6435,7 +6556,7 @@ strip of it was on both pages.
 5. **A float with lines**, which breaks at its own.
 6. **One longer than a page.**
 
-What is not matched is in `page/height_edges`.
+What is beside a float is in `page/float_pages`.
 
 **Residual**: none.
 
@@ -6485,6 +6606,88 @@ The third is 40px tall and starts 12px above the end of the page.
 | <img src="page/float_in_paragraph/reference_0001.png" width="480"> | <img src="page/float_in_paragraph/result%23page_0001.verified.png" width="480"> |
 | **Page 2** | **Page 2. AE 0.0000 · SSIM 1.0000** |
 | <img src="page/float_in_paragraph/reference_0002.png" width="480"> | <img src="page/float_in_paragraph/result%23page_0002.verified.png" width="480"> |
+
+
+## page/float_pages
+
+# What is beside a float that goes over a page
+
+A float is on paper, and the lines overleaf are beside what is left of it there. They were laid out as though the paper
+had no end, so a line too many was beside it.
+
+1. **A float on either side**, one of them no longer than the first page.
+2. **`clear`**, which goes below what is left of the float overleaf.
+3. **Paragraphs of one line each.**
+4. **Two pictures that have no room.** Both go overleaf, and the text stays and has the whole width.
+5. **A picture with no room, and `clear`.**
+6. **A picture with no room, and a box after it that has room.** The box stays.
+7. **A float whose lines have no room.**
+8. **A float with a picture in it**, whose line above the picture stays.
+9. **A second float** further down, after a box that takes up most of a page.
+10. **Text that is justified and has an indent.**
+11. **A float with a picture and a line in it**, and another float after that.
+12. **A float in a box with a height.**
+
+**Left out**: a box with a formatting context of its own, or a table, beside a float. Chromium fits it anew on every page, so
+it can be wide on one and narrow on the next. So is the second float where two are side by side: it goes to the edge
+overleaf when the first has ended.
+
+**Residual**: none.
+
+**Boxes**: 76 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/float_pages/reference_0001.png" width="480"> | <img src="page/float_pages/result%23page_0001.verified.png" width="480"> |
+| **Page 2** | **Page 2. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/float_pages/reference_0002.png" width="480"> | <img src="page/float_pages/result%23page_0002.verified.png" width="480"> |
+| **Page 3** | **Page 3. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/float_pages/reference_0003.png" width="480"> | <img src="page/float_pages/result%23page_0003.verified.png" width="480"> |
+| **Page 4** | **Page 4. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/float_pages/reference_0004.png" width="480"> | <img src="page/float_pages/result%23page_0004.verified.png" width="480"> |
+| **Page 5** | **Page 5. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/float_pages/reference_0005.png" width="480"> | <img src="page/float_pages/result%23page_0005.verified.png" width="480"> |
+| **Page 6** | **Page 6. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/float_pages/reference_0006.png" width="480"> | <img src="page/float_pages/result%23page_0006.verified.png" width="480"> |
+| **Page 7** | **Page 7. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/float_pages/reference_0007.png" width="480"> | <img src="page/float_pages/result%23page_0007.verified.png" width="480"> |
+| **Page 8** | **Page 8. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/float_pages/reference_0008.png" width="480"> | <img src="page/float_pages/result%23page_0008.verified.png" width="480"> |
+| **Page 9** | **Page 9. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/float_pages/reference_0009.png" width="480"> | <img src="page/float_pages/result%23page_0009.verified.png" width="480"> |
+| **Page 10** | **Page 10. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/float_pages/reference_0010.png" width="480"> | <img src="page/float_pages/result%23page_0010.verified.png" width="480"> |
+| **Page 11** | **Page 11. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/float_pages/reference_0011.png" width="480"> | <img src="page/float_pages/result%23page_0011.verified.png" width="480"> |
+| **Page 12** | **Page 12. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/float_pages/reference_0012.png" width="480"> | <img src="page/float_pages/result%23page_0012.verified.png" width="480"> |
+| **Page 13** | **Page 13. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/float_pages/reference_0013.png" width="480"> | <img src="page/float_pages/result%23page_0013.verified.png" width="480"> |
+| **Page 14** | **Page 14. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/float_pages/reference_0014.png" width="480"> | <img src="page/float_pages/result%23page_0014.verified.png" width="480"> |
+| **Page 15** | **Page 15. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/float_pages/reference_0015.png" width="480"> | <img src="page/float_pages/result%23page_0015.verified.png" width="480"> |
+| **Page 16** | **Page 16. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/float_pages/reference_0016.png" width="480"> | <img src="page/float_pages/result%23page_0016.verified.png" width="480"> |
+| **Page 17** | **Page 17. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/float_pages/reference_0017.png" width="480"> | <img src="page/float_pages/result%23page_0017.verified.png" width="480"> |
+| **Page 18** | **Page 18. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/float_pages/reference_0018.png" width="480"> | <img src="page/float_pages/result%23page_0018.verified.png" width="480"> |
+| **Page 19** | **Page 19. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/float_pages/reference_0019.png" width="480"> | <img src="page/float_pages/result%23page_0019.verified.png" width="480"> |
+| **Page 20** | **Page 20. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/float_pages/reference_0020.png" width="480"> | <img src="page/float_pages/result%23page_0020.verified.png" width="480"> |
+| **Page 21** | **Page 21. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/float_pages/reference_0021.png" width="480"> | <img src="page/float_pages/result%23page_0021.verified.png" width="480"> |
+| **Page 22** | **Page 22. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/float_pages/reference_0022.png" width="480"> | <img src="page/float_pages/result%23page_0022.verified.png" width="480"> |
+| **Page 23** | **Page 23. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/float_pages/reference_0023.png" width="480"> | <img src="page/float_pages/result%23page_0023.verified.png" width="480"> |
+| **Page 24** | **Page 24. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/float_pages/reference_0024.png" width="480"> | <img src="page/float_pages/result%23page_0024.verified.png" width="480"> |
+| **Page 25** | **Page 25. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/float_pages/reference_0025.png" width="480"> | <img src="page/float_pages/result%23page_0025.verified.png" width="480"> |
 
 
 ## page/header_band
@@ -6560,21 +6763,21 @@ or its gap being repeated with it.
 
 ## page/height_edges
 
-# What is still out at the end of a page
+# What moves because a page ends
 
-**These differ from Chromium.** The document is laid out as one long page and then cut, so nothing below the cut can move
-because of it. Chromium lays out page by page. Every page here is right down to the line where it ends.
+The document is laid out as one long page. What a page that ends moves is moved while that is done, by `PageEnds`. All five were
+wrong while the document was only cut afterwards.
 
 1. **A box in flow with a height**, and lines of its own. The box keeps its height on both pages together, so what the
-   last line leaves empty comes out of the part overleaf. Here what follows is lower by that much, 30px.
-2. **A float that ends a little above the end of the paper.** The text overleaf is beside nothing, and has the whole width. Here
-   its first line was laid out beside the float.
-3. **A float that goes over the page.** One line more is beside it here.
-4. **A picture that floats and has no room.** It goes overleaf, and the text stays and has the whole width. Here the text
-   goes with it.
-5. **A float whose first line has no room**, though its padding has. It goes overleaf whole. Here its padding stays.
+   last line leaves empty comes out of the part overleaf, and what follows is higher by that much.
+2. **A float that ends a little above the end of the paper.** The text overleaf is beside nothing, and has the whole width.
+3. **A float that goes over the page.** The lines overleaf are beside what is left of it there.
+4. **A picture that floats and has no room.** It goes overleaf, and the text stays and has the whole width.
+5. **A float whose first line has no room**, though its padding has. It goes overleaf whole.
 
-The box geometry is exact, for a browser reports that from one long page too.
+The box geometry is of one long page, for a browser reports that too.
+
+**Residual**: none.
 
 **Boxes**: 30 matched, worst offset 0.00px, worst size 0.00px.
 
@@ -6582,24 +6785,81 @@ The box geometry is exact, for a browser reports that from one long page too.
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
 | <img src="page/height_edges/reference_0001.png" width="480"> | <img src="page/height_edges/result%23page_0001.verified.png" width="480"> |
-| **Page 2** | **Page 2. AE 0.0289 · SSIM 0.9842** |
+| **Page 2** | **Page 2. AE 0.0000 · SSIM 1.0000** |
 | <img src="page/height_edges/reference_0002.png" width="480"> | <img src="page/height_edges/result%23page_0002.verified.png" width="480"> |
 | **Page 3** | **Page 3. AE 0.0000 · SSIM 1.0000** |
 | <img src="page/height_edges/reference_0003.png" width="480"> | <img src="page/height_edges/result%23page_0003.verified.png" width="480"> |
-| **Page 4** | **Page 4. AE 0.0066 · SSIM 0.9897** |
+| **Page 4** | **Page 4. AE 0.0000 · SSIM 1.0000** |
 | <img src="page/height_edges/reference_0004.png" width="480"> | <img src="page/height_edges/result%23page_0004.verified.png" width="480"> |
 | **Page 5** | **Page 5. AE 0.0000 · SSIM 1.0000** |
 | <img src="page/height_edges/reference_0005.png" width="480"> | <img src="page/height_edges/result%23page_0005.verified.png" width="480"> |
-| **Page 6** | **Page 6. AE 0.0022 · SSIM 0.9954** |
+| **Page 6** | **Page 6. AE 0.0000 · SSIM 1.0000** |
 | <img src="page/height_edges/reference_0006.png" width="480"> | <img src="page/height_edges/result%23page_0006.verified.png" width="480"> |
-| **Page 7** | **Page 7. AE 0.0047 · SSIM 0.9893** |
+| **Page 7** | **Page 7. AE 0.0000 · SSIM 1.0000** |
 | <img src="page/height_edges/reference_0007.png" width="480"> | <img src="page/height_edges/result%23page_0007.verified.png" width="480"> |
-| **Page 8** | **Page 8. AE 0.0084 · SSIM 0.9839** |
+| **Page 8** | **Page 8. AE 0.0000 · SSIM 1.0000** |
 | <img src="page/height_edges/reference_0008.png" width="480"> | <img src="page/height_edges/result%23page_0008.verified.png" width="480"> |
-| **Page 9** | **Page 9. AE 0.0020 · SSIM 0.9985** |
+| **Page 9** | **Page 9. AE 0.0000 · SSIM 1.0000** |
 | <img src="page/height_edges/reference_0009.png" width="480"> | <img src="page/height_edges/result%23page_0009.verified.png" width="480"> |
-| **Page 10** | **Page 10. AE 0.0032 · SSIM 0.9953** |
+| **Page 10** | **Page 10. AE 0.0000 · SSIM 1.0000** |
 | <img src="page/height_edges/reference_0010.png" width="480"> | <img src="page/height_edges/result%23page_0010.verified.png" width="480"> |
+
+
+## page/height_pages
+
+# A box with a height that goes over a page
+
+A page ends at the first line that has no room, which is above the end of the paper. A box with a height has that height on
+all its pages together, down to the end of the paper on each. So what the last line leaves empty comes out of the part
+overleaf, and what follows the box is higher by that much. Each of the eight has two pages of its own:
+
+1. **`height`.**
+2. **`min-height`.**
+3. **`aspect-ratio`.**
+4. **A flex column**, with an item that grows.
+5. **A box in another**, both with a height and both over the page.
+6. **`border-box`**, with padding and a border.
+7. **A page break inside the box.** What is left of the height is overleaf.
+8. **A picture** that is moved overleaf in it, and a float after it.
+
+**Residual**: none.
+
+**Boxes**: 68 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/height_pages/reference_0001.png" width="480"> | <img src="page/height_pages/result%23page_0001.verified.png" width="480"> |
+| **Page 2** | **Page 2. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/height_pages/reference_0002.png" width="480"> | <img src="page/height_pages/result%23page_0002.verified.png" width="480"> |
+| **Page 3** | **Page 3. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/height_pages/reference_0003.png" width="480"> | <img src="page/height_pages/result%23page_0003.verified.png" width="480"> |
+| **Page 4** | **Page 4. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/height_pages/reference_0004.png" width="480"> | <img src="page/height_pages/result%23page_0004.verified.png" width="480"> |
+| **Page 5** | **Page 5. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/height_pages/reference_0005.png" width="480"> | <img src="page/height_pages/result%23page_0005.verified.png" width="480"> |
+| **Page 6** | **Page 6. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/height_pages/reference_0006.png" width="480"> | <img src="page/height_pages/result%23page_0006.verified.png" width="480"> |
+| **Page 7** | **Page 7. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/height_pages/reference_0007.png" width="480"> | <img src="page/height_pages/result%23page_0007.verified.png" width="480"> |
+| **Page 8** | **Page 8. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/height_pages/reference_0008.png" width="480"> | <img src="page/height_pages/result%23page_0008.verified.png" width="480"> |
+| **Page 9** | **Page 9. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/height_pages/reference_0009.png" width="480"> | <img src="page/height_pages/result%23page_0009.verified.png" width="480"> |
+| **Page 10** | **Page 10. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/height_pages/reference_0010.png" width="480"> | <img src="page/height_pages/result%23page_0010.verified.png" width="480"> |
+| **Page 11** | **Page 11. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/height_pages/reference_0011.png" width="480"> | <img src="page/height_pages/result%23page_0011.verified.png" width="480"> |
+| **Page 12** | **Page 12. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/height_pages/reference_0012.png" width="480"> | <img src="page/height_pages/result%23page_0012.verified.png" width="480"> |
+| **Page 13** | **Page 13. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/height_pages/reference_0013.png" width="480"> | <img src="page/height_pages/result%23page_0013.verified.png" width="480"> |
+| **Page 14** | **Page 14. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/height_pages/reference_0014.png" width="480"> | <img src="page/height_pages/result%23page_0014.verified.png" width="480"> |
+| **Page 15** | **Page 15. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/height_pages/reference_0015.png" width="480"> | <img src="page/height_pages/result%23page_0015.verified.png" width="480"> |
+| **Page 16** | **Page 16. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/height_pages/reference_0016.png" width="480"> | <img src="page/height_pages/result%23page_0016.verified.png" width="480"> |
 
 
 ## page/multi_page_flow
@@ -6682,6 +6942,55 @@ step somewhere, and every multi-page scenario will be wrong in the same way.
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
 | <img src="page/page_size/reference_0001.png" width="480"> | <img src="page/page_size/result%23page_0001.verified.png" width="480"> |
+
+
+## page/relative_pages
+
+# A relative position at the end of a page
+
+A box is moved by its offsets on each page it is on, and no page ends any sooner for it. The pages were found with the box
+moved already.
+
+1. **Up from the top of a page.** It is at the foot of the page before.
+2. **Down, over the end of a page.** Each part is lower on its own page.
+3. **The same with a float in it.**
+4. **Inline elements** on either side of the end.
+5. **A box in a box**, both moved, the outer one with a height.
+6. **A float that goes over the page.**
+
+**Left out**: a line that the offset takes over the edge of the paper. Chromium cuts the line in two, with a part on each page.
+Here the box is broken again where it went. `transform` is the same.
+
+**Residual**: none.
+
+**Boxes**: 51 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/relative_pages/reference_0001.png" width="480"> | <img src="page/relative_pages/result%23page_0001.verified.png" width="480"> |
+| **Page 2** | **Page 2. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/relative_pages/reference_0002.png" width="480"> | <img src="page/relative_pages/result%23page_0002.verified.png" width="480"> |
+| **Page 3** | **Page 3. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/relative_pages/reference_0003.png" width="480"> | <img src="page/relative_pages/result%23page_0003.verified.png" width="480"> |
+| **Page 4** | **Page 4. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/relative_pages/reference_0004.png" width="480"> | <img src="page/relative_pages/result%23page_0004.verified.png" width="480"> |
+| **Page 5** | **Page 5. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/relative_pages/reference_0005.png" width="480"> | <img src="page/relative_pages/result%23page_0005.verified.png" width="480"> |
+| **Page 6** | **Page 6. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/relative_pages/reference_0006.png" width="480"> | <img src="page/relative_pages/result%23page_0006.verified.png" width="480"> |
+| **Page 7** | **Page 7. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/relative_pages/reference_0007.png" width="480"> | <img src="page/relative_pages/result%23page_0007.verified.png" width="480"> |
+| **Page 8** | **Page 8. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/relative_pages/reference_0008.png" width="480"> | <img src="page/relative_pages/result%23page_0008.verified.png" width="480"> |
+| **Page 9** | **Page 9. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/relative_pages/reference_0009.png" width="480"> | <img src="page/relative_pages/result%23page_0009.verified.png" width="480"> |
+| **Page 10** | **Page 10. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/relative_pages/reference_0010.png" width="480"> | <img src="page/relative_pages/result%23page_0010.verified.png" width="480"> |
+| **Page 11** | **Page 11. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/relative_pages/reference_0011.png" width="480"> | <img src="page/relative_pages/result%23page_0011.verified.png" width="480"> |
+| **Page 12** | **Page 12. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/relative_pages/reference_0012.png" width="480"> | <img src="page/relative_pages/result%23page_0012.verified.png" width="480"> |
 
 
 ## page/table_break
@@ -6972,6 +7281,67 @@ margin being counted as content.
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0024 · SSIM 0.9996** |
 | <img src="page/trailing_margin/reference_0001.png" width="480"> | <img src="page/trailing_margin/result%23page_0001.verified.png" width="480"> |
+
+
+## page/whole_pages
+
+# What goes overleaf whole
+
+A block whose first line has no room goes to the next page with its padding and its border, and with every block that
+begins with it. The padding stayed behind.
+
+1. **Padding above a line.**
+2. **Padding above a box with nothing in it**, which has room for part of itself. Nothing is moved.
+3. **Padding, a float and a paragraph.** The float goes with them.
+4. **A flex container with padding.** The first line of its items has no room.
+5. **A table** whose head has room and whose first row has not.
+6. **A box with a height**, second in its container. Only that one goes.
+7. **Three blocks**, each the first thing in the one before it.
+8. **A list item**, with its marker.
+9. **A border above two lines**, after a paragraph that stays.
+
+**Residual**: none.
+
+**Boxes**: 77 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/whole_pages/reference_0001.png" width="480"> | <img src="page/whole_pages/result%23page_0001.verified.png" width="480"> |
+| **Page 2** | **Page 2. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/whole_pages/reference_0002.png" width="480"> | <img src="page/whole_pages/result%23page_0002.verified.png" width="480"> |
+| **Page 3** | **Page 3. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/whole_pages/reference_0003.png" width="480"> | <img src="page/whole_pages/result%23page_0003.verified.png" width="480"> |
+| **Page 4** | **Page 4. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/whole_pages/reference_0004.png" width="480"> | <img src="page/whole_pages/result%23page_0004.verified.png" width="480"> |
+| **Page 5** | **Page 5. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/whole_pages/reference_0005.png" width="480"> | <img src="page/whole_pages/result%23page_0005.verified.png" width="480"> |
+| **Page 6** | **Page 6. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/whole_pages/reference_0006.png" width="480"> | <img src="page/whole_pages/result%23page_0006.verified.png" width="480"> |
+| **Page 7** | **Page 7. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/whole_pages/reference_0007.png" width="480"> | <img src="page/whole_pages/result%23page_0007.verified.png" width="480"> |
+| **Page 8** | **Page 8. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/whole_pages/reference_0008.png" width="480"> | <img src="page/whole_pages/result%23page_0008.verified.png" width="480"> |
+| **Page 9** | **Page 9. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/whole_pages/reference_0009.png" width="480"> | <img src="page/whole_pages/result%23page_0009.verified.png" width="480"> |
+| **Page 10** | **Page 10. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/whole_pages/reference_0010.png" width="480"> | <img src="page/whole_pages/result%23page_0010.verified.png" width="480"> |
+| **Page 11** | **Page 11. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/whole_pages/reference_0011.png" width="480"> | <img src="page/whole_pages/result%23page_0011.verified.png" width="480"> |
+| **Page 12** | **Page 12. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/whole_pages/reference_0012.png" width="480"> | <img src="page/whole_pages/result%23page_0012.verified.png" width="480"> |
+| **Page 13** | **Page 13. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/whole_pages/reference_0013.png" width="480"> | <img src="page/whole_pages/result%23page_0013.verified.png" width="480"> |
+| **Page 14** | **Page 14. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/whole_pages/reference_0014.png" width="480"> | <img src="page/whole_pages/result%23page_0014.verified.png" width="480"> |
+| **Page 15** | **Page 15. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/whole_pages/reference_0015.png" width="480"> | <img src="page/whole_pages/result%23page_0015.verified.png" width="480"> |
+| **Page 16** | **Page 16. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/whole_pages/reference_0016.png" width="480"> | <img src="page/whole_pages/result%23page_0016.verified.png" width="480"> |
+| **Page 17** | **Page 17. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/whole_pages/reference_0017.png" width="480"> | <img src="page/whole_pages/result%23page_0017.verified.png" width="480"> |
+| **Page 18** | **Page 18. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/whole_pages/reference_0018.png" width="480"> | <img src="page/whole_pages/result%23page_0018.verified.png" width="480"> |
 
 
 ## position/absolute

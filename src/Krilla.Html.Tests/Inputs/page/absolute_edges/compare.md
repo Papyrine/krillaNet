@@ -18,8 +18,7 @@ There are five groups of two pages:
 5. **With no offsets**, where the box stands. One written on the line that goes overleaf goes with it, and one that is
    before that line stays.
 
-**Left out**: a percentage in `top` or `bottom`. It is of the height of the containing block, and Chromium counts what is
-left empty at the end of a page in that.
+A percentage in `top` or `bottom` is in `page/absolute_percent`.
 
 **Residual**: none.
 

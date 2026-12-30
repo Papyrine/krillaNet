@@ -53,12 +53,17 @@ static partial class AbsoluteLayout
     /// against. In paged media that is the page's content area rather than a scrollable viewport.
     /// </param>
     /// <param name="fonts">The faces available for measuring text.</param>
-    public static void Place(LayoutBox root, Rect initial, FontSet fonts) =>
-        Descend(root, new(initial, initial, null, initial, initial), fonts);
+    /// <param name="pages">
+    /// Where the pages of the document end, or null where there are none. A block that a page ends in is
+    /// taller on paper than in the document, and it is what it is there that a percentage is of. Measured.
+    /// </param>
+    public static void Place(LayoutBox root, Rect initial, FontSet fonts, PageEnds? pages = null) =>
+        Descend(root, new(initial, initial, initial.Bottom, null, initial, initial, pages, 0), fonts);
 
     /// <summary>The rectangles a box is measured against on the way down.</summary>
     /// <param name="Initial">The first page's content area, which a fixed box is placed in.</param>
-    /// <param name="Containing">The nearest positioned ancestor's padding box.</param>
+    /// <param name="Containing">The nearest positioned ancestor's padding box, as tall as it is on paper.</param>
+    /// <param name="End">Where that ends in the document.</param>
     /// <param name="Holder">The box that is the padding box of, or null for the first page.</param>
     /// <param name="Block">
     /// The content box of the block this one is laid out in, which a sticky box stays inside. For
@@ -69,7 +74,36 @@ static partial class AbsoluteLayout
     /// clips, and the first page when none does. Nothing scrolls on paper, so it is the first page
     /// for a box on any other one too.
     /// </param>
-    readonly record struct Frame(Rect Initial, Rect Containing, LayoutBox? Holder, Rect Block, Rect Scroller);
+    /// <param name="Pages">Where the pages end, or null in what has pages of its own.</param>
+    /// <param name="Moved">How far down everything here was moved.</param>
+    readonly record struct Frame(
+        Rect Initial,
+        Rect Containing,
+        float End,
+        LayoutBox? Holder,
+        Rect Block,
+        Rect Scroller,
+        PageEnds? Pages,
+        float Moved)
+    {
+        /// <summary>The same with another box to be measured against.</summary>
+        public Frame Against(LayoutBox holder, Rect area)
+        {
+            var height = area.Height;
+
+            if (Pages is not null)
+            {
+                height = Math.Max(height, Pages.DownEnd(area.Bottom - Moved) - Pages.Down(area.Y - Moved));
+            }
+
+            return this with
+            {
+                Containing = area with {Height = height},
+                End = area.Bottom,
+                Holder = holder
+            };
+        }
+    }
 
     static void Descend(LayoutBox box, Frame frame, FontSet fonts)
     {
@@ -78,22 +112,27 @@ static partial class AbsoluteLayout
         if (box.RelativeOffset is not (0, 0))
         {
             box.Translate(box.RelativeOffset.X, box.RelativeOffset.Y);
+            frame = frame with {Moved = frame.Moved + box.RelativeOffset.Y};
         }
 
         if (box.Style.Position == PositionKind.Sticky)
         {
             var (dx, dy) = Stuck(box, frame);
             box.Translate(dx, dy);
+            frame = frame with {Moved = frame.Moved + dy};
         }
 
         Gather(box);
 
         // A positioned box becomes the containing block for everything below it; a static one
         // passes its own containing block straight through.
+        if (box.Style.IsPositioned)
+        {
+            frame = frame.Against(box, PaddingBox(box));
+        }
+
         var inner = frame with
         {
-            Containing = box.Style.IsPositioned ? PaddingBox(box) : frame.Containing,
-            Holder = box.Style.IsPositioned ? box : frame.Holder,
             Block = HoldsTableParts(box) ? frame.Block : box.ContentBox,
             Scroller = box.ClipsOverflow ? box.ContentBox : frame.Scroller
         };
@@ -118,28 +157,26 @@ static partial class AbsoluteLayout
                 Move(inline, inline.RelativeOffset.X, inline.RelativeOffset.Y);
             }
 
-            var against = inline.Style.IsPositioned ? inline.ContentBox : inner.Containing;
+            var within = inner with {Moved = inner.Moved + inline.RelativeOffset.Y};
 
-            Contents(
-                inline,
-                inner with
-                {
-                    Containing = against,
-                    Holder = inline.Style.IsPositioned ? inline : inner.Holder
-                },
-                fonts);
+            if (inline.Style.IsPositioned)
+            {
+                within = within.Against(inline, inline.ContentBox);
+            }
+
+            Contents(inline, within, fonts);
         }
 
         foreach (var child in box.Children.Where(box.Paints))
         {
-            Descend(child, inner, fonts);
+            Descend(child, child.IsPaged ? inner with {Pages = null} : inner, fonts);
         }
 
         foreach (var floated in box.Floats)
         {
             if (box.Paints(floated.Box))
             {
-                Descend(floated.Box, inner, fonts);
+                Descend(floated.Box, inner with {Pages = null}, fonts);
             }
         }
 
@@ -149,7 +186,7 @@ static partial class AbsoluteLayout
         {
             foreach (var atomic in line.Boxes)
             {
-                Descend(atomic, inner, fonts);
+                Descend(atomic, inner with {Pages = null}, fonts);
             }
         }
 
@@ -166,6 +203,7 @@ static partial class AbsoluteLayout
                 ? inner with
                 {
                     Containing = inner.Initial,
+                    End = inner.Initial.Bottom,
                     Holder = null,
                     Scroller = inner.Initial
                 }
@@ -174,8 +212,8 @@ static partial class AbsoluteLayout
             // Placed before descending into it, because its own descendants are positioned against
             // the box it has just been given.
             Position(positioned.Box, against.Containing, fonts);
-            positioned.Box.Against = (against.Holder, against.Containing);
-            Descend(positioned.Box, against, fonts);
+            positioned.Box.Against = (against.Holder, against.Containing, against.End);
+            Descend(positioned.Box, against with {Pages = null}, fonts);
         }
     }
 

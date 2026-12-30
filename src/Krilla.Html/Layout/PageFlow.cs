@@ -13,6 +13,21 @@ sealed class PageFlow(int first, List<PageStart> starts, float pageHeight)
     /// </summary>
     public HashSet<LayoutBox>? Held { get; init; }
 
+    /// <summary>How far down everything in it was moved, by a relative position.</summary>
+    public float Shift { get; private init; }
+
+    /// <summary>
+    /// The same pages for what was moved on each of them by so much.
+    /// </summary>
+    /// <param name="by">How far down.</param>
+    /// <param name="top">How far the places are from there that the pages begin at now.</param>
+    public PageFlow Shifted(float by, float top) =>
+        new(first, [.. starts.Select(_ => _ with {Top = _.Top + top, Reserved = _.Reserved + by})], pageHeight)
+        {
+            Held = Held,
+            Shift = Shift + by
+        };
+
     /// <summary>One past the last page it is on.</summary>
     public int Until => first + starts.Count;
 
@@ -67,6 +82,35 @@ sealed class PageFlow(int first, List<PageStart> starts, float pageHeight)
 
         var before = On(page - 1).Start;
         return (page - 1, before.Reserved + y - before.Top);
+    }
+
+    /// <summary>
+    /// How far down on paper a box ends, from the top of the first page.
+    /// </summary>
+    public float Reach(LayoutBox box)
+    {
+        var bottom = box.BorderBox.Bottom;
+        var given = starts[0].Reserved + bottom - starts[0].Top;
+
+        if (box.HeightSource == HeightSource.Given)
+        {
+            return given;
+        }
+
+        if (box.HeightSource == HeightSource.Least)
+        {
+            bottom -= box.ContentBox.Height - box.FlowHeight;
+        }
+
+        var (page, offset) = LocateEnd(bottom);
+        var reach = (page - first) * pageHeight + offset;
+
+        if (box.HeightSource == HeightSource.Least)
+        {
+            return Math.Max(given, reach);
+        }
+
+        return reach;
     }
 
     /// <summary>

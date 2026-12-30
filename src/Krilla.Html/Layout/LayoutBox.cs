@@ -356,7 +356,7 @@ sealed class LayoutBox
     /// What an absolute box is placed against: the box, or null for the first page, and the area.
     /// Null for every other box.
     /// </summary>
-    public (LayoutBox? Box, Rect Area)? Against { get; set; }
+    public (LayoutBox? Box, Rect Area, float End)? Against { get; set; }
 
     /// <summary>
     /// How much of the box lies before <see cref="StaticPosition"/> on each axis: 0 puts its start
@@ -404,6 +404,32 @@ sealed class LayoutBox
     /// line or under it. Any other goes where <see cref="BlockLayout"/> had got to.
     /// </summary>
     public bool IsOnLine { get; set; }
+
+    /// <summary>
+    /// Whether this is a float or a flex item that <see cref="PageEnds"/> has put on pages of its own, so that
+    /// where the document's end does not depend on it.
+    /// </summary>
+    public bool IsPaged { get; set; }
+
+    /// <summary>
+    /// How far down the page it begins on that box is, where it lies below everything of the document on
+    /// that page. In the document it is then at the start of the next one.
+    /// </summary>
+    public float? Foot { get; set; }
+
+    /// <summary>
+    /// How much further down than the last line of a page this goes, where it ends on that page below what the
+    /// document has there.
+    /// </summary>
+    public float Under { get; set; }
+
+    /// <summary>
+    /// The lines of a flex container that is a row, from the top down.
+    /// </summary>
+    public List<FlexRow> Rows { get; } = [];
+
+    /// <summary>What says how tall this is, once it has been laid out.</summary>
+    public HeightSource HeightSource { get; set; }
 
     /// <summary>
     /// Whether a table cell or a flex container is among what this box is laid out in.

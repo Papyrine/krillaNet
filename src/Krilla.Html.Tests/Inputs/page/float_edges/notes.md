@@ -10,6 +10,6 @@ strip of it was on both pages.
 5. **A float with lines**, which breaks at its own.
 6. **One longer than a page.**
 
-What is not matched is in `page/height_edges`.
+What is beside a float is in `page/float_pages`.
 
 **Residual**: none.

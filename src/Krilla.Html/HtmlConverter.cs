@@ -73,7 +73,7 @@ public static class HtmlConverter
         // The layout holds the decoded images, so it has to outlive painting — they are decoded
         // on first draw, not during layout. The context comes with it, because a margin box's
         // `content: url()` resolves through the same store the document's images do.
-        using var layout = LayoutDocument(document, options);
+        using var layout = LayoutDocument(document, options, onPages: true);
         var root = layout.Root;
         var fonts = RequireFonts(options);
 
@@ -97,7 +97,7 @@ public static class HtmlConverter
             options.ContentWidth,
             options.ContentHeight);
 
-        var flows = PageFlows.Build(root, options.ContentHeight, options.HonourOrphansAndWidows);
+        var flows = PageFlows.Build(root, layout.Pages, options.ContentHeight, options.HonourOrphansAndWidows);
         var pages = flows.Pages;
 
         // After pagination, because a fragment names an element while a PDF internal link names a
@@ -315,7 +315,12 @@ public static class HtmlConverter
     /// <c>getBoundingClientRect()</c> without rasterising anything, which makes the comparison
     /// exact rather than subject to how two rasterisers antialias an edge.
     /// </remarks>
-    internal static LayoutResult LayoutDocument(IDocument document, HtmlOptions options)
+    /// <param name="document">What to lay out.</param>
+    /// <param name="options">The page, the fonts and the rest.</param>
+    /// <param name="onPages">
+    /// Whether what a page that ends moves is moved, which a browser asked for rectangles does not do.
+    /// </param>
+    internal static LayoutResult LayoutDocument(IDocument document, HtmlOptions options, bool onPages = false)
     {
         var fonts = RequireFonts(options);
 
@@ -347,13 +352,25 @@ public static class HtmlConverter
         // half a sheet rather than nothing at all. In paged media the initial containing block is
         // the page area, so a percentage height at the root has a definite basis where in a
         // scrolling viewport it would have none.
+        PageEnds? pages = null;
+
+        if (onPages &&
+            options.ContentHeight > 0)
+        {
+            pages = new(options.ContentHeight, options.HonourOrphansAndWidows);
+        }
+
         BlockLayout.Layout(
             root,
             0,
             top,
             options.ContentWidth,
             fonts,
-            containingHeight: options.ContentHeight);
+            containingHeight: options.ContentHeight,
+            pages: pages);
+
+        // Before anything is moved, which no page ends any sooner or later for.
+        pages?.Settle(root);
 
         // After flow, never during it. An absolute box is positioned against an ancestor that is
         // sized by flowing the very children that may declare it, so the only order without a
@@ -362,9 +379,10 @@ public static class HtmlConverter
         AbsoluteLayout.Place(
             root,
             new(0, 0, options.ContentWidth, options.ContentHeight),
-            fonts);
+            fonts,
+            pages);
 
-        return new(root, context);
+        return new(root, context, pages?.Starts ?? [PageStart.At(0)]);
     }
 
     /// <summary>

@@ -72,6 +72,10 @@ static class BlockLayout
     /// a percentage inside it can be a part of. A column flex item with no definite basis is given
     /// one of those.
     /// </param>
+    /// <param name="pages">
+    /// Where the pages of the document end, for a box with floats of its own that is laid out where it
+    /// belongs. For any other in flow <paramref name="floats"/> knows.
+    /// </param>
     /// <param name="natural">
     /// Whether to leave a declared height out, for a caller asking how tall the content would be, or
     /// one that has flexed the box away from what it declared.
@@ -88,7 +92,8 @@ static class BlockLayout
         float? containingHeight = null,
         TextAlignKind? align = null,
         bool loose = false,
-        bool natural = false)
+        bool natural = false,
+        PageEnds? pages = null)
     {
         var style = box.Style;
 
@@ -96,8 +101,11 @@ static class BlockLayout
         // leaks none outward. Everything else shares its parent's, which is what lets a float
         // declared in one block shorten the lines of a later sibling.
         var ownsFloats = floats is null;
-        floats ??= new();
+        floats ??= new(pages);
+        pages = floats.Pages;
         var outside = floats.Count;
+
+        pages?.Enter(style, y);
 
         // A table sizes its columns before it can size anything in them, so it takes over from
         // here rather than being a block with unusual children.
@@ -108,6 +116,8 @@ static class BlockLayout
             // The one step of what follows that a table shares: it is moved after it is laid out
             // like any other box, and returning without this left it where flow had put it.
             Relocate(box, containingWidth, containingHeight);
+            pages?.Take(box);
+            pages?.Leave(style, y);
 
             return tableHeight;
         }
@@ -203,6 +213,14 @@ static class BlockLayout
             inner = null;
         }
 
+        // Nothing in it is on another page than the rest of it, whatever that comes to.
+        var isWhole = Paginator.IsWhole(box);
+
+        if (isWhole)
+        {
+            pages?.Hold();
+        }
+
         float contentHeight;
 
         if (replacedHeight is { } imageHeight)
@@ -246,19 +264,17 @@ static class BlockLayout
                     0,
                     float.PositiveInfinity);
             }
+
+            if (pages is not null)
+            {
+                contentHeight = pages.Break(box, contentWidth, contentHeight);
+            }
         }
         else if (box.IsInlineContainer)
         {
             NoteStatic(box, 0, box.Positioned.Count, contentX, contentY, contentWidth, floats);
 
-            contentHeight = InlineLayout.Layout(box, contentX, contentY, contentWidth, fonts, floats, inner);
-
-            // Inline layout works from a zero origin so it never has to know where the block
-            // ended up; the lines are moved into place once, here.
-            foreach (var line in box.Lines)
-            {
-                line.Translate(contentX, contentY);
-            }
+            contentHeight = LayoutLines(box, contentX, contentY, contentWidth, fonts, floats, inner);
         }
         else
         {
@@ -279,10 +295,36 @@ static class BlockLayout
 
         var height = Limit(declared ?? Undeclared(style, contentHeight, isCell ? asked : ratio));
 
-        var borderBoxHeight = height + paddingTop + paddingBottom + style.BorderWidthY;
+        box.HeightSource = Source(height);
+
+        var borderBoxHeight = height + surroundY;
 
         box.BorderBox = new(borderBoxX, y, borderBoxWidth, borderBoxHeight);
         box.ContentBox = new(contentX, contentY, contentWidth, height);
+
+        if (pages is not null)
+        {
+            if (isWhole)
+            {
+                pages.Release();
+                pages.Take(box);
+            }
+            else
+            {
+                if (style.IsFlexContainer)
+                {
+                    pages.Take(box);
+                }
+                else if (box is {Children: [], Inlines: []})
+                {
+                    pages.TakeEmpty(y);
+                }
+
+                borderBoxHeight = Fold(box, pages);
+            }
+
+            pages.Leave(style, y);
+        }
 
         if (style.IsFlexContainer)
         {
@@ -299,6 +341,22 @@ static class BlockLayout
 
         return borderBoxHeight;
 
+        HeightSource Source(float used)
+        {
+            if (declared is not null ||
+                used < contentHeight)
+            {
+                return HeightSource.Given;
+            }
+
+            if (used > contentHeight)
+            {
+                return HeightSource.Least;
+            }
+
+            return HeightSource.Content;
+        }
+
         float Limit(float value)
         {
             if (isCell)
@@ -307,6 +365,147 @@ static class BlockLayout
             }
 
             return ClampHeight(value, style, surroundY, containingHeight);
+        }
+    }
+
+    /// <summary>
+    /// Takes what is left empty at the end of a page out of the height of a box that has one of its own, and
+    /// returns the height of its border box.
+    /// </summary>
+    static float Fold(LayoutBox box, PageEnds pages)
+    {
+        var border = box.BorderBox;
+
+        if (box.HeightSource == HeightSource.Content)
+        {
+            return border.Height;
+        }
+
+        var bottom = pages.Reach(border.Y, border.Bottom, out var under);
+        var content = border.Bottom - box.ContentBox.Height + box.FlowHeight;
+
+        if (box.HeightSource == HeightSource.Least &&
+            content > bottom)
+        {
+            bottom = content;
+            under = 0;
+        }
+
+        box.Under = under;
+
+        if (bottom < border.Bottom)
+        {
+            box.ContentBox = box.ContentBox with {Height = Math.Max(0, box.ContentBox.Height - border.Bottom + bottom)};
+            box.BorderBox = border with {Height = bottom - border.Y};
+        }
+
+        return box.BorderBox.Height;
+    }
+
+    /// <summary>
+    /// Lays out the lines of a block where they belong, and returns how tall they are together.
+    /// </summary>
+    /// <remarks>
+    /// Where a page ends among them and a float goes on from it, less of that is beside the lines overleaf than
+    /// there was. So they are laid out again with the page ending there, those above it coming out as they
+    /// were. That can end the page at another line, for <c>widows</c>, or leave the next one to end elsewhere.
+    /// </remarks>
+    static float LayoutLines(
+        LayoutBox box,
+        float x,
+        float y,
+        float width,
+        FontSet fonts,
+        FloatContext floats,
+        float? inner)
+    {
+        if (floats.Pages is not {IsHeld: false} pages)
+        {
+            return Lines();
+        }
+
+        var state = pages.Save();
+        var declared = floats.Count;
+        List<PageStart> known = [];
+
+        // All the page ends that were found are taken for right at once, which most often they are. Each is
+        // found again with those before it known, so one more of them is right every time.
+        var ahead = true;
+
+        for (var tries = 0; ; tries++)
+        {
+            var height = Lines();
+
+            pages.Restore(state);
+            pages.TakeLines(box);
+
+            var found = pages.Since(state);
+            var same = 0;
+
+            while (same < known.Count &&
+                   same < found.Count &&
+                   known[same].Top == found[same].Top)
+            {
+                same++;
+            }
+
+            if (same == found.Count)
+            {
+                if (same + 1 < known.Count)
+                {
+                    ahead = false;
+                    known = known[..same];
+                    Again();
+                    continue;
+                }
+
+                // With more room there can be too few left to end the page there, which it does all the same.
+                if (same < known.Count)
+                {
+                    pages.Restore(state);
+                    pages.Begin(known);
+                    pages.TakeLines(box);
+                }
+
+                return height;
+            }
+
+            var top = found[same].Top;
+
+            if (same < known.Count)
+            {
+                top = Math.Min(top, known[same].Top);
+            }
+
+            if (tries > 2 * found.Count + 4 ||
+                !floats.Reaches(top, declared))
+            {
+                return height;
+            }
+
+            known = found[..(ahead ? found.Count : same + 1)];
+            Again();
+        }
+
+        void Again()
+        {
+            floats.Rewind(declared);
+            pages.Restore(state);
+            pages.Begin(known);
+        }
+
+        // Inline layout works from a zero origin so it never has to know where the block
+        // ended up; the lines are moved into place once, here.
+        float Lines()
+        {
+            var height = InlineLayout.Layout(box, x, y, width, fonts, floats, inner);
+
+            foreach (var line in box.Lines)
+            {
+                line.Translate(x, y);
+            }
+
+            return height;
         }
     }
 
@@ -342,6 +541,7 @@ static class BlockLayout
         var placed = 0;
         var noted = 0;
         var marked = !parent.Style.HasOutsideImage;
+        var pages = floats.Pages;
 
         for (var index = 0; index < parent.Children.Count; index++)
         {
@@ -374,6 +574,8 @@ static class BlockLayout
             // child has to be able to return to, and what is above it without its own margin.
             var open = y;
             var above = pending;
+            var state = pages?.Save();
+            var isMoved = false;
             float clearance;
 
             while (true)
@@ -431,6 +633,7 @@ static class BlockLayout
                 {
                     floats.Unsettled = false;
                     floats.Rewind(declared);
+                    pages?.Restore(state!.Value);
                     continue;
                 }
 
@@ -448,12 +651,28 @@ static class BlockLayout
                     }
                     else if (pending != above)
                     {
+                        pages?.Restore(state!.Value);
                         y = open + above.Value;
                         start = floats.ClearTo(child.Style.Clear, contentY + y);
                         height = Place(child, contentX, start, contentWidth, fonts, floats, contentHeight, parent.Style.BlockAlign);
                     }
 
                     y = child.BorderBox.Y - contentY;
+                }
+
+                // What it begins with had no room, so all of it goes to the next page. The floats in it go
+                // with it, and fewer of those outside are beside it there.
+                if (!isMoved &&
+                    pages?.Moved(state!.Value, child.BorderBox.Y) is {} known &&
+                    (pages.Floats > state!.Value.Floats ||
+                     ((child.AvoidsFloats || Paginator.IsWhole(child)) && floats.Reaches(known[^1].Top, declared))))
+                {
+                    isMoved = true;
+                    floats.Rewind(declared);
+                    pages.Restore(state.Value);
+                    pages.Begin(known);
+                    state = pages.Save();
+                    continue;
                 }
 
                 y += height;
@@ -586,9 +805,14 @@ static class BlockLayout
                 align: align);
         }
 
+        var pages = floats.Pages;
+        var state = pages?.Save();
+
         foreach (var opening in floats.Openings(top, contentX, contentX + contentWidth))
         {
             float height;
+
+            pages?.Restore(state!.Value);
 
             if (opening.IsFree)
             {
@@ -599,11 +823,12 @@ static class BlockLayout
                     contentWidth,
                     fonts,
                     containingHeight: contentHeight,
-                    align: align);
+                    align: align,
+                    pages: pages);
             }
             else
             {
-                height = PlaceBeside(child, opening, contentX, contentWidth, fonts, contentHeight, align);
+                height = PlaceBeside(child, opening, contentX, contentWidth, fonts, contentHeight, align, pages);
             }
 
             // With no float on either side a box too wide for its container hangs out of it as it
@@ -633,7 +858,8 @@ static class BlockLayout
         float contentWidth,
         FontSet fonts,
         float? contentHeight,
-        TextAlignKind? align)
+        TextAlignKind? align,
+        PageEnds? pages)
     {
         var style = child.Style;
         var left = Math.Max(opening.Left, contentX + style.MarginLeft.Resolve(contentWidth));
@@ -642,8 +868,13 @@ static class BlockLayout
 
         if (style.Display == DisplayKind.Table)
         {
+            pages?.Enter(style, opening.Top);
+
             var height = TableLayout.Layout(child, left, opening.Top, contentWidth, fonts, align, contentHeight, room: room);
+
             Relocate(child, contentWidth, contentHeight);
+            pages?.Take(child);
+            pages?.Leave(style, opening.Top);
 
             return height;
         }
@@ -676,7 +907,8 @@ static class BlockLayout
             contentWidth,
             fonts,
             assignedWidth: width,
-            containingHeight: contentHeight);
+            containingHeight: contentHeight,
+            pages: pages);
     }
 
     /// <summary>
@@ -905,12 +1137,12 @@ static class BlockLayout
         MoveFloat(
             box,
             floats.Place(
-                box.Style.Float,
+                box,
                 floats.ClearTo(box.Style.Clear, top),
-                size.Width,
-                size.Height,
+                size,
                 contentX,
-                contentX + contentWidth),
+                contentX + contentWidth,
+                box.Style.MarginTop.Resolve(contentWidth)),
             contentWidth);
 
     /// <summary>Moves a float to where its margin box goes.</summary>

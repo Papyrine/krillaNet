@@ -17,6 +17,11 @@
 /// rooted at the page.
 /// </para>
 /// <para>
+/// Where the document is put on pages while it is laid out, the heights are kept as they are on paper, since
+/// a float goes on there while the lines beside it do not. Everything here is asked and answered in the
+/// document's own all the same.
+/// </para>
+/// <para>
 /// The rules below were measured out of Chrome rather than read off the specification, because
 /// several of them are stated loosely enough to admit more than one reading. Where a case pinned
 /// one down, it is named.
@@ -24,7 +29,42 @@
 /// </remarks>
 sealed class FloatContext
 {
-    readonly List<(Rect Margin, FloatKind Side)> placed = [];
+    readonly List<Placed> placed = [];
+
+    // How far apart two heights may be on paper and be the same, having been worked out by way of a page.
+    readonly float slack;
+
+    /// <param name="pages">
+    /// Where the pages of the document end, or null where this is not in its flow or there are none.
+    /// </param>
+    public FloatContext(PageEnds? pages = null)
+    {
+        Pages = pages;
+        slack = pages is null ? 0 : Opening.Slop;
+        pages?.Add(this);
+    }
+
+    /// <summary>Where the pages of the document end, for what is laid out among its lines.</summary>
+    public PageEnds? Pages { get; }
+
+    /// <summary>One float.</summary>
+    /// <param name="Margin">Its margin box, at its place on paper and as tall as it is there.</param>
+    /// <param name="Side">The side it is on.</param>
+    /// <param name="Box">What it is, for moving it.</param>
+    /// <param name="Top">Where in the document its margin box was put.</param>
+    readonly record struct Placed(Rect Margin, FloatKind Side, LayoutBox Box, float Top);
+
+    float Down(float y) =>
+        Pages?.Down(y) ?? y;
+
+    float DownEnd(float y) =>
+        Pages?.DownEnd(y) ?? y;
+
+    float Up(float paper) =>
+        Pages?.Up(paper) ?? paper;
+
+    float UpEnd(float paper) =>
+        Pages?.UpEnd(paper) ?? paper;
 
     /// <summary>
     /// The bottom edge of the lowest float, or <paramref name="fallback"/> when there are none.
@@ -33,19 +73,13 @@ sealed class FloatContext
     {
         var bottom = fallback;
 
-        foreach (var (margin, _) in placed)
+        foreach (var item in placed)
         {
-            bottom = Math.Max(bottom, margin.Bottom);
+            bottom = Math.Max(bottom, UpEnd(item.Margin.Bottom));
         }
 
         return bottom;
     }
-
-    /// <summary>
-    /// Records a float whose margin box has already been positioned.
-    /// </summary>
-    public void Add(Rect margin, FloatKind side) =>
-        placed.Add((margin, side));
 
     /// <summary>
     /// The horizontal band left free between <paramref name="left"/> and <paramref name="right"/>
@@ -57,12 +91,15 @@ sealed class FloatContext
     /// narrow float but whose body reaches into a wider one below is shortened by the wider one.
     /// Sampling at the top alone would have put that line 150px too far left.
     /// </remarks>
-    public (float Left, float Right) Band(float top, float bottom, float left, float right)
+    public (float Left, float Right) Band(float top, float bottom, float left, float right) =>
+        Between(Down(top), DownEnd(bottom), left, right);
+
+    (float Left, float Right) Between(float top, float bottom, float left, float right)
     {
-        foreach (var (margin, side) in placed)
+        foreach (var (margin, side, _, _) in placed)
         {
-            if (margin.Y >= bottom ||
-                top >= margin.Bottom)
+            if (margin.Y >= bottom - slack ||
+                top >= margin.Bottom - slack)
             {
                 continue;
             }
@@ -84,17 +121,21 @@ sealed class FloatContext
     /// How far the first <paramref name="count"/> floats reach past <paramref name="left"/> at
     /// <paramref name="top"/>.
     /// </summary>
-    public float Intrusion(int count, float top, float left) =>
-        placed
+    public float Intrusion(int count, float top, float left)
+    {
+        top = Down(top);
+
+        return placed
             .Take(count)
-            .Where(_ => _.Side == FloatKind.Left && _.Margin.Y <= top && _.Margin.Bottom > top)
+            .Where(_ => _.Side == FloatKind.Left && _.Margin.Y <= top + slack && _.Margin.Bottom > top + slack)
             .Select(_ => _.Margin.Right - left)
             .Append(0)
             .Max();
+    }
 
     /// <summary>
-    /// Places a float of the given size no higher than <paramref name="top"/>, as far towards
-    /// <paramref name="side"/> as it will go, and records it. Returns the margin box.
+    /// Places a float of the given size no higher than <paramref name="top"/>, as far towards its
+    /// side as it will go, and records it. Returns the margin box.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -117,52 +158,104 @@ sealed class FloatContext
     /// <see cref="Band"/> is half-open, so an empty range overlaps no float at all and such a box
     /// went to the edge, over the float it belongs beside.
     /// </para>
+    /// <para>
+    /// One that a page has no room for goes to the next, and is placed again there. So do those after it,
+    /// by rule 5.
+    /// </para>
     /// </remarks>
+    /// <param name="box">The float.</param>
+    /// <param name="top">Where its margin box can begin.</param>
+    /// <param name="size">How large that is.</param>
+    /// <param name="left">The left edge of its container.</param>
+    /// <param name="right">The right one.</param>
+    /// <param name="marginTop">How much of the margin box is margin at the top.</param>
     public Rect Place(
-        FloatKind side,
+        LayoutBox box,
         float top,
-        float width,
-        float height,
+        (float Width, float Height) size,
         float left,
-        float right)
+        float right,
+        float marginTop)
     {
-        foreach (var (margin, _) in placed)
+        var from = Down(top);
+
+        foreach (var item in placed)
         {
-            top = Math.Max(top, margin.Y);
+            from = Math.Max(from, item.Margin.Y);
         }
 
-        foreach (var candidate in Candidates(top))
+        while (true)
         {
-            var (bandLeft, bandRight) = Band(candidate, Below(candidate), left, right);
+            var (at, bandLeft, bandRight) = Find(from, size.Width, size.Height, left, right);
 
-            if (bandRight - bandLeft < width)
+            if (Extent(box, at, size.Height, marginTop) is {} height)
             {
-                continue;
+                return Record(box, at, at == Down(top) ? top : Up(at), size, height, bandLeft, bandRight);
             }
 
-            return Record(side, candidate, width, height, bandLeft, bandRight);
+            from = Pages!.Next(at);
         }
-
-        var (fallbackLeft, fallbackRight) = Band(top, Below(top), left, right);
-        return Record(side, top, width, height, fallbackLeft, fallbackRight);
-
-        float Below(float y) =>
-            Math.Max(y + height, MathF.BitIncrement(y));
     }
 
-    /// <summary>
-    /// Records a float of the given size at exactly <paramref name="top"/>, for a caller that has found
-    /// there is room for it there, and returns the margin box.
-    /// </summary>
-    public Rect Put(FloatKind side, float top, float width, float height, float left, float right)
+    // How tall it is on paper, or null where it goes to the next page.
+    float? Extent(LayoutBox box, float at, float height, float marginTop)
     {
-        var (bandLeft, bandRight) = Band(top, Math.Max(top + height, MathF.BitIncrement(top)), left, right);
-        return Record(side, top, width, height, bandLeft, bandRight);
+        if (Pages is null)
+        {
+            return height;
+        }
+
+        return Pages.Extent(box, at, marginTop, height);
+    }
+
+    (float Top, float Left, float Right) Find(float top, float width, float height, float left, float right)
+    {
+        foreach (var candidate in Candidates(top))
+        {
+            var (bandLeft, bandRight) = Between(candidate, Below(candidate, height), left, right);
+
+            if (bandRight - bandLeft >= width)
+            {
+                return (candidate, bandLeft, bandRight);
+            }
+        }
+
+        var (fallbackLeft, fallbackRight) = Between(top, Below(top, height), left, right);
+        return (top, fallbackLeft, fallbackRight);
+    }
+
+    float Below(float y, float height) =>
+        Math.Max(y + height, MathF.BitIncrement(y) + 2 * slack);
+
+    /// <summary>
+    /// Records a float at exactly <paramref name="top"/>, for a caller that has found there is room for it
+    /// there, and returns the margin box. That is on the next page where there is none on this.
+    /// </summary>
+    public Rect Put(
+        LayoutBox box,
+        float top,
+        (float Width, float Height) size,
+        float left,
+        float right,
+        float marginTop)
+    {
+        var at = Down(top);
+
+        if (Extent(box, at, size.Height, marginTop) is not {} height)
+        {
+            return Place(box, top, size, left, right, marginTop);
+        }
+
+        var (bandLeft, bandRight) = Between(at, Below(at, size.Height), left, right);
+        return Record(box, at, top, size, height, bandLeft, bandRight);
     }
 
     /// <summary>Whether a float starts lower than <paramref name="top"/>, where no later one can.</summary>
-    public bool StartsBelow(float top) =>
-        placed.Exists(_ => _.Margin.Y > top);
+    public bool StartsBelow(float top)
+    {
+        var at = Down(top) + slack;
+        return placed.Exists(_ => _.Margin.Y > at);
+    }
 
     /// <summary>
     /// The places a box or a line could go at or below <paramref name="top"/>, in the order to try
@@ -183,13 +276,16 @@ sealed class FloatContext
     /// </remarks>
     public IEnumerable<Opening> Openings(float top, float left, float right)
     {
-        foreach (var candidate in Candidates(top))
+        var from = Down(top);
+
+        foreach (var candidate in Candidates(from))
         {
+            var start = candidate == from ? top : UpEnd(candidate);
             Opening? widest = null;
 
             foreach (var end in Tops(candidate).Append(float.PositiveInfinity))
             {
-                var (bandLeft, bandRight) = Band(candidate, end, left, right);
+                var (bandLeft, bandRight) = Between(candidate, end, left, right);
 
                 // The same room further down, the float between the two being out of its way.
                 if (widest is {} above &&
@@ -198,7 +294,7 @@ sealed class FloatContext
                     yield return above;
                 }
 
-                widest = new(candidate, end, bandLeft, bandRight, bandLeft <= left && bandRight >= right);
+                widest = new(start, Up(end), bandLeft, bandRight, bandLeft <= left && bandRight >= right);
             }
 
             yield return widest!.Value;
@@ -209,16 +305,25 @@ sealed class FloatContext
     IEnumerable<float> Tops(float top) =>
         placed
             .Select(_ => _.Margin.Y)
-            .Where(_ => _ > top)
+            .Where(_ => _ > top + slack)
             .Distinct()
             .OrderBy(_ => _);
 
-    Rect Record(FloatKind side, float y, float width, float height, float left, float right)
+    Rect Record(
+        LayoutBox box,
+        float at,
+        float top,
+        (float Width, float Height) size,
+        float height,
+        float left,
+        float right)
     {
-        var x = side == FloatKind.Left ? left : right - width;
-        var margin = new Rect(x, y, width, height);
-        placed.Add((margin, side));
-        return margin;
+        var side = box.Style.Float;
+        var x = side == FloatKind.Left ? left : right - size.Width;
+
+        placed.Add(new(new(x, at, size.Width, height), side, box, top));
+        Pages?.Add(box);
+        return new(x, top, size.Width, size.Height);
     }
 
     /// <summary>
@@ -234,7 +339,7 @@ sealed class FloatContext
     {
         var bottoms = placed
             .Select(_ => _.Margin.Bottom)
-            .Where(_ => _ > top)
+            .Where(_ => _ > top + slack)
             .Distinct()
             .OrderBy(_ => _);
 
@@ -257,7 +362,7 @@ sealed class FloatContext
             return y;
         }
 
-        foreach (var (margin, side) in placed)
+        foreach (var (margin, side, _, _) in placed)
         {
             var applies = clear switch
             {
@@ -268,7 +373,7 @@ sealed class FloatContext
 
             if (applies)
             {
-                y = Math.Max(y, margin.Bottom);
+                y = Math.Max(y, UpEnd(margin.Bottom));
             }
         }
 
@@ -284,6 +389,38 @@ sealed class FloatContext
     /// </summary>
     public void Rewind(int count) =>
         placed.RemoveRange(count, placed.Count - count);
+
+    /// <summary>
+    /// Whether a float went past <paramref name="top"/> before a page began there, or one of those since there
+    /// were <paramref name="count"/> begins there or below, so that what is laid out there is not as it was.
+    /// </summary>
+    public bool Reaches(float top, int count)
+    {
+        var at = DownEnd(top);
+
+        for (var index = 0; index < placed.Count; index++)
+        {
+            if (placed[index].Margin.Bottom > at + slack ||
+                (index >= count && placed[index].Top >= top - slack))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Moves every float to where it is now that every page has ended.
+    /// </summary>
+    public void Settle()
+    {
+        foreach (var (margin, _, box, top) in placed)
+        {
+            box.Translate(0, Up(margin.Y) - top);
+            box.Foot = Pages?.Foot(margin.Y);
+        }
+    }
 
     /// <summary>
     /// The boxes that were moved below a float, so that their top margin adjoins nothing.
