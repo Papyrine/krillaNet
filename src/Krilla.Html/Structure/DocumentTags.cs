@@ -120,7 +120,7 @@ sealed class DocumentTags
         {
             tree.WithLanguage(language);
 
-            if (Walk(element) is {} top)
+            if (Walk(element, SelectorPath.For(element)) is {} top)
             {
                 // After the walk, because a `headers` attribute may name a cell anywhere in the
                 // table — including one the walk has not reached yet — and a reference to a cell
@@ -128,7 +128,7 @@ sealed class DocumentTags
                 // by what the walk actually built, so they can only be asked once it has.
                 Link();
 
-                tree.Add(top);
+                tree.Add(top.Tag);
                 return tree;
             }
         }
@@ -151,20 +151,24 @@ sealed class DocumentTags
     /// the tree to the elements a reader would meet: a <c>&lt;head&gt;</c>, a wrapper that only
     /// carries a background, and every element a stylesheet hid contribute nothing.
     /// </remarks>
-    Tag? Walk(IElement element)
+    /// <returns>
+    /// The tag, and where in the document the first content the subtree put on a page was written.
+    /// </returns>
+    (Tag Tag, int First)? Walk(IElement element, string path)
     {
-        var path = SelectorPath.For(element);
-
         byElement.TryGetValue(path, out var own);
         byMarker.TryGetValue(path, out var marker);
 
-        List<(Tag Tag, int Order)>? children = null;
+        List<(Tag Tag, int First)>? children = null;
+        var position = 0;
 
         foreach (var child in element.Children)
         {
-            if (Walk(child) is {} tag)
+            position++;
+
+            if (Walk(child, SelectorPath.For(child, path, position)) is {} walked)
             {
-                (children ??= []).Add((tag, First(child)));
+                (children ??= []).Add(walked);
             }
         }
 
@@ -208,36 +212,15 @@ sealed class DocumentTags
             parent.Add(own![index++].Identifier);
         }
 
-        return node.Tag;
-    }
-
-    /// <summary>
-    /// Where in the document the first content <paramref name="element"/>'s subtree put on a page was
-    /// written, or <see cref="int.MaxValue"/> when it put none there.
-    /// </summary>
-    int First(IElement element)
-    {
-        var first = int.MaxValue;
-        var path = SelectorPath.For(element);
-
         // The marker as well as the text, because it comes AHEAD of the item's own content — so an
         // item whose text is all in child elements still begins where its marker is.
-        if (byMarker.TryGetValue(path, out var marker))
-        {
-            first = marker.Min(_ => _.Order);
-        }
+        var first = (marker ?? [])
+            .Concat(own ?? [])
+            .Select(_ => _.Order)
+            .Concat((children ?? []).Select(_ => _.First))
+            .Min();
 
-        if (byElement.TryGetValue(path, out var own))
-        {
-            first = Math.Min(first, own.Min(_ => _.Order));
-        }
-
-        foreach (var child in element.Children)
-        {
-            first = Math.Min(first, First(child));
-        }
-
-        return first;
+        return (node.Tag, first);
     }
 
     /// <summary>

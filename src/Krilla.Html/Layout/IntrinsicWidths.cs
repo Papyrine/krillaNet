@@ -171,6 +171,18 @@ static class IntrinsicWidths
     /// <param name="height">Its content height, where that is definite.</param>
     public static (float Min, float Max) Content(LayoutBox box, FontSet fonts, float? height)
     {
+        if (box.Intrinsic is not {} known ||
+            known.Height != height)
+        {
+            var (min, max) = Measured(box, fonts, height);
+            box.Intrinsic = known = (height, min, max);
+        }
+
+        return (known.Min, known.Max);
+    }
+
+    static (float Min, float Max) Measured(LayoutBox box, FontSet fonts, float? height)
+    {
         // A nested table decides its own widths by its own algorithm, so it answers for itself
         // rather than being treated as a block full of rows.
         if (box.Style.Display == DisplayKind.Table)

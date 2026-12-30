@@ -41,8 +41,12 @@ static partial class InlineLayout
         /// </summary>
         public List<InlineLevel> Waiting { get; } = [];
 
-        /// <summary>How far down the line's own baseline it is.</summary>
-        public float Offset => Shift + (Parent?.Offset ?? 0);
+        /// <summary>
+        /// How far down the line's own baseline it is, which is asked once the whole line is settled.
+        /// </summary>
+        public float Offset => offset ??= Shift + (Parent?.Offset ?? 0);
+
+        float? offset;
 
         public void Reach((float Above, float Below) extents)
         {

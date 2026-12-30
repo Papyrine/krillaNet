@@ -42,6 +42,11 @@ sealed class LayoutBox
     public string? Selector { get; init; }
 
     /// <summary>
+    /// The path of what stands for the elements round this one, where it is painted apart from them.
+    /// </summary>
+    public string Beside => field ??= SelectorPath.Beside(Selector!);
+
+    /// <summary>
     /// Whether this box is only a run of its parent's inline content, wrapped because the run has a
     /// block beside it.
     /// </summary>
@@ -237,6 +242,22 @@ sealed class LayoutBox
     public (float Width, float ContainingWidth, CellHeight Height)? Measured { get; set; }
 
     /// <summary>
+    /// Whether it collapses through itself, for the containing width and height it was last asked about.
+    /// </summary>
+    /// <remarks>
+    /// The answer takes all that is in the box, and every box around it asks again.
+    /// </remarks>
+    public (float ContainingWidth, float? ContainingHeight, bool Collapses)? SelfCollapsing { get; set; }
+
+    /// <summary>
+    /// How narrow and how wide its content wants to be, for the height it was last asked about.
+    /// </summary>
+    /// <remarks>
+    /// A box sized by its content asks this of all that is in it, and so does each such box around it.
+    /// </remarks>
+    public (float? Height, float Min, float Max)? Intrinsic { get; set; }
+
+    /// <summary>
     /// What a flex item came to with each sizing it has been asked about.
     /// </summary>
     /// <remarks>
@@ -422,42 +443,44 @@ sealed class LayoutBox
     /// </remarks>
     public IReadOnlyList<(string Name, string Value)>? Strings { get; set; }
 
+    /// <summary>
+    /// This box and every one in it, whichever list it hangs off.
+    /// </summary>
+    /// <remarks>
+    /// One list of what is still to come, and not an enumerator inside another for every level, which
+    /// passes each box up through all of them.
+    /// </remarks>
     public IEnumerable<LayoutBox> Descendants()
     {
-        yield return this;
+        var open = new Stack<LayoutBox>();
+        open.Push(this);
 
-        foreach (var child in Children)
+        while (open.TryPop(out var box))
         {
-            foreach (var descendant in child.Descendants())
+            yield return box;
+
+            // Last to first, since what is pushed last is next.
+            for (var index = box.Positioned.Count - 1; index >= 0; index--)
             {
-                yield return descendant;
+                open.Push(box.Positioned[index].Box);
             }
-        }
 
-        foreach (var line in Lines)
-        {
-            foreach (var atomic in line.AllBoxes())
+            for (var index = box.Floats.Count - 1; index >= 0; index--)
             {
-                foreach (var descendant in atomic.Descendants())
+                open.Push(box.Floats[index].Box);
+            }
+
+            for (var index = box.Lines.Count - 1; index >= 0; index--)
+            {
+                foreach (var atomic in box.Lines[index].AllBoxes().Reverse())
                 {
-                    yield return descendant;
+                    open.Push(atomic);
                 }
             }
-        }
 
-        foreach (var floated in Floats)
-        {
-            foreach (var descendant in floated.Box.Descendants())
+            for (var index = box.Children.Count - 1; index >= 0; index--)
             {
-                yield return descendant;
-            }
-        }
-
-        foreach (var positioned in Positioned)
-        {
-            foreach (var descendant in positioned.Box.Descendants())
-            {
-                yield return descendant;
+                open.Push(box.Children[index]);
             }
         }
     }
@@ -465,6 +488,13 @@ sealed class LayoutBox
     /// <summary>Moves this box and everything under it by the given offset.</summary>
     public void Translate(float dx, float dy)
     {
+        // Worth a test, since whatever is laid out where it belongs already comes through here with
+        // everything inside it, once for every level.
+        if (dx == 0 && dy == 0)
+        {
+            return;
+        }
+
         BorderBox = BorderBox.Offset(dx, dy);
         GridBox = GridBox?.Offset(dx, dy);
         ContentBox = ContentBox.Offset(dx, dy);

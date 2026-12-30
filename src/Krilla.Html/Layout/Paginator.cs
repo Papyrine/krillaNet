@@ -186,10 +186,12 @@ static class Paginator
     {
         var headers = new List<RepeatedRows>();
         var footers = new List<RepeatedRows>();
-        Walk(root, beside: float.NegativeInfinity);
+        Walk(root, new(() => float.NegativeInfinity));
         return (headers, footers);
 
-        void Walk(LayoutBox box, float beside)
+        // How far down what is beside a positioned box goes takes a walk of the whole document, so it is
+        // asked only of one with a group to repeat.
+        void Walk(LayoutBox box, Lazy<float> beside)
         {
             if (box.Style.Display == DisplayKind.Table)
             {
@@ -202,11 +204,11 @@ static class Paginator
 
                     if (group.Style.Display == DisplayKind.TableHeaderGroup)
                     {
-                        headers.Add(new(group, box, AtFoot: false, beside));
+                        headers.Add(new(group, box, AtFoot: false, beside.Value));
                     }
                     else if (group.Style.Display == DisplayKind.TableFooterGroup)
                     {
-                        footers.Add(new(group, box, AtFoot: true, beside));
+                        footers.Add(new(group, box, AtFoot: true, beside.Value));
                     }
                 }
             }
@@ -235,7 +237,7 @@ static class Paginator
             {
                 if (!positioned.Box.Style.RepeatsOnEveryPage)
                 {
-                    Walk(positioned.Box, DepthOutside(root, positioned.Box));
+                    Walk(positioned.Box, new(() => DepthOutside(root, positioned.Box)));
                 }
             }
         }

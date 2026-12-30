@@ -1,4 +1,4 @@
-# All scenarios (283)
+# All scenarios (284)
 
 The browser reference (left) beside the page Krilla.Html produced (right). `AE` is the fraction of pixels that differ and `SSIM` is structural similarity; neither is asserted. The worst offset is the largest positional disagreement in CSS pixels between the rendered element geometry and the browser's, and is the number to watch — it reaches zero exactly when the layout is right.
 
@@ -36,6 +36,7 @@ The browser reference (left) beside the page Krilla.Html produced (right). `AE` 
 - [block/empty_items](#block-empty_items)
 - [block/generated](#block-generated)
 - [block/generated_boxes](#block-generated_boxes)
+- [block/generated_media](#block-generated_media)
 - [block/gradients](#block-gradients)
 - [block/individual_transforms](#block-individual_transforms)
 - [block/inset_shadow](#block-inset_shadow)
@@ -1413,6 +1414,25 @@ same style would be. It was put in the line with the text whatever it said, unle
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
 | <img src="block/generated_boxes/reference_0001.png" width="480"> | <img src="block/generated_boxes/result%23page_0001.verified.png" width="480"> |
+
+
+## block/generated_media
+
+# Generated content under a media query
+
+A `::before` or an `::after` whose rule is inside `@media print` or `@media screen`. A PDF is print, so
+the first kind applies and the second does not.
+
+AngleSharp answers for a pseudo-element with the device the document was opened on, which is a screen,
+and so it was the other way round: `#print` and `#box` had nothing generated, and `#screen` did. The
+style of the element itself was always asked for with the right one.
+
+**Boxes**: 8 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="block/generated_media/reference_0001.png" width="480"> | <img src="block/generated_media/result%23page_0001.verified.png" width="480"> |
 
 
 ## block/gradients

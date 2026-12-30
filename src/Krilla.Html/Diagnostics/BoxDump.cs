@@ -343,13 +343,18 @@ public static class BoxDump
         using var document = await HtmlConverter
             .ParseAsync(html, options, cancel);
 
-        // Through the same `@page` fold the conversion goes through, or a document declaring its own
-        // paper would be measured against one rectangle and painted against another.
-        using var layout = HtmlConverter.LayoutDocument(
+        return Nesting.Run(
             document,
-            HtmlConverter.Paged(document, options, out _));
+            () =>
+            {
+                // Through the same `@page` fold the conversion goes through, or a document declaring its
+                // own paper would be measured against one rectangle and painted against another.
+                using var layout = HtmlConverter.LayoutDocument(
+                    document,
+                    HtmlConverter.Paged(document, options, out _));
 
-        return Collect(layout.Root);
+                return Collect(layout.Root);
+            });
     }
 
     /// <summary>

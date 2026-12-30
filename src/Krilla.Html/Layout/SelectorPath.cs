@@ -24,6 +24,12 @@ static class SelectorPath
     }
 
     /// <summary>
+    /// The path for an element where its parent's is known, and its place among that one's elements.
+    /// </summary>
+    public static string For(IElement element, string parent, int position) =>
+        $"{parent}{separator}{Segment(element, position)}";
+
+    /// <summary>
     /// The path for what one of <paramref name="element"/>'s pseudo-elements generates, which is one
     /// step further on and names no element.
     /// </summary>
@@ -71,6 +77,13 @@ static class SelectorPath
         return path[..cut];
     }
 
+    /// <summary>
+    /// How much of a path is the one a step out from the first <paramref name="length"/> characters of
+    /// it, or -1 at the root.
+    /// </summary>
+    public static int Parent(string path, int length) =>
+        path.AsSpan(0, length).LastIndexOf(separator);
+
     const string separator = " > ";
 
     static string Segment(IElement element)
@@ -93,6 +106,9 @@ static class SelectorPath
             index++;
         }
 
-        return $"{name}:nth-child({index})";
+        return Segment(element, index);
     }
+
+    static string Segment(IElement element, int index) =>
+        $"{element.LocalName}:nth-child({index})";
 }

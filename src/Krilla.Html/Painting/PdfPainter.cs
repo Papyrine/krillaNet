@@ -552,8 +552,21 @@ static class PdfPainter
             return new(transform);
         }
 
-        var isolated = surface.PushIsolated();
-        return new(surface.PushOpacity(style.Opacity), isolated, transform);
+        var opened = new LayerScope(transform);
+
+        try
+        {
+            var isolated = surface.PushIsolated();
+            opened = new(isolated, transform);
+            return new(surface.PushOpacity(style.Opacity), isolated, transform);
+        }
+        catch
+        {
+            // There is a limit to how many layers can be in one another. Left open, these would be
+            // what closing the page complains of instead.
+            opened.Dispose();
+            throw;
+        }
     }
 
     /// <summary>
@@ -909,7 +922,16 @@ static class PdfPainter
     static LayerScope Together(Surface surface, ComputedStyle style, Rect border)
     {
         var clip = Rounded(surface, style, border, Pixels(border));
-        return new(surface.PushIsolated(), clip);
+
+        try
+        {
+            return new(surface.PushIsolated(), clip);
+        }
+        catch
+        {
+            clip?.Dispose();
+            throw;
+        }
     }
 
     /// <summary>

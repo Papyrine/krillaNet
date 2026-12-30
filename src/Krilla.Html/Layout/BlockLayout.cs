@@ -1440,6 +1440,20 @@ static class BlockLayout
     /// </remarks>
     static bool IsSelfCollapsing(LayoutBox box, float containingWidth, float? containingHeight)
     {
+        if (box.SelfCollapsing is {} known &&
+            known.ContainingWidth == containingWidth &&
+            known.ContainingHeight == containingHeight)
+        {
+            return known.Collapses;
+        }
+
+        var collapses = CollapsesThrough(box, containingWidth, containingHeight);
+        box.SelfCollapsing = (containingWidth, containingHeight, collapses);
+        return collapses;
+    }
+
+    static bool CollapsesThrough(LayoutBox box, float containingWidth, float? containingHeight)
+    {
         if (box.Image is not null)
         {
             return false;

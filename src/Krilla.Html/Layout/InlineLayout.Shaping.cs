@@ -144,7 +144,7 @@ static partial class InlineLayout
 
         static IEnumerable<ComputedStyle> Around(InlineItem item)
         {
-            IEnumerable<ComputedStyle> around = item.Backdrops ?? [];
+            var around = item.Backdrops ?? Enumerable.Empty<ComputedStyle>();
 
             if (item.Selector is null &&
                 !item.Generated)

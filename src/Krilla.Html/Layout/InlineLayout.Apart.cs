@@ -51,15 +51,29 @@ static partial class InlineLayout
         if (outside > 0)
         {
             line.Marks.Add(new(
-                SelectorPath.Beside(apart.Selector!),
+                apart.Beside,
                 room,
                 room.Y,
-                around!.Take(outside).ToArray(),
+                Slice(around!, 0, outside),
                 Apart: apart));
 
-            around = around!.Count == outside ? null : around.Skip(outside).ToArray();
+            around = around!.Count == outside ? null : Slice(around, outside, around.Count - outside);
         }
 
         return (line.Part(apart), around);
+    }
+
+    /// <summary>
+    /// Some of the elements round something, without a copy of them for every level they are shared
+    /// out over.
+    /// </summary>
+    static IReadOnlyList<InlineBackdrop> Slice(IReadOnlyList<InlineBackdrop> around, int start, int count)
+    {
+        if (around is ArraySegment<InlineBackdrop> slice)
+        {
+            return slice.Slice(start, count);
+        }
+
+        return new ArraySegment<InlineBackdrop>(around as InlineBackdrop[] ?? [.. around], start, count);
     }
 }

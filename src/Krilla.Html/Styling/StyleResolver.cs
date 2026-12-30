@@ -85,14 +85,6 @@ static class StyleResolver
     /// Null when there is no rule at all, which is the case for nearly every element in nearly
     /// every document: the initial <c>content</c> is <c>normal</c>, which generates no box.
     /// </para>
-    /// <para>
-    /// The awkward part is that AngleSharp's pseudo cascade INCLUDES the host's own declarations —
-    /// ask a <c>::before</c> for its <c>display</c> and the host's comes back. So a property is
-    /// treated as belonging to the pseudo only when it differs from what the host's own cascade
-    /// says, which is sound because a <c>::before</c> selector does not match the element itself.
-    /// Without that test, <c>p { content: "x" }</c> — a declaration CSS ignores, since <c>content</c>
-    /// does not apply to an ordinary element — generated a pseudo-element on every paragraph.
-    /// </para>
     /// </remarks>
     public static (ComputedStyle Style, List<ContentItem> Content)? ResolvePseudo(
         IElement element,
@@ -100,14 +92,12 @@ static class StyleResolver
         ComputedStyle parent,
         DocumentContext context)
     {
-        if (DocumentContext.Cascade(element, pseudo) is not {} declaration)
+        if (context.Cascade(element, pseudo) is not {} declaration)
         {
             return null;
         }
 
-        var host = context.Cascade(element);
-
-        var declared = Own(declaration, host, "content");
+        var declared = declaration.GetPropertyValue("content");
 
         if (CssContent.Parse(declared) is not {} content)
         {
@@ -116,7 +106,7 @@ static class StyleResolver
             // of `counter(step) ". "` would leave a bare full stop, which reads as a defect — so the
             // report is the only trace such a declaration leaves.
             if (context.Reports &&
-                declared is not null &&
+                !string.IsNullOrWhiteSpace(declared) &&
                 !declared.Equals("normal", StringComparison.OrdinalIgnoreCase) &&
                 !declared.Equals("none", StringComparison.OrdinalIgnoreCase))
             {
@@ -131,22 +121,13 @@ static class StyleResolver
             return null;
         }
 
-        var own = Own(element, pseudo, declaration, host, context);
-        DecorationShorthand.Restore(element, own, context, pseudo);
-
-        var style = Resolve(element, own, parent, context, pseudo: true);
+        var style = Resolve(element, declaration, parent, context, pseudo: true);
 
         // A pseudo-element's display defaults to `inline`, not to whatever the host's element name
         // defaults to: a ::before on a div is inline.
-        //
-        // Taken from the RULES rather than from the cascade, because the cascade cannot tell a
-        // display the pseudo declared from the host's leaking into it — and for a block host the
-        // two are the same value, which is every host anyone writes a block pseudo for. See
-        // `DocumentContext.PseudoDisplay`.
         style = style with
         {
-            Display = context.PseudoDisplay(element, pseudo) ??
-                      ParseDisplay(Own(declaration, host, "display") ?? "inline", "span")
+            Display = ParseDisplay(declaration.GetPropertyValue("display"), "span")
         };
 
         if (style.Display == DisplayKind.None)
@@ -155,86 +136,6 @@ static class StyleResolver
         }
 
         return (style, content);
-    }
-
-    /// <summary>
-    /// A pseudo-element's cascade with the host's declarations taken out of it.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// The pseudo cascade carries the host's declarations too, and the leak is not a curiosity: a
-    /// host with <c>width: 400px</c> hands that width to its <c>::before</c>, which then ignores
-    /// its own margins because it was told how wide to be. Every box property on the host arrives
-    /// this way.
-    /// </para>
-    /// <para>
-    /// So the pseudo's own declarations are separated out and re-parsed through an element that is
-    /// never added to the document — the same route <see cref="PageMargins"/> takes for a margin
-    /// box, and for the same reason: it is the only way to get a declaration block from a string of
-    /// CSS with shorthands expanded.
-    /// </para>
-    /// <para>
-    /// A value the two AGREE on is the host's unless a rule for the pseudo-element declares the
-    /// property, <c>ComputeCascadedStyle</c> not saying where a declaration came from. An absolutely
-    /// positioned box with an absolutely positioned arrow is where they agree.
-    /// </para>
-    /// </remarks>
-    static ICssStyleDeclaration Own(
-        IElement element,
-        string pseudo,
-        ICssStyleDeclaration declaration,
-        ICssStyleDeclaration host,
-        DocumentContext context)
-    {
-        if (element.Owner is not {} document)
-        {
-            return declaration;
-        }
-
-        var text = new StringBuilder();
-
-        for (var index = 0; index < declaration.Length; index++)
-        {
-            var property = declaration[index];
-
-            var value = declaration.GetPropertyValue(property);
-
-            if (string.IsNullOrWhiteSpace(value))
-            {
-                continue;
-            }
-
-            if (value == host.GetPropertyValue(property)
-                    ? context.Declares(element, pseudo, property)
-                    : !context.IsHandedDown(element, pseudo, property, value))
-            {
-                text.Append(property).Append(':').Append(value).Append(';');
-            }
-        }
-
-        var carrier = document.CreateElement("div");
-        carrier.SetAttribute("style", text.ToString());
-
-        return carrier.GetStyle();
-    }
-
-    /// <summary>
-    /// A property of a pseudo-element's cascade, or null when the value came from the host.
-    /// </summary>
-    /// <remarks>
-    /// The pseudo cascade carries the host's declarations too, and a selector naming a
-    /// pseudo-element does not match the element — so a value the two agree on was the host's.
-    /// </remarks>
-    static string? Own(ICssStyleDeclaration pseudo, ICssStyleDeclaration host, string property)
-    {
-        var value = pseudo.GetPropertyValue(property);
-
-        if (string.IsNullOrWhiteSpace(value) || value == host.GetPropertyValue(property))
-        {
-            return null;
-        }
-
-        return value;
     }
 
     static ComputedStyle Resolve(
@@ -897,16 +798,6 @@ static class StyleResolver
 
         return CssValues.ParseColor(value);
     }
-
-    /// <summary>
-    /// One <c>display</c> value, as a pseudo-element takes it.
-    /// </summary>
-    /// <remarks>
-    /// A pseudo-element has no element name to fall back on, so the fallback is the one CSS gives
-    /// it — <c>inline</c>, which is what <c>span</c> stands in for here.
-    /// </remarks>
-    public static DisplayKind PseudoDisplay(string value) =>
-        ParseDisplay(value, "span");
 
     static DisplayKind ParseDisplay(string value, string localName) =>
         value.Trim().ToLowerInvariant() switch

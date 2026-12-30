@@ -67,6 +67,9 @@ public sealed class HtmlOptions
     /// Supplying a resolver that fetches is a decision to make explicitly, with whatever timeout,
     /// size limit and host allow-list the situation calls for.
     /// </para>
+    /// <para>
+    /// Called on the converting thread, which for a deeply nested document is not the caller's.
+    /// </para>
     /// </remarks>
     public Func<string, byte[]?>? ImageResolver { get; set; }
 
@@ -209,7 +212,7 @@ public sealed class HtmlOptions
     /// Optional sink for constructs the converter recognised and did not render the way a browser
     /// would — a declaration it laid out as something else, an attribute it could not apply, an
     /// element it generates no box for, an image that resolved to nothing. Called as each happens,
-    /// on the converting thread.
+    /// on the converting thread, which for a deeply nested document is not the caller's.
     /// </summary>
     /// <remarks>
     /// <para>

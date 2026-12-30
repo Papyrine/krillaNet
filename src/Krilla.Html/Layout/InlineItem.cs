@@ -78,7 +78,7 @@ sealed record InlineItem(
     AnchorLink? Link = null,
     LayoutBox? Box = null,
     LayoutBox? Anchor = null,
-    IReadOnlyList<ComputedStyle>? Backdrops = null,
+    InlineAncestors? Backdrops = null,
     InlineEdgeKind Edge = InlineEdgeKind.None,
     MarkerPlacement Marker = MarkerPlacement.None,
     ListMarker? ListMarker = null,

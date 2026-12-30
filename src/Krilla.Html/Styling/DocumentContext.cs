@@ -15,8 +15,6 @@ sealed class DocumentContext :
     readonly IStyleCollection styles;
     readonly IDocument document;
 
-    List<((string Prefix, string Pseudo) Selector, ICssStyleDeclaration Style)>? pseudos;
-
     readonly Dictionary<string, List<(ISelector Selector, string? Pseudo, SourceDeclaration Declaration)>> dropped =
         new(StringComparer.OrdinalIgnoreCase);
 
@@ -209,104 +207,30 @@ sealed class DocumentContext :
     }
 
     /// <summary>
-    /// The cascaded style of one of <paramref name="element"/>'s pseudo-elements, or null when the
-    /// document has no rule for it.
-    /// </summary>
-    /// <remarks>
-    /// A separate route from the overload above because a pseudo-element is not an element: it
-    /// has no place in the tree and AngleSharp materialises it on request. The style it comes back
-    /// with is a real cascade result all the same, carrying whatever the document declared —
-    /// including <c>content</c>, which is the one property that only exists here.
-    /// </remarks>
-    public static ICssStyleDeclaration? Cascade(IElement element, string pseudo) =>
-        element.Pseudo(pseudo)?.GetCascadedStyle();
-
-    /// <summary>
-    /// The <c>display</c> a <c>::before</c> or <c>::after</c> rule declared for
-    /// <paramref name="element"/>, or null when none did.
+    /// The cascaded style of one of <paramref name="element"/>'s pseudo-elements, or null when it can
+    /// have none.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Recovered from the RULES rather than from the cascade, because the cascade cannot answer it.
-    /// A pseudo-element's cascaded style carries the host's declarations too — measured: a
-    /// <c>&lt;div&gt;</c> whose <c>::before</c> declares nothing at all comes back with
-    /// <c>display: block</c>, leaked from the user-agent rule for <c>div</c>. So a value the two
-    /// agree on tells you nothing, and <c>block</c> is exactly the value they agree on for every
-    /// block host — which is every host anyone writes a block pseudo for.
+    /// The same question the overload above asks, so what comes back is what the rules for the
+    /// pseudo-element declare and nothing else.
     /// </para>
     /// <para>
-    /// The same shape as the <c>@page</c> recovery, and bounded the same way: only style rules,
-    /// only a selector naming this pseudo, only the <c>display</c> declaration. Cascade order is
-    /// approximated by DOCUMENT order — the last matching rule wins and specificity is not compared
-    /// — which is a real limitation and a small one, since a document that declares two different
-    /// displays for one pseudo-element is a document that has already lost.
-    /// </para>
-    /// <para>
-    /// Media queries are not evaluated here, exactly as the <c>@page</c> scan does not evaluate
-    /// them. A PDF resolves media against PRINT, so the block that matters is the one this gets
-    /// right by accident.
+    /// Not AngleSharp's own <c>GetCascadedStyle</c>. That resolves media queries against the device the
+    /// document was opened with, has the pseudo-element inherit from its host's PARENT, and works out
+    /// the style of every ancestor to do so, for every element there is.
     /// </para>
     /// </remarks>
-    public DisplayKind? PseudoDisplay(IElement element, string pseudo)
+    public ICssStyleDeclaration? Cascade(IElement element, string pseudo)
     {
-        DisplayKind? found = null;
-
-        foreach (var display in PseudoValues(element, pseudo, "display"))
+        if (element.Pseudo(pseudo) is not {} generated)
         {
-            found = StyleResolver.PseudoDisplay(display);
+            return null;
         }
 
-        return found;
-    }
-
-    /// <summary>
-    /// Whether <paramref name="value"/>, which one of <paramref name="element"/>'s pseudo-elements
-    /// came back with, was handed down from above the element rather than declared.
-    /// </summary>
-    /// <remarks>
-    /// AngleSharp has a pseudo-element inherit from its host's PARENT, passing over what the host
-    /// says itself: the arrow after a blue link in a grey paragraph comes back grey. So a value that
-    /// is what the nearest ancestor with one has, and that no rule for the pseudo-element declares,
-    /// is left out, and the host's own is then inherited in the ordinary way. Declaring
-    /// <c>inherit</c> asks for no more than that.
-    /// </remarks>
-    public bool IsHandedDown(IElement element, string pseudo, string property, string value)
-    {
-        for (var ancestor = element.ParentElement; ancestor is not null; ancestor = ancestor.ParentElement)
-        {
-            var inherited = Cascade(ancestor).GetPropertyValue(property);
-
-            if (!string.IsNullOrWhiteSpace(inherited))
-            {
-                return inherited == value &&
-                       PseudoValues(element, pseudo, property).LastOrDefault() is null or "inherit";
-            }
-        }
-
-        return false;
-    }
-
-    /// <summary>
-    /// Whether one of the document's rules for a pseudo-element gives <paramref name="property"/> a value.
-    /// </summary>
-    public bool Declares(IElement element, string pseudo, string property) =>
-        PseudoValues(element, pseudo, property).Any();
-
-    /// <summary>
-    /// What the document's rules for a pseudo-element give one property, in document order.
-    /// </summary>
-    IEnumerable<string> PseudoValues(IElement element, string pseudo, string property)
-    {
-        foreach (var (selector, style) in Pseudos())
-        {
-            if (selector.Pseudo.Equals(pseudo, StringComparison.OrdinalIgnoreCase) &&
-                style.GetPropertyValue(property) is {} value &&
-                !string.IsNullOrWhiteSpace(value) &&
-                Matches(element, selector.Prefix))
-            {
-                yield return value;
-            }
-        }
+        var declaration = styles.ComputeCascadedStyle(generated, null!);
+        DecorationShorthand.Restore(element, declaration, this, pseudo);
+        return declaration;
     }
 
     /// <summary>
@@ -409,36 +333,6 @@ sealed class DocumentContext :
     }
 
     /// <summary>
-    /// Every pseudo-element rule, in document order.
-    /// </summary>
-    /// <remarks>
-    /// Built once and cached, because the scan walks every rule in every stylesheet and a document
-    /// with generated content asks this question once per host element.
-    /// </remarks>
-    List<((string Prefix, string Pseudo) Selector, ICssStyleDeclaration Style)> Pseudos()
-    {
-        if (pseudos is not null)
-        {
-            return pseudos;
-        }
-
-        pseudos = [];
-
-        Walk(rule =>
-        {
-            foreach (var selector in rule.SelectorText.Split(','))
-            {
-                if (Split(selector) is {} split)
-                {
-                    pseudos.Add((split, rule.Style));
-                }
-            }
-        });
-
-        return pseudos;
-    }
-
-    /// <summary>
     /// Reports every <c>@font-face</c> the document declares, none of which is read.
     /// </summary>
     /// <remarks>
@@ -495,39 +389,6 @@ sealed class DocumentContext :
     }
 
     /// <summary>
-    /// Visits every style rule in the document's own stylesheets, in document order.
-    /// </summary>
-    /// <remarks>
-    /// The DOCUMENT's sheets rather than the matched collection, which does not expose the rules it
-    /// matched against — so a grouping rule is descended into without its condition being
-    /// evaluated, which is what the callers' remarks about media queries refer to.
-    /// </remarks>
-    void Walk(Action<ICssStyleRule> visit)
-    {
-        foreach (var sheet in document.StyleSheets.OfType<ICssStyleSheet>())
-        {
-            Descend(sheet.Rules);
-        }
-
-        void Descend(ICssRuleList rules)
-        {
-            foreach (var rule in rules)
-            {
-                if (rule is ICssGroupingRule group)
-                {
-                    Descend(group.Rules);
-                    continue;
-                }
-
-                if (rule is ICssStyleRule style)
-                {
-                    visit(style);
-                }
-            }
-        }
-    }
-
-    /// <summary>
     /// A selector's element part and the pseudo-element it names, or null when it names none.
     /// </summary>
     /// <remarks>
@@ -552,27 +413,6 @@ sealed class DocumentContext :
         }
 
         return null;
-    }
-
-    /// <summary>
-    /// Whether <paramref name="element"/> matches a selector, treating one it cannot parse as no
-    /// match.
-    /// </summary>
-    /// <remarks>
-    /// A selector reaching here came out of a stylesheet AngleSharp already parsed, so a failure
-    /// means a construct its matcher does not implement rather than a syntax error. Swallowing it
-    /// leaves the pseudo inline, which is what it was before this existed.
-    /// </remarks>
-    static bool Matches(IElement element, string selector)
-    {
-        try
-        {
-            return element.Matches(selector);
-        }
-        catch (DomException)
-        {
-            return false;
-        }
     }
 
     /// <inheritdoc />

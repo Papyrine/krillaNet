@@ -914,7 +914,7 @@ static class BoxBuilder
                             items[index] = items[index] with
                             {
                                 Selector = $"{selector} > ",
-                                Backdrops = [style]
+                                Backdrops = new(style, null)
                             };
                             continue;
                         }
@@ -935,7 +935,7 @@ static class BoxBuilder
                     // element wrapping a short one cannot be measured from the short one's runs.
                     items[index] = items[index] with
                     {
-                        Backdrops = [style, .. items[index].Backdrops ?? []]
+                        Backdrops = new(style, items[index].Backdrops)
                     };
                 }
             }

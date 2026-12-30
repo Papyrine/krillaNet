@@ -126,13 +126,8 @@ sealed class InlineFragments
                 continue;
             }
 
-            foreach (var (identity, style, face, depth, offset) in Owners(run))
+            foreach (var (identity, style, face, depth, offset) in Owners(run, wanted))
             {
-                if (!wanted(style))
-                {
-                    continue;
-                }
-
                 Extend(onLine, identity, style, face, depth, run.X, run.X + run.Width, run.Y + offset, run);
             }
         }
@@ -145,13 +140,8 @@ sealed class InlineFragments
                 continue;
             }
 
-            foreach (var (identity, style, face, depth, offset) in Owners(mark))
+            foreach (var (identity, style, face, depth, offset) in Owners(mark, wanted))
             {
-                if (!wanted(style))
-                {
-                    continue;
-                }
-
                 Extend(
                     onLine,
                     identity,
@@ -167,13 +157,8 @@ sealed class InlineFragments
 
         foreach (var edge in line.Edges)
         {
-            foreach (var (identity, style, face, depth, offset) in Owners(edge))
+            foreach (var (identity, style, face, depth, offset) in Owners(edge, wanted))
             {
-                if (!wanted(style))
-                {
-                    continue;
-                }
-
                 Extend(
                     onLine,
                     identity,
@@ -237,11 +222,17 @@ sealed class InlineFragments
     /// be painted after it. The offset is how far the owner's baseline is below the run's.
     /// </remarks>
     static IEnumerable<(object Identity, ComputedStyle Style, FontFace Face, int Depth, float Offset)> Owners(
-        TextRun run)
+        TextRun run,
+        Func<ComputedStyle, bool> wanted)
     {
-        foreach (var enclosing in Enclosing(run.Selector, run.Backdrops))
+        foreach (var enclosing in Enclosing(run.Selector, run.Backdrops, wanted))
         {
             yield return enclosing;
+        }
+
+        if (!wanted(run.Style))
+        {
+            yield break;
         }
 
         var depth = run.Backdrops?.Count ?? 0;
@@ -258,11 +249,17 @@ sealed class InlineFragments
 
     /// <summary>The same, for an edge box, whose identity has to agree with its runs'.</summary>
     static IEnumerable<(object Identity, ComputedStyle Style, FontFace Face, int Depth, float Offset)> Owners(
-        InlineEdgeBox edge)
+        InlineEdgeBox edge,
+        Func<ComputedStyle, bool> wanted)
     {
-        foreach (var enclosing in Enclosing(edge.Selector, edge.Ancestors))
+        foreach (var enclosing in Enclosing(edge.Selector, edge.Ancestors, wanted))
         {
             yield return enclosing;
+        }
+
+        if (!wanted(edge.Style))
+        {
+            yield break;
         }
 
         yield return ((object?) edge.Selector ?? edge.Style, edge.Style, edge.Face, edge.Ancestors?.Count ?? 0, 0);
@@ -270,14 +267,16 @@ sealed class InlineFragments
 
     /// <summary>The same, for what an element leaves other than text.</summary>
     static IEnumerable<(object Identity, ComputedStyle Style, FontFace Face, int Depth, float Offset)> Owners(
-        InlineMark mark)
+        InlineMark mark,
+        Func<ComputedStyle, bool> wanted)
     {
-        foreach (var enclosing in Enclosing(mark.Selector, mark.Ancestors))
+        foreach (var enclosing in Enclosing(mark.Selector, mark.Ancestors, wanted))
         {
             yield return enclosing;
         }
 
-        if (mark.Empty is {} own)
+        if (mark.Empty is {} own &&
+            wanted(own.Style))
         {
             yield return ((object?) mark.Selector ?? own.Style, own.Style, own.Face, mark.Ancestors?.Count ?? 0, 0);
         }
@@ -287,9 +286,14 @@ sealed class InlineFragments
     /// The elements round something on a line, outermost first, each under the path its own text is
     /// known by, which is the thing's path with that many elements left off the end.
     /// </summary>
+    /// <remarks>
+    /// All of them, or those that <paramref name="wanted"/> picks. A path is as long as the element is
+    /// deep, so none is put together for an element that nobody asked about.
+    /// </remarks>
     public static IEnumerable<(object Identity, ComputedStyle Style, FontFace Face, int Depth, float Offset)> Enclosing(
         string? selector,
-        IReadOnlyList<InlineBackdrop>? ancestors)
+        IReadOnlyList<InlineBackdrop>? ancestors,
+        Func<ComputedStyle, bool>? wanted = null)
     {
         if (ancestors is null)
         {
@@ -297,17 +301,31 @@ sealed class InlineFragments
         }
 
         var paths = new object?[ancestors.Count];
+        var length = selector?.Length ?? -1;
 
         for (var index = ancestors.Count - 1; index >= 0; index--)
         {
-            selector = selector is null ? null : SelectorPath.Parent(selector);
-            paths[index] = selector;
+            if (length >= 0)
+            {
+                length = SelectorPath.Parent(selector!, length);
+            }
+
+            var style = ancestors[index].Style;
+
+            if (wanted is null ||
+                wanted(style))
+            {
+                paths[index] = length < 0 ? style : selector![..length];
+            }
         }
 
         for (var depth = 0; depth < ancestors.Count; depth++)
         {
-            var (style, face, offset) = ancestors[depth];
-            yield return (paths[depth] ?? style, style, face, depth, offset);
+            if (paths[depth] is {} identity)
+            {
+                var (style, face, offset) = ancestors[depth];
+                yield return (identity, style, face, depth, offset);
+            }
         }
     }
 

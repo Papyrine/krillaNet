@@ -209,7 +209,7 @@ It records two independent measurements, and **asserts neither**:
 - **`reference.boxes.json`** — the browser's `getBoundingClientRect()` per element, against our box tree. Integer-exact, localising ("this paragraph is 14px low" is a defect report), and — the practical reason it leads — computable without the native library, so it works on a machine with no Rust toolchain.
 - **`reference_0001.png`** — pixels, via AbsoluteError and SSIM.
 
-**Box geometry currently sits at zero across all 283 scenarios, with nothing unmatched**, and 238
+**Box geometry currently sits at zero across all 284 scenarios, with nothing unmatched**, and 239
 read SSIM 1.0000. Several got there by finding a defect first, which is the argument for adding a
 scenario for anything the engine implements rather than only for what it implements well:
 `block/anonymous` found trailing inline content hoisted above a block sibling, `position/fixed`
@@ -232,7 +232,7 @@ fractional position. Some are the browser's rather than this engine's: `table/ce
 `table/rowspan_heights` (0.9997), where Chromium's printer disagrees with its own layout; `page/tall_image`
 (0.9750), where its printer drops a margin the same layout keeps; and `block/background_repeat`
 (0.9842), where it blurs a spaced background's tile edges. A scenario reading SSIM 1.0000 is not necessarily
-pixel-identical. A hundred and fifty-nine are identical outright, compared pixel by pixel. `AE` shows most of
+pixel-identical. A hundred and sixty are identical outright, compared pixel by pixel. `AE` shows most of
 the others, but it is rounded, and leaves out a difference of a few dozen pixels.
 
 **The unmatched count is an assertion, not a statistic.** `BaselineHealthTests.EveryElementIsMeasured`
@@ -293,6 +293,38 @@ Found by measuring against a browser, not by reading. Each cost a whole category
 - **`initial` is a no-op for every property in the `UnsupportedCss` table**, and reporting it is a false positive. It arrives far more often than authors write it, because a shorthand that omits a component sets that component to `initial` — `border: 0` produces a `border-style: initial` nobody typed. Not applied to `display` or `font-size`, whose initial values (`inline`, `medium`) this engine does not honour.
 
 The lesson generalises past the three: a corpus written alongside an engine tests what its author already knows to doubt. One import, of markup written by someone else for a different purpose, reached three blind spots at once. `notes.md` records the two edits made to the source — the font family, and the removal of the form widgets the test itself exempts.
+
+## Traps in deep nesting
+
+`NestingTests` holds these. The corpus cannot: no scenario is more than a few levels deep.
+
+- **Running out of stack ends the process, and no caller can catch it.** Building the boxes, laying them
+  out, painting them, tagging them and writing the PDF all go a few calls deeper for every level. A level
+  takes from 2 KB for a `<b>` to 24 KB for an `inline-table`, and a thread starts with 1 or 1.5 MB. So
+  some 65 tables in one another were enough, which is a document of 1 KB.
+- **There can be no more than 513 levels, which is Chromium's own limit.** What is deeper goes after its
+  parent instead of in it. AngleSharp's parser does that at 512, so it takes a document that a program put
+  together to need `Nesting` for it. 513 of the heaviest kind take 13 MB.
+- **A document more than 24 levels deep is converted on a `DeepStack`**, a thread with 64 MB. Rewriting
+  every recursion as a loop would be the other way, and each stage has several. A stack is reserved and
+  not used, and starting the thread takes a tenth of a millisecond. `OnDiagnostic` and `ImageResolver` are
+  then called on that thread, and what they throw still reaches the caller.
+- **So is an SVG of more than 512 bytes**, in `Krilla` itself. usvg goes a call deeper for every level when
+  it parses, draws and frees, at 3 KB each, and takes 1,024 of them. An ordinary `<img>` with a `data:` URI
+  was enough to end the process.
+- **The native library keeps its last error for each THREAD**, so a status has to be checked on the one that
+  made the call.
+- **A new recursion needs no guard, but a new way in does.** `HtmlConverter.Convert` and
+  `BoxDump.MeasureAsync` go through `Nesting.Run`, and nothing else is public.
+- **In a browser there is only the one thread**, so there the limit is all there is.
+- **What a box is asked about everything inside it is asked again by every box round it.** So the answer is
+  kept on the box: `LayoutBox.SelfCollapsing`, `Intrinsic`, `Measured` and `Extents`. 500 `<div>`s allocated
+  2.4 GB without the first. The same goes for a walk that enumerates inside an enumeration, and for a list
+  or a path that is copied at every level.
+- **Collecting garbage walks every stack there is.** Deep conversions side by side take far longer than one
+  after another, which is why those tests are not run in parallel.
+- **A layer that is refused leaves the ones pushed just before it open**, and closing the page then complains
+  of those instead. The native library takes 1,024 of them.
 
 ## Traps in margin collapsing
 
@@ -2002,21 +2034,16 @@ disagree with.
 `content` grammar back verbatim, which was the pleasant surprise — but some things about its cascade
 and its serialisation had to be worked around, and all were found by measuring.
 
-- **The pseudo-element cascade INCLUDES the host's own declarations.** Ask a `::before` for its
-  `display` and the host's comes back. So a property counts as the pseudo's only when it differs from
-  what the host's own cascade says, which is sound because a `::before` selector does not match the
-  element. Without that test, `p { content: "x" }` — a declaration CSS itself ignores — generated a
-  pseudo-element on every paragraph in the document.
-- **The leak is not confined to `content`, and it moved boxes.** A host with `width: 400px` handed that width to its `::before`, which then ignored its own margins because it had been told how wide to be; an inline pseudo was silently taking its host's horizontal padding and border. So the pseudo's OWN declarations are separated out by the same value test and re-parsed through an element that is never added to the document — the route `PageMargins` already takes for a margin box, and the only way to get a declaration block from a string of CSS with its shorthands expanded.
-- **AngleSharp has a pseudo-element inherit from its host's PARENT.** The arrow after a blue link in a grey
-  paragraph came out grey. A value that is what the nearest ancestor has, and that no rule for the
-  pseudo-element declares, is left out by `DocumentContext.IsHandedDown`, and the host's is then
-  inherited. `inline/generated_inherit` measures it, `text-transform` too, which did not reach generated
-  text at all.
-- **`display` cannot go through that test at all**, and it is the property the whole feature turns on. A `<div>` whose `::before` declares nothing but `content` comes back with `display: block`, leaked from the user-agent rule for `div` — which is exactly the value a block pseudo would declare, so the two are indistinguishable for every host anyone writes one for. It is recovered from the stylesheet's own RULES instead, bounded the way the `@page` scan is and carrying the same two limitations: specificity is not compared and media queries are not evaluated.
+- **Ask the document's own style collection for a pseudo-element's style, and not AngleSharp's
+  `GetCascadedStyle`.** That one takes the device the document was opened on, which is a screen, so a
+  `::before` in `@media print` was missing and one in `@media screen` was not. It also has the
+  pseudo-element inherit from its host's PARENT, so the arrow after a blue link in a grey paragraph was
+  grey, and works out the style of every ancestor to do so. `DocumentContext.Cascade` asks for the
+  pseudo-element as it does for an element, and what comes back is what its own rules declare and nothing
+  else. Three workarounds for the other answer went with it. `block/generated_media` and
+  `inline/generated_inherit` measure it, `text-transform` too, which did not reach generated text at all.
 - **A BLOCK pseudo's run must not carry the generated flag.** The flag tells the painter that a run has a background to fill despite having no element to name one — and a block pseudo's box has already filled it, so the flag fills it twice and draws the box's border a second time inside its own padding. Its runs are the block's own text, which is what they are.
 - **One that is not `display: inline` is a BOX, wherever its host is**, laid out as an element of that style would be: absolute, floated, an inline-block, a flex item, a block in a `span`. All but a block in a block used to go into the line with the text. `block/generated_boxes` measures it.
-- **A value the host and the pseudo-element AGREE on is the pseudo-element's where a rule for it declares the property.** The test by value took it for the host's, so a relative `::before` in a relative box was not positioned.
 - **One with an empty `content` is an empty inline element**, with a place on the line, a height that counts and an outline.
 - **The text of one painted apart belongs to its HOST in the tag tree.** It has no element of its own, so the painter carries the owner to it. `NothingIsPaintedOutsideASpan` found it.
 - **`counters(section, ".")` comes back as `counters(section .)`**, comma gone, while
