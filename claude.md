@@ -209,7 +209,7 @@ It records two independent measurements, and **asserts neither**:
 - **`reference.boxes.json`** — the browser's `getBoundingClientRect()` per element, against our box tree. Integer-exact, localising ("this paragraph is 14px low" is a defect report), and — the practical reason it leads — computable without the native library, so it works on a machine with no Rust toolchain.
 - **`reference_0001.png`** — pixels, via AbsoluteError and SSIM.
 
-**Box geometry currently sits at zero across all 298 scenarios, with nothing unmatched**, and 248
+**Box geometry currently sits at zero across all 309 scenarios, with nothing unmatched**, and 257
 read SSIM 1.0000. Several got there by finding a defect first, which is the argument for adding a
 scenario for anything the engine implements rather than only for what it implements well:
 `block/anonymous` found trailing inline content hoisted above a block sibling, `position/fixed`
@@ -228,12 +228,12 @@ PDFium truncating krilla's fractional `/W` glyph widths, which is `text/kerning`
 colours meet on a mitre, `text/decoration_style`, `text/underline_offset` and the two in `link/` are
 `text-decoration-skip-ink`, and `image/inline_flow` (0.9999) is antialiasing on an image edge at a
 fractional position. Some are the browser's rather than this engine's: `table/cell_baseline`
-(0.9926), `table/cell_baseline_empty` (0.9872), `flex/min_height` (0.9992) and one row of
+(0.9926), `table/cell_baseline_empty` (0.9872), `table/floats` (0.9955), `flex/min_height` (0.9992) and one row of
 `table/rowspan_heights` (0.9997), where Chromium's printer disagrees with its own layout; `page/tall_image`
 (0.9750), where its printer drops a margin the same layout keeps; `image/faded` (0.9998), where it writes a
 picture between two pixels; and `block/background_repeat`
 (0.9842), where it blurs a spaced background's tile edges. A scenario reading SSIM 1.0000 is not necessarily
-pixel-identical. A hundred and sixty-nine are identical outright, compared pixel by pixel. `AE` shows most of
+pixel-identical. A hundred and seventy-five are identical outright, compared pixel by pixel. `AE` shows most of
 the others, but it is rounded, and leaves out a difference of a few dozen pixels.
 
 **The unmatched count is an assertion, not a statistic.** `BaselineHealthTests.EveryElementIsMeasured`
@@ -427,6 +427,20 @@ Every rule here was measured out of headless Chrome before it was written, becau
   `float/full_width` measures it, with floats as wide as their container.
 - **A second float descends; it does not shrink and it does not overlap.** `FloatContext.Place` walks the candidate positions — the requested top, then each float bottom below it — and takes the first that fits. Handing each float the next free position along one axis passes the side-by-side case and fails the drop-below one, which is why `float/stacking` contains both.
 - **Right floats stack right to left**, so the float written first in the source sits furthest right.
+- **A float starts no higher than the LINE it was written on.** All the floats of a paragraph were placed
+  before its first line. `BoxBuilder` keeps one that is among words in the inline items as well as in
+  `LayoutBox.Floats`, `LayoutBox.IsOnLine` says so, and `InlineLayout.Floats` places it while the line is
+  filled. `float/in_paragraph` and the four beside it measure a hundred and eighty arrangements.
+- **It goes beside its line if there is room next to what is on that already**, and otherwise under it. The
+  space before it does not count, and the padding of an element that ends right after it does. Once one of
+  a line has gone under, the later ones do as well. So does one that `clear` would move down.
+- **One that comes before any word of a line goes in before the line is measured**, so it can be as wide as
+  it likes. An element with padding, a marker or a picture in front of it counts as a word.
+- **What the float leaves no room for goes down, and the float stays**, except where they cannot be parted:
+  inside a word, inside `nowrap`, or at the start of the element that the word is in.
+- **For the width of a box sized by its content a float counts on its own line**, up to the next `<br>`.
+- **A box is cut at the page's edge where the next page starts at a LINE.** So a tall float beside the last
+  line shows a few pixels of itself on both pages. Known, and older than this.
 - **A float too wide to fit anywhere is placed at the top and allowed to overflow**, rather than descending forever looking for room that does not exist. The paragraph beside it then has no band at all, and its lines descend below it instead of being drawn in zero width.
 
 ## Traps in positioning
@@ -470,6 +484,10 @@ Measured out of Chrome before being written, the same as the float rules. `Posit
 - **Paint order is CSS 2.1 Appendix E, not document order**: in-flow blocks, then floats, then inline content, then everything positioned. It only becomes visible once boxes overlap, which is exactly what positioning is for — `position/relative` went from SSIM 0.9969 to 1.0000 on this change alone, with its geometry already exact.
 - **And Appendix E is a set of PHASES over the whole page, not an order within each box.** Every background and border in a layer goes down in tree order, then every float, then every line — so an earlier sibling's overflowing text sits on top of a later sibling's background rather than under it. Applying the same sequence box by box is indistinguishable while nothing overlaps, which is why it survived so long: making the phases global left all 69 existing scenarios pixel-identical and changed only the order of the operators in their PDFs. `block/overflow_paint` is the case that tells them apart, with a box overflowed by `max-height` and a float taller than the box that declared it.
 - **A block-level replaced element's content paints with the inline content, not with the backgrounds.** Appendix E step 7 rather than step 3: an image hanging out of a short box sits over a later sibling for the same reason that box's text does.
+
+- **Where a line breaks at an absolute box, it stays above only if it comes straight after the break**, and
+  if the space there had room. After a float or an empty element it goes down with the word.
+  `position/static_wrapped` measures it.
 
 ## Traps in stacking order
 
@@ -533,7 +551,7 @@ Three of these were found the same way: a scenario sat at SSIM ~0.93 while its b
 - **Text is kerned ACROSS an element boundary** where both sides are in one font, `<span>A</span>V` being as wide
   as `AV`. A margin, a border or a padding between them ends that, and so do a `vertical-align`, a box, a `<wbr>` and
   another letter spacing. An empty element, a colour and a position do not. A FLOAT between two letters ends it too,
-  and an absolute box does not, which `text/float_kerning` measures. `InlineLayout.Shaping` shapes everything that
+  and so does an absolute box, which `text/float_kerning` measures. `InlineLayout.Shaping` shapes everything that
   goes together as one. `text/element_kerning` measures it.
 - **A LIGATURE goes across an element boundary as well.** The first element has all of its width and the second one
   none. This said that no ligature does. Liberation has none for Latin text, and `fi` in it is two letters, so
@@ -1066,9 +1084,12 @@ Like list markers, almost none of this is specified in usable detail. CSS 2.1 §
   spanning cell starts in, equally; the rows with some height that declared none, in proportion to it; the
   rows with some height; the last row. It was shared equally over all of them. Cells are taken by the row
   they END in, and the later start first. `table/rowspan_heights` measures it.
-- **A part of a table that is absolute or floated is no part of it.** It takes no column and no room, and
+- **A part of a table that is absolute is no part of it.** It takes no column and no room, and
   the cells either side of it meet. Its static position is after the cell before it, at the top of the row.
   It went to the left edge of the table. `table/absolute_parts` measures it.
+- **A floated one is a block float in a cell**, one made for it or the one the words beside it are in. So is
+  any other float that is a child of a table, a group or a row. That cell counts it in its width and has its
+  baseline at the bottom of it. `table/floats` measures it.
 - **A declared width on a table is a BORDER-box width, and that is a user-agent RULE rather than a rule of table layout.** `UserAgentStyles.Corrections` gives tables `box-sizing: border-box`, so `width: 300px` with a 10px border leaves 280 for content — and an author who writes `box-sizing: content-box` on a table gets 320, which is what Chrome does and what proves the rule is where it is. `TableLayout.ResolveWidth` therefore goes through `box-sizing` like every other declared width instead of subtracting the border unconditionally. It is also a minimum rather than an instruction — a table never renders narrower than its columns' min-content widths, whatever the declaration says.
 - **A percentage column width means different things to the two algorithms.** Automatic layout treats it as the whole column, border and padding included, because it competes with content widths that are measured that way. Fixed layout adds the padding on top, because there is no content to compete with and the percentage is the cell's own `width`. The difference is exactly the cell's padding, which is small enough to look like a rounding error.
 - **In the fixed layout a `<col>` with a width wins over the first row's cell**, `0` included. A cell across
@@ -1543,7 +1564,7 @@ Five properties that were read and not honoured, each measured out of Chrome bef
 - **`text-transform: capitalize` does not capitalise after an apostrophe or a digit.** `page-break o'clock 3rd (bracketed) "quoted"` becomes `Page-Break O'clock 3rd (Bracketed) "Quoted"`. The obvious rule — a word starts after any non-letter — gives `O'Clock` and `3Rd` and is wrong in two cases out of five. The rule that reproduces Chrome is per preceding character: a letter starts a word unless what precedes it is a letter, a digit, or an apostrophe.
 - **Casing is applied after white-space processing and before shaping.** It changes the advances, so it cannot be a painting concern — upper-casing makes a line half again as wide and wraps a paragraph a line earlier.
 - **`letter-spacing` counts after the LAST character too.** Seven characters at 3px are 21px wider, not 18px. Only a shrink-wrapped box can show this, which is why every row in `text/letter_spacing` is an inline-block.
-- **`letter-spacing` is per CHARACTER, not per glyph.** The extra advance is attributed to the glyph covering the characters it is owed to, which keeps the painted width equal to the measured one however the shaper grouped the text. This said that a ligature survives it, which was read off `office` in a face with no ligatures. None does.
+- **`letter-spacing` is per CHARACTER, not per glyph.** The extra advance is attributed to the glyph covering the characters it is owed to, which keeps the painted width equal to the measured one however the shaper grouped the text. This said that a ligature survives it, which was read off `office` in a face with no ligatures. None does. A character with no width gets none, U+200B and a combining mark being two.
 - **`word-spacing` is per SPACE, not per word.** Three words and two spaces at 10px gain 20px, not 30px. `text/word_spacing`'s one-word row is what makes the two readings distinguishable, since they otherwise differ by one increment everywhere and both look plausible.
 - **`word-spacing` is on a no-break space too**, and tab stops are as far apart as so many spaces with both spacings on them.
 - **Both spacings belong inside `ShapedText`.** They change the answer to every question it exists to answer, and adding them afterwards at some call sites and not others is the shape that bug takes.
@@ -1556,11 +1577,21 @@ was measured one arrangement at a time rather than read off UAX #14, and that wa
 the exceptions a careful reading of the specification suggests turn out not to exist.
 
 - **A break opportunity is a property of a TOKEN, not of the gap between two of them.** Line breaking used to treat adjacency as an opportunity, which was invisible while a space was the only thing that ever produced two tokens. It stops being invisible the moment anything else does: `<span>abc</span><span>def</span>` is one word to a browser and this engine split it at the element boundary. So a hyphen fix that merely emitted more tokens would have inherited the bug and rendered the hyphen case correctly by accident. `Token.BreaksBefore` carries it instead.
-- **There is no numeric exception, and no leading-dash exception.** `1234567890-1234567890` wraps at the hyphen, and `-abcdefghij` puts the dash alone on the line above. Both are what UAX #14's numeric-sequence rules and a reading of "don't break a word open at its start" would suggest suppressing, and Chrome suppresses neither. Every hyphen-minus with something after it offers a break.
+- **There is no numeric exception, and no leading-dash exception.** `1234567890-1234567890` wraps at the hyphen, and `-abcdefghij` puts the dash alone on the line above. Both are what UAX #14's numeric-sequence rules and a reading of "don't break a word open at its start" would suggest suppressing, and Chrome suppresses neither.
+- **Whether a line breaks depends on the character after as well as the one before.** This said that every
+  hyphen with something after it offers a break, and `one-)two` does not. `BreaksBetween` is the rule, taken
+  from every pair of the characters up to U+00FF and from U+2000 to U+205F, and it agrees with Chromium on all
+  83,000 of them. It has places that were missing, after `?` and `…` and in front of an em dash.
+  `inline/break_pairs` measures some of them.
+- **It breaks after U+2000 to U+200A and after U+200B, but not after U+2007.** To everything else those are
+  letters. One stays at the end of a line and counts towards its width, and neither `justify` nor `word-spacing`
+  widens it. `text/unicode_spaces` measures it.
+- **`break-all` has a table of its own, which is not followed here.** It does not cut in front of a comma or a
+  closing bracket, and this does.
 - **A run of dashes needs no rule.** Every dash offers an opportunity and greedy line breaking takes the last that fits, so `a--b` keeps both dashes on the line above by arithmetic. Writing a rule for the run produces the same answer and hides that.
-- **A dash at the end of an inline element still breaks the next one.** `<span>page-</span><span>break</span>` breaks where `<span>page</span><span>break</span>` does not, so breakability crosses the element boundary even though the boundary itself is not an opportunity. That is what makes `breakable` a variable carried across items in `Tokenize` rather than reset per item.
+- **A dash at the end of an inline element still breaks the next one.** `<span>page-</span><span>break</span>` breaks where `<span>page</span><span>break</span>` does not, so breakability crosses the element boundary even though the boundary itself is not an opportunity. That is what makes `breakable` and `trailing`, the last character, variables carried across items in `Tokenize` rather than reset per item.
 - **A break IS allowed before an atomic inline with no space.** Measured, and it is the rule that keeps the element-boundary fix from over-correcting: "adjacency is never an opportunity" would glue an image to the word before it.
-- **The en and em dashes break; U+2011 and the solidus do not.** The non-breaking hyphen is the whole point of that character. The solidus is worth knowing because a URL is the obvious thing a reader expects to wrap, and Chrome does not wrap one.
+- **The en and em dashes break; U+2011 does not, and the solidus only in front of a letter that is not ASCII.** The non-breaking hyphen is the whole point of that character. The solidus is worth knowing because a URL is the obvious thing a reader expects to wrap, and Chrome does not wrap one.
 - **Splitting happens at TOKENISATION, over one shaped run.** Each segment's width is a sub-range of the same `ShapedText`, so the segments sum to exactly what the whole word measured and the kerning across the dash survives. Shaping the segments separately would lose both.
 - **A break opportunity changes MIN-CONTENT width, and nothing fails when that is missed.** A hyphenated word's minimum is its longest segment, so a table column sized from the whole word comes out too wide and a cell that should have wrapped does not. `table/hyphen_columns` is 23px wide and one line short without the reset in `Intrinsic` — and no other scenario in the corpus moves at all, which is exactly why it needed a scenario of its own.
 - **Soft hyphen is a break opportunity that paints a hyphen only where the break falls**, which is a conditional glyph rather than a break rule. Implemented since, and measured by `text/soft_hyphen`; the section below records what it cost.
@@ -1957,6 +1988,8 @@ and pixel-identical to Chrome.
   the item however deep that is, with the two baselines level. Where the image reaches higher it is the
   content that moves down. An item with no line in it at all is as tall as the marker's. It was not drawn.
   `block/marker_images` and `block/marker_images_small` measure it. An `inside` one gets a line above.
+- **On an item that starts with words only its FIRST line moves down**, with the floats that are beside it. The
+  lines after that are laid out as though those floats had not moved. `block/marker_images_words` measures it.
 
 ## Traps in paged media
 

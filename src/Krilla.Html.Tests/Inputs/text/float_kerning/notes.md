@@ -4,8 +4,8 @@
 ligature.
 
 - **`#left`** to **`#right`** and **`#inspan` to `#inspanfirst`** have the float in the word and in an element in it.
-- **`#absolute`**, **`#absolutebox`** and **`#absoluteinspan`** have an absolute box instead, which changes
-  nothing. Neither does anything in **`#gone`** to **`#comment`**.
+- **`#absolute`**, **`#absolutebox`** and **`#absoluteinspan`** have an absolute box instead, which does the
+  same. Nothing in **`#gone`** to **`#comment`** does.
 - **`#narrow`**, **`#nowidth`** and **`#beforespace`** have it where nothing is kerned, with no width, and before a
   space.
 

@@ -118,9 +118,8 @@ sealed class ShapedText
     /// spacing past its final glyph. Seven characters at 3px are 21px wider, not 18px.
     /// </para>
     /// <para>
-    /// Counted in UTF-16 code units, so a character outside the basic plane is spaced twice. No
-    /// scenario reaches one, and the alternative is a rune walk on the hottest measurement path in
-    /// line breaking.
+    /// A character that takes no room gets none either, a mark on a letter and a zero-width space being two.
+    /// So does the second half of one outside the basic plane. Measured.
     /// </para>
     /// </remarks>
     float Spacing(int start, int end)
@@ -131,21 +130,31 @@ sealed class ShapedText
             return 0;
         }
 
-        var total = letterSpacing * (end - start);
+        var total = 0f;
 
-        if (wordSpacing != 0)
+        for (var index = start; index < end; index++)
         {
-            for (var index = start; index < end; index++)
+            var character = Text[index];
+
+            if (TakesRoom(character))
             {
-                if (Text[index] is ' ' or '\u00a0')
-                {
-                    total += wordSpacing;
-                }
+                total += letterSpacing;
+            }
+
+            if (character is ' ' or '\u00a0')
+            {
+                total += wordSpacing;
             }
         }
 
         return total;
     }
+
+    static bool TakesRoom(char character) =>
+        character < '\u00ad' ||
+        char.GetUnicodeCategory(character) is not
+            (UnicodeCategory.Format or UnicodeCategory.NonSpacingMark or UnicodeCategory.EnclosingMark) &&
+        !char.IsLowSurrogate(character);
 
     /// <summary>
     /// The width of the UTF-16 range [<paramref name="start"/>, <paramref name="end"/>), in layout

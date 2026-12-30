@@ -249,11 +249,6 @@ static class BlockLayout
         }
         else if (box.IsInlineContainer)
         {
-            // Every float this box declares is placed before its lines are flowed, because each
-            // line asks the context how much room is left beside them. They go at the content top:
-            // a float written between two words belongs on the line carrying those words, and this
-            // box has not flowed any lines yet to know where that is.
-            PlaceFloats(box, 0, box.Floats.Count, contentX, contentY, contentWidth, fonts, floats, inner);
             NoteStatic(box, 0, box.Positioned.Count, contentX, contentY, contentWidth, floats);
 
             contentHeight = InlineLayout.Layout(box, contentX, contentY, contentWidth, fonts, floats, inner);
@@ -263,18 +258,6 @@ static class BlockLayout
             foreach (var line in box.Lines)
             {
                 line.Translate(contentX, contentY);
-            }
-
-            // Everything in the item moves with its first line, the floats beside it included. Its
-            // own rectangle does too, and is about to be settled anyway.
-            if (style.HasOutsideImage &&
-                box.Lines is [var opening, ..])
-            {
-                var (marker, push) = ListMarkers.ImageBeside(style, fonts, contentY, opening.Bounds.Y + opening.Baseline);
-
-                box.Translate(0, push);
-                box.MarkerImage = marker;
-                contentHeight += push;
             }
         }
         else
@@ -489,6 +472,13 @@ static class BlockLayout
                     baseline);
 
                 child.Translate(0, push);
+
+                // What is out of flow in a run of words belongs to the item and not to the run.
+                if (child.IsAnonymous)
+                {
+                    InlineLayout.Push(child.Inlines, push);
+                }
+
                 y += push;
                 marked = true;
             }
@@ -838,15 +828,21 @@ static class BlockLayout
         while (from < parent.Floats.Count &&
                parent.Floats[from].Index <= until)
         {
-            PlaceFloat(parent.Floats[from].Box, contentX, top, contentWidth, fonts, floats, contentHeight);
+            var box = parent.Floats[from].Box;
             from++;
+
+            // One written among words is placed with them.
+            if (!box.IsOnLine)
+            {
+                PlaceFloat(box, SizeFloat(box, contentWidth, fonts, contentHeight), contentX, top, contentWidth, floats);
+            }
         }
 
         return from;
     }
 
     /// <summary>
-    /// Sizes one float, finds it a position, and moves it there.
+    /// Lays out one float at a provisional origin, and returns the size of its margin box.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -866,20 +862,13 @@ static class BlockLayout
     /// <see cref="ResolveHorizontal"/>.
     /// </para>
     /// </remarks>
-    static void PlaceFloat(
+    public static (float Width, float Height) SizeFloat(
         LayoutBox box,
-        float contentX,
-        float top,
         float contentWidth,
         FontSet fonts,
-        FloatContext floats,
         float? contentHeight)
     {
         var style = box.Style;
-        var marginTop = style.MarginTop.Resolve(contentWidth);
-        var marginBottom = style.MarginBottom.Resolve(contentWidth);
-        var marginLeft = style.MarginLeft.Resolve(contentWidth);
-        var marginRight = style.MarginRight.Resolve(contentWidth);
 
         var height = Layout(
             box,
@@ -889,28 +878,46 @@ static class BlockLayout
             fonts,
             ShrinkToFit(box, contentWidth, fonts, contentHeight),
             containingHeight: contentHeight);
-        var width = box.BorderBox.Width;
 
-        // Clearance first, then the sideways search: a float carrying `clear` starts below what it
-        // clears and is only then pushed as far to its side as it will go.
-        //
-        // The flow position is where the MARGIN box goes, not the border box. Adding the top
-        // margin here as well as when translating below would apply it twice, and a float with
-        // `margin-top: 10px` would sit 20px down.
-        var start = floats.ClearTo(style.Clear, top);
-
-        var margin = floats.Place(
-            style.Float,
-            start,
-            width + marginLeft + marginRight,
-            height + marginTop + marginBottom,
-            contentX,
-            contentX + contentWidth);
-
-        box.Translate(
-            margin.X + marginLeft - box.BorderBox.X,
-            margin.Y + marginTop - box.BorderBox.Y);
+        return (
+            box.BorderBox.Width + style.MarginLeft.Resolve(contentWidth) + style.MarginRight.Resolve(contentWidth),
+            height + style.MarginTop.Resolve(contentWidth) + style.MarginBottom.Resolve(contentWidth));
     }
+
+    /// <summary>
+    /// Finds a position for a float of a known size, and moves it there.
+    /// </summary>
+    /// <remarks>
+    /// Clearance first, then the sideways search: a float carrying <c>clear</c> starts below what it
+    /// clears and is only then pushed as far to its side as it will go.
+    ///
+    /// The flow position is where the MARGIN box goes, not the border box. Adding the top margin here as
+    /// well as in <see cref="MoveFloat"/> would apply it twice, and a float with <c>margin-top: 10px</c>
+    /// would sit 20px down.
+    /// </remarks>
+    public static void PlaceFloat(
+        LayoutBox box,
+        (float Width, float Height) size,
+        float contentX,
+        float top,
+        float contentWidth,
+        FloatContext floats) =>
+        MoveFloat(
+            box,
+            floats.Place(
+                box.Style.Float,
+                floats.ClearTo(box.Style.Clear, top),
+                size.Width,
+                size.Height,
+                contentX,
+                contentX + contentWidth),
+            contentWidth);
+
+    /// <summary>Moves a float to where its margin box goes.</summary>
+    public static void MoveFloat(LayoutBox box, Rect margin, float contentWidth) =>
+        box.Translate(
+            margin.X + box.Style.MarginLeft.Resolve(contentWidth) - box.BorderBox.X,
+            margin.Y + box.Style.MarginTop.Resolve(contentWidth) - box.BorderBox.Y);
 
     /// <summary>
     /// The border-box width a float takes, or null to let the ordinary rules decide.

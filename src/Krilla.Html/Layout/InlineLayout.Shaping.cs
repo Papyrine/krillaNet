@@ -53,14 +53,9 @@ static partial class InlineLayout
         {
             var item = items[index];
 
-            if (index > first &&
-                items[index - 1].IsBeforeFloat)
-            {
-                break;
-            }
-
             if (item.IsEmpty ||
-                item is {Edge: not InlineEdgeKind.None} && !HoldsApart(item))
+                item.IsOpening ||
+                item is {Edge: not InlineEdgeKind.None} && !HoldsApart(item.Style, item.Edge))
             {
                 continue;
             }
@@ -100,22 +95,19 @@ static partial class InlineLayout
     static bool IsText(InlineItem item) =>
         item is
         {
-            IsEmpty: false,
+            TakesNoRoom: false,
             Edge: InlineEdgeKind.None,
             ForcedBreak: false,
             SoftBreak: false,
             Image: null,
             Box: null,
-            Anchor: null,
             ListMarker: null
         };
 
     /// <summary>Whether the edge of an element takes any room.</summary>
-    static bool HoldsApart(InlineItem edge)
+    static bool HoldsApart(ComputedStyle style, InlineEdgeKind edge)
     {
-        var style = edge.Style;
-
-        if (edge.Edge == InlineEdgeKind.Leading)
+        if (edge == InlineEdgeKind.Leading)
         {
             return style.BorderLeft != 0 || style.PaddingLeft.Value != 0 || style.MarginLeft.Value != 0;
         }

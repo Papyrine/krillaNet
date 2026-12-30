@@ -51,6 +51,7 @@ block/margin_collapse_parent     matched  5  offset    0.00  size    0.00  diffe
 block/marker_images              matched 167  offset    0.00  size    0.00  differing  0  unmatched 0
 block/marker_images_floats       matched 294  offset    0.00  size    0.00  differing  0  unmatched 0
 block/marker_images_small        matched 112  offset    0.00  size    0.00  differing  0  unmatched 0
+block/marker_images_words        matched 168  offset    0.00  size    0.00  differing  0  unmatched 0
 block/max_width                  matched  3  offset    0.00  size    0.00  differing  0  unmatched 0
 block/min_height                 matched  9  offset    0.00  size    0.00  differing  0  unmatched 0
 block/min_width                  matched  8  offset    0.00  size    0.00  differing  0  unmatched 0
@@ -100,6 +101,11 @@ float/clearance                  matched 34  offset    0.00  size    0.00  diffe
 float/context_margins            matched 38  offset    0.00  size    0.00  differing  0  unmatched 0
 float/flow_position              matched 27  offset    0.00  size    0.00  differing  0  unmatched 0
 float/full_width                 matched 27  offset    0.00  size    0.00  differing  0  unmatched 0
+float/in_paragraph               matched 337  offset    0.00  size    0.00  differing  0  unmatched 0
+float/in_paragraph_edges         matched 275  offset    0.00  size    0.00  differing  0  unmatched 0
+float/in_paragraph_elements      matched 287  offset    0.00  size    0.00  differing  0  unmatched 0
+float/in_paragraph_lines         matched 267  offset    0.00  size    0.00  differing  0  unmatched 0
+float/in_paragraph_sizes         matched 321  offset    0.00  size    0.00  differing  0  unmatched 0
 float/line_descends              matched 229  offset    0.00  size    0.00  differing  0  unmatched 0
 float/margins                    matched 12  offset    0.00  size    0.00  differing  0  unmatched 0
 float/mid_line                   matched  6  offset    0.00  size    0.00  differing  0  unmatched 0
@@ -129,6 +135,7 @@ image/svg_sizes                  matched 200  offset    0.00  size    0.00  diff
 inline/backgrounds               matched 16  offset    0.00  size    0.00  differing  0  unmatched 0
 inline/background_picture        matched 95  offset    0.00  size    0.00  differing  0  unmatched 0
 inline/border_radius             matched 18  offset    0.00  size    0.00  differing  0  unmatched 0
+inline/break_pairs               matched 115  offset    0.00  size    0.00  differing  0  unmatched 0
 inline/closing_edges             matched 224  offset    0.00  size    0.00  differing  0  unmatched 0
 inline/closing_edge_kerning      matched 92  offset    0.00  size    0.00  differing  0  unmatched 0
 inline/closing_edge_widths       matched 226  offset    0.00  size    0.00  differing  0  unmatched 0
@@ -185,6 +192,7 @@ page/break_inside                matched  5  offset    0.00  size    0.00  diffe
 page/fixed_repeat                matched 19  offset    0.00  size    0.00  differing  0  unmatched 0
 page/flex_break                  matched 14  offset    0.00  size    0.00  differing  0  unmatched 0
 page/float_break                 matched  5  offset    0.00  size    0.00  differing  0  unmatched 0
+page/float_in_paragraph          matched  7  offset    0.00  size    0.00  differing  0  unmatched 0
 page/header_band                 matched 109  offset    0.00  size    0.00  differing  0  unmatched 0
 page/multi_page_flow             matched  8  offset    0.00  size    0.00  differing  0  unmatched 0
 page/orphans_widows              matched  6  offset    0.00  size    0.00  differing  0  unmatched 0
@@ -210,6 +218,7 @@ position/static_display          matched 139  offset    0.00  size    0.00  diff
 position/static_inline           matched 213  offset    0.00  size    0.00  differing  0  unmatched 0
 position/static_margins          matched 34  offset    0.00  size    0.00  differing  0  unmatched 0
 position/static_moved            matched 72  offset    0.00  size    0.00  differing  0  unmatched 0
+position/static_wrapped          matched 240  offset    0.00  size    0.00  differing  0  unmatched 0
 position/sticky_limits           matched 60  offset    0.00  size    0.00  differing  0  unmatched 0
 position/z_index                 matched 19  offset    0.00  size    0.00  differing  0  unmatched 0
 table/absolute_parts             matched 408  offset    0.00  size    0.00  differing  0  unmatched 0
@@ -236,6 +245,7 @@ table/empty_cells                matched 28  offset    0.00  size    0.00  diffe
 table/empty_sections             matched 153  offset    0.00  size    0.00  differing  0  unmatched 0
 table/fixed_columns              matched 130  offset    0.00  size    0.00  differing  0  unmatched 0
 table/fixed_layout               matched 27  offset    0.00  size    0.00  differing  0  unmatched 0
+table/floats                     matched 109  offset    0.00  size    0.00  differing  0  unmatched 0
 table/float_columns              matched 261  offset    0.00  size    0.00  differing  0  unmatched 0
 table/group_height               matched 260  offset    0.00  size    0.00  differing  0  unmatched 0
 table/group_shares               matched 237  offset    0.00  size    0.00  differing  0  unmatched 0
@@ -284,6 +294,7 @@ text/soft_hyphen                 matched 10  offset    0.00  size    0.00  diffe
 text/tabs                        matched 17  offset    0.00  size    0.00  differing  0  unmatched 0
 text/text_transform              matched  7  offset    0.00  size    0.00  differing  0  unmatched 0
 text/underline_offset            matched 14  offset    0.00  size    0.00  differing  0  unmatched 0
+text/unicode_spaces              matched 149  offset    0.00  size    0.00  differing  0  unmatched 0
 text/white_space_longhands       matched  8  offset    0.00  size    0.00  differing  0  unmatched 0
 text/word_break                  matched 22  offset    0.00  size    0.00  differing  0  unmatched 0
 text/word_break_opportunity      matched 16  offset    0.00  size    0.00  differing  0  unmatched 0

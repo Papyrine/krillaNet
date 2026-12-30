@@ -394,6 +394,12 @@ sealed class LayoutBox
     public float? RowBaseline { get; set; }
 
     /// <summary>
+    /// Whether this is a float written among words, which <see cref="InlineLayout"/> places beside its
+    /// line or under it. Any other goes where <see cref="BlockLayout"/> had got to.
+    /// </summary>
+    public bool IsOnLine { get; set; }
+
+    /// <summary>
     /// Whether a table cell or a flex container is among what this box is laid out in.
     /// </summary>
     /// <remarks>

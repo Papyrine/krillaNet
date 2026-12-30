@@ -48,9 +48,12 @@ static partial class InlineLayout
         // A `<wbr>` with nothing beside it makes a line, though it puts nothing on one.
         var isBare = tokens.All(_ => TakesNoRoom(_) || Collapses(_));
 
+        var y = 0f;
+
         if (isBare &&
             !box.Inlines.Any(_ => _.SoftBreak))
         {
+            Lead(0);
             return 0;
         }
 
@@ -64,7 +67,6 @@ static partial class InlineLayout
                       box.Style.TextAlignLast is not (null or TextAlignKind.Left);
 
         var unbreakable = UnbreakableRuns(tokens);
-        var y = 0f;
         var start = new LineStart(0, null);
 
         do
@@ -82,16 +84,18 @@ static partial class InlineLayout
         LineStart LayoutLine(LineStart from)
         {
             var top = contentY + y;
+            var led = from.Rest is null ? Lead(from.Index) : from.Index;
+
+            // What is left where the first opening is, once the line has gone to another.
+            (int From, int Until, float X, float Y)? left = null;
 
             foreach (var opening in floats.Openings(top, contentX, contentX + contentWidth))
             {
-                var band = new Band(
-                    opening.Left - contentX + indent,
-                    Math.Max(0, opening.Width - indent));
+                var room = new LineRoom(floats, opening, contentX, contentX + contentWidth, indent);
 
-                if (FillLine(tokens, unbreakable, from, band.Width, isBare, isExact) is not {} line)
+                if (FillLine(tokens, unbreakable, from, led, room, isBare, isExact) is not {} line)
                 {
-                    Trail(from.Index, band);
+                    Trail(from.Index, tokens.Count, room.Left + Slack(box.Style.TextAlign, room.Width), y);
                     return new(tokens.Count, null);
                 }
 
@@ -99,11 +103,22 @@ static partial class InlineLayout
                 // overflows. Asked of the block, unlike everything about breaking: measured, a
                 // `nowrap` element in an ordinary paragraph does move.
                 var overflows = box.Style.Wraps &&
-                                !Fits(line.Width, band.Width);
+                                !Fits(line.Width, room.Width);
 
                 if (!opening.IsOpen &&
                     (overflows || !opening.IsTallEnough(LineHeight(box, line, fonts))))
                 {
+                    // Beside a float of its own the line has begun where that is, and what takes no
+                    // room is there already. Measured.
+                    if (led > from.Index)
+                    {
+                        var words = Words(led);
+
+                        left ??= (from.Index, words, room.Left + Slack(box.Style.TextAlign, room.Width), y);
+                        from = new(words, null);
+                    }
+
+                    room.Rewind(0);
                     continue;
                 }
 
@@ -112,37 +127,149 @@ static partial class InlineLayout
                     y = opening.Top - contentY;
                 }
 
-                Flush(box, line.Tokens, line.Width, band, (contentX, contentY), fonts, ref y, line.Forced, line.EndedBy, line.Closed);
+                Flush(
+                    box,
+                    line.Tokens,
+                    line.Width,
+                    new(room.Left, room.Width),
+                    (contentX, contentY),
+                    fonts,
+                    ref y,
+                    line.Forced,
+                    line.EndedBy,
+                    line.Closed);
+
+                var push = 0f;
+
+                // An image outside the item stands on its first line, which goes down for one that is
+                // taller. A float that the line is beside goes with it, and the lines after that are laid
+                // out as though it had not. Measured.
+                if (box.Style.HasOutsideImage &&
+                    box.Lines is [var first])
+                {
+                    var edge = contentY + first.Bounds.Y;
+
+                    (box.MarkerImage, push) = ListMarkers.ImageBeside(box.Style, fonts, edge, edge + first.Baseline);
+                    first.Translate(0, push);
+                    y += push;
+
+                    foreach (var token in line.Tokens)
+                    {
+                        Push(token.Box, push, token.Kind == TokenKind.Anchor);
+                    }
+
+                    foreach (var token in left is null ? tokens.Take(led).Skip(from.Index) : [])
+                    {
+                        Push(token.Box, push, false);
+                    }
+                }
+
+                foreach (var token in room.Settle(contentWidth, push))
+                {
+                    BlockLayout.PlaceFloat(token.Box!, (token.Width, token.Height), contentX, contentY + y, contentWidth, floats);
+                }
+
+                if (left is {} there)
+                {
+                    Trail(there.From, there.Until, there.X, there.Y);
+                }
+
                 return line.Next;
             }
 
             throw new UnreachableException("Below the last float there is always room.");
         }
 
-        // An empty element after the last line, which only a forced break can leave there, makes no
-        // line of its own and has no size.
-        void Trail(int from, Band band)
+        // Places the floats that a line begins with, which are there before it is, and returns the first
+        // token after them.
+        int Lead(int from)
+        {
+            var led = from;
+
+            for (var index = from; index < tokens.Count; index++)
+            {
+                var token = tokens[index];
+
+                if (token is {Kind: TokenKind.Float, Box: {} floated})
+                {
+                    BlockLayout.PlaceFloat(floated, (token.Width, token.Height), contentX, contentY + y, contentWidth, floats);
+                    led = index + 1;
+                }
+                else if (!TakesNoRoom(token) &&
+                         !Collapses(token) &&
+                         (token.Kind != TokenKind.Edge || HoldsApart(token.Style, token.Edge)))
+                {
+                    break;
+                }
+            }
+
+            return led;
+        }
+
+        // The first token after the floats a line begins with that goes where its words go. An absolute box
+        // does not where it comes straight after a float, and an element with nothing in it never does.
+        int Words(int from)
+        {
+            var isPast = false;
+
+            while (from < tokens.Count &&
+                   (Collapses(tokens[from]) ||
+                    tokens[from].Kind == TokenKind.Empty ||
+                    (tokens[from].Kind == TokenKind.Anchor && !isPast)))
+            {
+                isPast |= tokens[from].IsHollow;
+                from++;
+            }
+
+            return from;
+        }
+
+        // An empty element with no line to be on has no size. Only a forced break leaves one after the last
+        // line, and only a float before the first.
+        void Trail(int from, int until, float x, float at)
         {
             if (box.Lines.Count == 0)
             {
                 return;
             }
 
-            var x = band.Left + Slack(box.Style.TextAlign, band.Width);
-
-            foreach (var token in tokens.Skip(from))
+            foreach (var token in tokens.Take(until).Skip(from))
             {
                 if (token is {Kind: TokenKind.Anchor, Box: {} anchored})
                 {
-                    anchored.StaticPosition = (contentX + (anchored.Style.WasInline ? x : 0), contentY + y);
+                    anchored.StaticPosition = (contentX + (anchored.Style.WasInline ? x : 0), contentY + at);
                 }
                 else if (token.Kind == TokenKind.Empty)
                 {
-                    var (line, around) = Share(box.Lines[^1], token.Apart, new(x, y, 0, 0), token.Backdrops);
+                    var (line, around) = Share(box.Lines[^1], token.Apart, new(x, at, 0, 0), token.Backdrops);
 
-                    line.Marks.Add(new(token.Selector, new(x, y, 0, 0), y, around));
+                    line.Marks.Add(new(token.Selector, new(x, at, 0, 0), at, around));
                 }
             }
+        }
+    }
+
+    /// <summary>
+    /// Moves what is out of flow among some words down with them.
+    /// </summary>
+    public static void Push(List<InlineItem> items, float push)
+    {
+        foreach (var item in items)
+        {
+            Push(item.Floated ?? item.Anchor, push, item.Anchor is not null);
+        }
+    }
+
+    static void Push(LayoutBox? box, float push, bool isAbsolute)
+    {
+        if (box is {StaticPosition: {} at} &&
+            isAbsolute)
+        {
+            box.StaticPosition = (at.X, at.Y + push);
+        }
+        else if (box?.IsOnLine == true)
+        {
+            box.Translate(0, push);
         }
     }
 
@@ -165,7 +292,7 @@ static partial class InlineLayout
 
     /// <summary>Whether a token is something on the line that has no width and makes no line.</summary>
     static bool TakesNoRoom(Token token) =>
-        token.Kind is TokenKind.Empty or TokenKind.Anchor;
+        token.Kind is TokenKind.Empty or TokenKind.Anchor or TokenKind.Float or TokenKind.Opening;
 
     /// <summary>
     /// Whether a token is an edge that stays on the line with what is before it, room for it or not: one
@@ -208,8 +335,9 @@ static partial class InlineLayout
     /// Takes tokens from <paramref name="start"/> until one does not fit in <paramref name="room"/>.
     /// </summary>
     /// <remarks>
-    /// Changes nothing, so a line can be tried in one opening beside the floats and then in another.
-    /// The first unbreakable run is taken whether it fits or not, a line having to hold something,
+    /// Changes nothing but the floats in <paramref name="room"/>, which can be taken back, so a line can be
+    /// tried in one opening beside the floats and then in another. Those before <paramref name="led"/> are
+    /// placed already. The first unbreakable run is taken whether it fits or not, a line having to hold something,
     /// and it is for the caller to see that the line came out too wide. Null when there is nothing
     /// left to put on a line but the white space after a forced break, unless
     /// <paramref name="isBare"/> says there never was. <paramref name="isExact"/> says that what is done
@@ -219,12 +347,13 @@ static partial class InlineLayout
         List<Token> tokens,
         Unbreakable[] unbreakable,
         LineStart start,
-        float room,
+        int led,
+        LineRoom room,
         bool isBare,
         bool isExact)
     {
         var current = new List<Token>();
-        var reached = new LineAdvance();
+        var reached = new LineReach();
         Token? pendingSpace = null;
 
         // What stays on the line after that space even where the line ends at it: empty elements, and
@@ -239,6 +368,12 @@ static partial class InlineLayout
         // Whether a space has been dropped at the start of the line and nothing is after it yet. The line
         // has broken there already.
         var isBroken = false;
+
+        // Where the line is broken if it is broken before the next thing on it, where that is not in front of
+        // it: at an absolute box, with what was there before it was met. And whether what came last is a float
+        // or an element with nothing in it.
+        (int Index, int Taken, int Held, int Floats)? back = null;
+        var isPast = false;
 
         for (var index = start.Index; index < tokens.Count; index++)
         {
@@ -275,9 +410,30 @@ static partial class InlineLayout
                 return new(current, reached.Width, new(next, null), true, token, next - index - 1);
             }
 
-            if (TakesNoRoom(token) ||
+            if (token.Kind == TokenKind.Float)
+            {
+                if (index >= led)
+                {
+                    room.Meet(token, Closed(Reach(), tokens, index));
+                }
+
+                isPast = true;
+                continue;
+            }
+
+            if ((TakesNoRoom(token) && token.Kind != TokenKind.Opening) ||
                 Stays(token))
             {
+                // An absolute box stays on the line only straight after what the line is broken at, and only
+                // where a space it is broken at has room. Measured.
+                if (token.Kind == TokenKind.Anchor &&
+                    (isPast || !Fits(Reach([]).Width, room.Width)))
+                {
+                    back ??= (index, current.Count, held.Count, room.Count);
+                }
+
+                isPast |= token.IsHollow;
+
                 if (pendingSpace is null)
                 {
                     Take(token);
@@ -288,8 +444,15 @@ static partial class InlineLayout
                 continue;
             }
 
+            if (token.Kind != TokenKind.Opening)
+            {
+                isPast = false;
+            }
+
             if (token.Kind == TokenKind.Space)
             {
+                back = null;
+
                 // A space at the start of a line is dropped — but only where white space
                 // collapses. Under `pre` the indentation IS leading spaces, and dropping them
                 // left-aligns every line that was deliberately indented, which is the entire
@@ -319,6 +482,7 @@ static partial class InlineLayout
                 var stop = token.Width;
 
                 Take(token with {Width = stop * MathF.Floor(reached.Width / stop + 1) - reached.Width});
+                back = null;
                 isStarted = true;
                 continue;
             }
@@ -339,7 +503,7 @@ static partial class InlineLayout
                 (token.BreaksBefore &&
                  !isBroken) ||
                 (token.GivesWay &&
-                 Fits(reached.Width, room));
+                 Fits(reached.Width, room.Width));
 
             // Measured over the whole UNBREAKABLE RUN starting here, not over this token alone.
             // The two differ whenever a break opportunity is followed by tokens that offer none —
@@ -349,9 +513,16 @@ static partial class InlineLayout
             // instead of moving the group down whole.
             if (breakable &&
                 isFilled &&
-                !Fits(RunTo(token, index), room) &&
+                !Goes(token, index) &&
                 !IsCutHere(index, token))
             {
+                if (back is {} there)
+                {
+                    current.RemoveRange(there.Taken, current.Count - there.Taken);
+                    held.RemoveRange(there.Held, held.Count - there.Held);
+                    room.Rewind(there.Floats);
+                }
+
                 Settle();
 
                 // The pending space is deliberately dropped rather than carried down: it sits at
@@ -359,18 +530,24 @@ static partial class InlineLayout
                 // its content. A preserved one is still there, hanging off the end. The token starts
                 // the next line, where it may still have to be cut.
                 LeaveSpace();
-                return new(current, Hung(current), new(index, null), false);
+                return new(current, Hung(current), new(back?.Index ?? index, null), false);
             }
 
+            if (token.Kind == TokenKind.Opening)
+            {
+                continue;
+            }
+
+            back = null;
             TakeSpace();
 
             // `word-break` and `overflow-wrap` let a line break INSIDE a word, which every rule
             // above forbids. What is left of it starts the next line, and is cut again there if one
             // cut was not enough.
             if (token.Style.Wraps &&
-                Splittable(token, room) &&
-                !Fits(Reached(token, token.Width), room) &&
-                Split(token, room - Reached(token, 0), isFilled) is var (head, tail))
+                Splittable(token, room.Width) &&
+                !Fits(Reached(token, token.Width), room.Width) &&
+                Split(token, room.Width - Reached(token, 0), isFilled) is var (head, tail))
             {
                 Take(head);
                 return new(current, reached.Width, new(index, tail), false);
@@ -393,7 +570,7 @@ static partial class InlineLayout
         return new(current, reached.Width, new(tokens.Count, null), true);
 
         // How far the line reaches with the space it is waiting to put on it.
-        LineAdvance Reach(List<Token>? after = null)
+        LineReach Reach(List<Token>? after = null)
         {
             var next = reached;
 
@@ -410,10 +587,16 @@ static partial class InlineLayout
             return next;
         }
 
-        // How far the line would reach with a token and all that cannot be broken off it.
-        float RunTo(Token token, int index)
+        // Whether there is room on the line for a token and all that cannot be broken off it, and beside it
+        // for the floats among that.
+        bool Goes(Token token, int index)
         {
             var next = Reach();
+            var met = room.Count;
+
+            // Whether nothing but edges has come since a float that there was room for. Those stay with what
+            // is before it.
+            var isMet = false;
             var last = unbreakable[index].End - 1;
 
             while (last > index &&
@@ -424,6 +607,14 @@ static partial class InlineLayout
 
             for (var each = index; each < unbreakable[index].End; each++)
             {
+                if (tokens[each].Kind == TokenKind.Float)
+                {
+                    isMet = room.Meet(tokens[each], Closed(next, tokens, each));
+                    continue;
+                }
+
+                isMet &= tokens[each].Kind == TokenKind.Edge || TakesNoRoom(tokens[each]);
+
                 if (unbreakable[each].IsLeft)
                 {
                     continue;
@@ -433,7 +624,9 @@ static partial class InlineLayout
                 next.Add(part, part.Width + (each == last && !IsClosed(unbreakable[index].End) ? Kerning(part) : 0));
             }
 
-            return next.Width;
+            var goes = isMet || Fits(next.Width, room.Width);
+            room.Rewind(met);
+            return goes;
         }
 
         // Whether what a line would break at is a space with an edge after it that stays on the line.
@@ -475,7 +668,7 @@ static partial class InlineLayout
 
             var first = token.TextStart + 1;
             next.Add(token, shaped.Width(token.TextStart, first) + shaped.Kerning(first));
-            return Fits(next.Width, room);
+            return Fits(next.Width, room.Width);
         }
 
         // How much wider a token is with the line ending after it.
@@ -500,10 +693,10 @@ static partial class InlineLayout
                 return;
             }
 
-            var closing = held.TakeWhile(_ => !_.IsHollow).ToList();
+            var closing = held.TakeWhile(_ => _.Kind == TokenKind.Empty || !_.IsHollow).ToList();
 
             if (closing.Any(Stays) &&
-                !Fits(Reach(closing).Width, room))
+                !Fits(Reach(closing).Width, room.Width))
             {
                 return;
             }
@@ -859,18 +1052,18 @@ static partial class InlineLayout
     /// <param name="items">The inline content to measure.</param>
     /// <param name="fonts">The faces available for measuring text.</param>
     /// <param name="beside">
-    /// How much room the floats before the content take, which its first line has to go beside.
+    /// How much room the floats before the content take on each side, which its first line has to go beside.
     /// </param>
     /// <param name="containingHeight">The block's content height, where that is definite.</param>
     public static (float Min, float Max) Intrinsic(
         List<InlineItem> items,
         FontSet fonts,
-        float beside = 0,
+        (float Left, float Right) beside = default,
         float? containingHeight = null)
     {
         var min = 0f;
         var max = 0f;
-        var segment = new LineAdvance(beside);
+        var segment = new LineAdvance();
         var unbreakable = new LineAdvance();
         var started = false;
 
@@ -883,18 +1076,57 @@ static partial class InlineLayout
         // line that ends at the space go with it.
         LineAdvance? before = null;
 
+        // How much the floats that go beside the line take, which is all of those written on it, and the most
+        // they have on the way to one that clears those before it.
+        var (left, right) = beside;
+        var most = left + right;
+
         foreach (var token in Tokenize(items, fonts, 0, measuring: true, containingHeight))
         {
+            if (token is {Kind: TokenKind.Float, Box.Style: var floated})
+            {
+                if (floated.Clear is ClearKind.Left or ClearKind.Both)
+                {
+                    left = 0;
+                }
+
+                if (floated.Clear is ClearKind.Right or ClearKind.Both)
+                {
+                    right = 0;
+                }
+
+                if (floated.Float == FloatKind.Right)
+                {
+                    right += token.Width;
+                }
+                else
+                {
+                    left += token.Width;
+                }
+
+                most = Math.Max(most, left + right);
+                min = Math.Max(min, token.MinWidth);
+                continue;
+            }
+
             if (TakesNoRoom(token))
             {
+                if (token.BreaksBefore)
+                {
+                    Break();
+                }
+
                 continue;
             }
 
             if (token.Kind == TokenKind.Break)
             {
                 LeaveSpaces();
-                max = Math.Max(max, segment.Width);
+                max = Math.Max(max, segment.Width + most);
                 min = Math.Max(min, unbreakable.Width);
+                left = 0;
+                right = 0;
+                most = 0;
                 segment = new();
                 unbreakable = new();
                 started = false;
@@ -985,7 +1217,7 @@ static partial class InlineLayout
         }
 
         LeaveSpaces();
-        return (Math.Max(min, unbreakable.Width), Math.Max(max, segment.Width));
+        return (Math.Max(min, unbreakable.Width), Math.Max(max, segment.Width + most));
 
         // The spaces waiting are left at the end of the line that a break here would make.
         void Break()
@@ -1046,6 +1278,9 @@ static partial class InlineLayout
         // nothing to break after.
         var breakable = false;
 
+        // The character before the next token, where whether a break is allowed is up to the two together.
+        char? trailing = null;
+
         // Whether what allowed it is in an element that wraps. It is enough for that or the next token to
         // be in one.
         var wraps = false;
@@ -1086,6 +1321,7 @@ static partial class InlineLayout
                     TokenKind.Empty,
                     Link: item.Link,
                     Selector: item.Selector,
+                    IsHollow: item.IsHollow,
                     Backdrops: backdrops,
                     Apart: item.Apart));
                 continue;
@@ -1094,6 +1330,22 @@ static partial class InlineLayout
             if (item.Anchor is {} anchored)
             {
                 tokens.Add(new(item.Style, face, 0, TokenKind.Anchor, Box: anchored, Backdrops: backdrops, Apart: item.Apart));
+                continue;
+            }
+
+            if (item.Floated is {} floated)
+            {
+                tokens.Add(Floated(item, floated, face, fonts, contentWidth, measuring, containingHeight));
+                continue;
+            }
+
+            // As at an opening edge, only with nothing to be on the line.
+            if (item.IsOpening)
+            {
+                tokens.Add(new(item.Style, face, 0, TokenKind.Opening, BreaksBefore: Follows(position) && Wraps(item)));
+                breakable = false;
+                trailing = null;
+                opened = true;
                 continue;
             }
 
@@ -1133,8 +1385,8 @@ static partial class InlineLayout
                     Selector: item.Selector,
                     Backdrops: backdrops,
                     Apart: item.Apart,
-                    BreaksBefore: leading && !hollow && Breaks(item),
-                    GivesWay: leading && !hollow && !breakable && !opened && item.Style.Wraps && IsSpaced(position),
+                    BreaksBefore: leading && !hollow && Follows(position) && Wraps(item),
+                    GivesWay: leading && !hollow && !Follows(position) && !opened && item.Style.Wraps && IsSpaced(position),
                     IsHollow: hollow,
                     Edge: item.Edge));
 
@@ -1144,6 +1396,7 @@ static partial class InlineLayout
                 if (leading && !hollow)
                 {
                     breakable = false;
+                    trailing = null;
                     opened = true;
                 }
 
@@ -1167,6 +1420,7 @@ static partial class InlineLayout
                     Backdrops: backdrops,
                     Apart: item.Apart));
                 breakable = false;
+                trailing = null;
                 spaced = false;
                 continue;
             }
@@ -1192,6 +1446,7 @@ static partial class InlineLayout
                 }
 
                 breakable = false;
+                trailing = null;
                 spaced = gap is not null;
                 continue;
             }
@@ -1202,7 +1457,7 @@ static partial class InlineLayout
                 // measured, and the reason this is stated rather than inherited from `breakable`.
                 tokens.Add(InlineBlock(item, inline, face, fonts, contentWidth, measuring, containingHeight) with
                 {
-                    BreaksBefore = item.Style.Wraps || Breaks(item),
+                    BreaksBefore = item.Style.Wraps || Follows(position) && Wraps(item),
                     Backdrops = backdrops,
                     Apart = item.Apart
                 });
@@ -1254,7 +1509,7 @@ static partial class InlineLayout
                 tokens.Add(new(
                     item.Style, face, advance, TokenKind.Replaced, image,
                     item.Marker == MarkerPlacement.None ? outerHeight : height,
-                    item.Selector, item.Link, MinWidth: least, BreaksBefore: item.Style.Wraps || Breaks(item), Marker: item.Marker,
+                    item.Selector, item.Link, MinWidth: least, BreaksBefore: item.Style.Wraps || Follows(position) && Wraps(item), Marker: item.Marker,
                     Backdrops: backdrops, Apart: item.Apart, Order: item.Order));
                 Offer(item);
                 spaced = false;
@@ -1282,6 +1537,7 @@ static partial class InlineLayout
                     // no rectangle — unlike the <br> above, which is one.
                     tokens.Add(new(item.Style, face, 0, TokenKind.Break, Link: item.Link));
                     breakable = false;
+                    trailing = null;
                     opened = false;
                     spaced = false;
                     index++;
@@ -1401,19 +1657,20 @@ static partial class InlineLayout
                 var segment = start;
                 opened = false;
                 spaced = false;
+                breakable |= trailing is {} last && BreaksBetween(last, text[start]);
 
                 for (var scan = start; scan < index; scan++)
                 {
                     // Nothing follows a dash that ends the item's text, so it offers no break here
-                    // — though it still leaves `breakable` true, and the next item's first word
+                    // — though it is still what `trailing` is, and the next item's first word
                     // can start a line. That is what makes `<span>page-</span><span>break</span>`
                     // break where `<span>page</span><span>break</span>` does not.
                     // A soft hyphen offers a break AFTER the character it followed, exactly as
                     // a real dash does — the difference being only whether the hyphen is drawn.
                     var soft = conditional?.Contains(scan + 1) == true;
 
-                    if ((!BreaksAfter(text[scan]) &&
-                         !soft) || scan + 1 >= index)
+                    if (scan + 1 >= index ||
+                        (!soft && !BreaksBetween(text[scan], text[scan + 1])))
                     {
                         continue;
                     }
@@ -1422,7 +1679,11 @@ static partial class InlineLayout
                     segment = scan + 1;
                 }
 
-                Word(segment, index, conditional?.Contains(index) == true);
+                var hyphenated = conditional?.Contains(index) == true;
+
+                Word(segment, index, hyphenated);
+                breakable = hyphenated;
+                trailing = text[index - 1];
 
                 void Word(int from, int to, bool hyphenates)
                 {
@@ -1456,7 +1717,8 @@ static partial class InlineLayout
                             Item: piece,
                             ItemStart: run.Start,
                             BreaksBefore: first &&
-                                          Breaks(item),
+                                          breakable &&
+                                          Wraps(item),
                             Backdrops: backdrops,
                             Apart: item.Apart,
                             HyphenAfter: hyphenates &&
@@ -1471,7 +1733,6 @@ static partial class InlineLayout
                     // breaking takes the last that fits — which is how `a--b` keeps both dashes on
                     // the line above rather than carrying the second one down.
                     Offer(item);
-                    breakable = hyphenates || BreaksAfter(text[to - 1]);
                 }
             }
         }
@@ -1479,15 +1740,44 @@ static partial class InlineLayout
         LeaveLastSpace(tokens);
         return tokens;
 
-        // Whether a line may start with an item.
-        bool Breaks(InlineItem item) =>
-            breakable &&
-            (wraps || item.Style.Wraps);
+        // Whether an item is where a line that may break does.
+        bool Wraps(InlineItem item) =>
+            wraps || item.Style.Wraps;
+
+        // Whether a line may start with what an item that is not text begins, which for the edge that opens
+        // an element is the text after it.
+        bool Follows(int position)
+        {
+            if (trailing is not {} last)
+            {
+                return breakable;
+            }
+
+            for (var index = position; index < items.Count; index++)
+            {
+                var item = items[index];
+
+                if (IsText(item) &&
+                    item.Text.Length > 0)
+                {
+                    return breakable || BreaksBetween(last, item.Text[0] == ' ' ? 'a' : item.Text[0]);
+                }
+
+                if (!item.TakesNoRoom &&
+                    item.Edge == InlineEdgeKind.None)
+                {
+                    break;
+                }
+            }
+
+            return breakable || BreaksBetween(last, 'a');
+        }
 
         // Lets a line start with whatever comes after an item.
         void Offer(InlineItem item)
         {
             breakable = true;
+            trailing = null;
             wraps = item.Style.Wraps;
         }
 
@@ -1514,7 +1804,7 @@ static partial class InlineLayout
                         return true;
                     }
                 }
-                else if (item is {IsEmpty: false, Anchor: null} &&
+                else if (!item.TakesNoRoom &&
                          !(IsText(item) && !item.Style.PreservesSpaces && item.Text is "" or " "))
                 {
                     return false;
@@ -1530,7 +1820,7 @@ static partial class InlineLayout
         {
             for (var index = opening + 1; index < items.Count; index++)
             {
-                if (items[index] is {IsEmpty: false, Anchor: null, Edge: not InlineEdgeKind.Leading} item)
+                if (items[index] is {TakesNoRoom: false, Edge: not InlineEdgeKind.Leading} item)
                 {
                     return !spaced &&
                            IsText(item) &&
@@ -2204,36 +2494,20 @@ static partial class InlineLayout
         /// <summary>Where an absolutely positioned box was written, which takes no room.</summary>
         Anchor,
 
+        /// <summary>
+        /// Where a float was written, which takes no room on the line and leaves the line less of it.
+        /// </summary>
+        Float,
+
+        /// <summary>
+        /// Where an element with no edge of its own opens, before something that takes no room. A line breaks
+        /// here and not after that.
+        /// </summary>
+        Opening,
+
         /// <summary>An <c>inside</c> list marker, which is drawn from somewhere else.</summary>
         Marker
     }
-
-    /// <summary>
-    /// Whether a line may break directly after <paramref name="character"/>.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// The three dashes, and measured out of Chrome one arrangement at a time rather than taken
-    /// from UAX #14 — which was worth doing, because the obvious exceptions turn out not to exist.
-    /// A hyphen between two digits breaks (<c>1234567890-1234567890</c> wraps), a hyphen at the
-    /// START of a word breaks and leaves the dash alone on the line above, and a hyphen followed
-    /// by digits breaks. There is no numeric context rule here to implement and no leading-dash
-    /// rule either: every hyphen-minus with something after it offers a break.
-    /// </para>
-    /// <para>
-    /// U+2011 NON-BREAKING HYPHEN is excluded, which is the whole of its purpose, and it reads as
-    /// an ordinary word character here for that reason. U+00AD SOFT HYPHEN is a break opportunity
-    /// in a browser and is deliberately NOT one here: it has to paint a hyphen when the break is
-    /// taken there and nothing at all when it is not, which is a conditional glyph rather than a
-    /// break rule. It is unimplemented rather than decided against.
-    /// </para>
-    /// <para>
-    /// U+002F SOLIDUS is absent because Chrome does not break after one — measured, and worth
-    /// stating because a URL is the obvious thing a reader would expect to wrap.
-    /// </para>
-    /// </remarks>
-    static bool BreaksAfter(char character) =>
-        character is '-' or '\u2013' or '\u2014';
 
     /// <summary>
     /// Whether a token is an atomic inline: one unbreakable box on the line, interrupting the run
@@ -2264,7 +2538,8 @@ static partial class InlineLayout
     /// <c>GivesWay</c> is set on an opening edge with a space straight after it. The line breaks at that
     /// space, unless the edge is what there is no room for: then it breaks before the edge.
     ///
-    /// <c>IsHollow</c> is set on both edges of an element with nothing in it.
+    /// <c>IsHollow</c> is set on both edges of an element with nothing in it, and on one with no edges
+    /// where nothing out of flow is in it either.
     /// </remarks>
     readonly record struct Token(
         ComputedStyle Style,

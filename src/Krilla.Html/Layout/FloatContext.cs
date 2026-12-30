@@ -151,6 +151,20 @@ sealed class FloatContext
     }
 
     /// <summary>
+    /// Records a float of the given size at exactly <paramref name="top"/>, for a caller that has found
+    /// there is room for it there, and returns the margin box.
+    /// </summary>
+    public Rect Put(FloatKind side, float top, float width, float height, float left, float right)
+    {
+        var (bandLeft, bandRight) = Band(top, Math.Max(top + height, MathF.BitIncrement(top)), left, right);
+        return Record(side, top, width, height, bandLeft, bandRight);
+    }
+
+    /// <summary>Whether a float starts lower than <paramref name="top"/>, where no later one can.</summary>
+    public bool StartsBelow(float top) =>
+        placed.Exists(_ => _.Margin.Y > top);
+
+    /// <summary>
     /// The places a box or a line could go at or below <paramref name="top"/>, in the order to try
     /// them.
     /// </summary>

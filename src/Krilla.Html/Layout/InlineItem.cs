@@ -51,6 +51,16 @@
 /// An absolutely positioned box written among the content, which takes no room and makes no line. The
 /// line it is on is where it goes when it has no offsets.
 /// </param>
+/// <param name="Floated">
+/// A float written among the content, which is placed beside the line it is on, or under it.
+/// </param>
+/// <param name="IsOpening">
+/// Set where an inline element with no edge of its own begins with something that takes no room. A line
+/// that breaks in front of the element takes that down with it.
+/// </param>
+/// <param name="IsHollow">
+/// Set with <paramref name="IsEmpty"/> where nothing out of flow is in the element either.
+/// </param>
 /// <param name="Edge">
 /// Set when this item is not content at all but the opening or closing edge of an inline element
 /// carrying padding or a border. Emitted only for an element that has one, so a document full of
@@ -78,6 +88,9 @@ sealed record InlineItem(
     AnchorLink? Link = null,
     LayoutBox? Box = null,
     LayoutBox? Anchor = null,
+    LayoutBox? Floated = null,
+    bool IsOpening = false,
+    bool IsHollow = false,
     InlineAncestors? Backdrops = null,
     InlineEdgeKind Edge = InlineEdgeKind.None,
     MarkerPlacement Marker = MarkerPlacement.None,
@@ -88,8 +101,11 @@ sealed record InlineItem(
     int Order = 0)
 {
     /// <summary>
-    /// Whether a float was written after this and before the next. It is on no line, and the letters
-    /// either side of it are not kerned with each other.
+    /// Whether this takes no room on a line and does not make one, whatever its style.
     /// </summary>
-    public bool IsBeforeFloat { get; set; }
+    public bool TakesNoRoom =>
+        IsEmpty ||
+        IsOpening ||
+        Anchor is not null ||
+        Floated is not null;
 }

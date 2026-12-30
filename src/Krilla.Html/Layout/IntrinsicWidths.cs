@@ -215,8 +215,14 @@ static class IntrinsicWidths
 
             // Text beside a block sibling, which is in a box of its own only so that this one holds
             // nothing but blocks. It is still this box's text, and goes beside this box's floats.
+            // In a table it has floats of its own.
             if (child is {IsAnonymous: true, Style.Display: DisplayKind.Block})
             {
+                foreach (var floated in child.Floats)
+                {
+                    Float(floated.Box);
+                }
+
                 Text(child);
                 continue;
             }
@@ -258,29 +264,39 @@ static class IntrinsicWidths
         {
             for (; placed < box.Floats.Count && box.Floats[placed].Index <= until; placed++)
             {
-                var child = box.Floats[placed].Box;
-                var margins = child.Style.MarginLeft.Resolve(0) + child.Style.MarginRight.Resolve(0);
-                var (childMin, childMax) = Measure(child, fonts, height);
-
-                Clear(child.Style.Clear);
-
-                if (child.Style.Float == FloatKind.Right)
-                {
-                    right += childMax + margins;
-                }
-                else
-                {
-                    left += childMax + margins;
-                }
-
-                min = Math.Max(min, childMin + margins);
-                max = Math.Max(max, left + right);
+                Float(box.Floats[placed].Box);
             }
+        }
+
+        void Float(LayoutBox child)
+        {
+            // One written among words is measured with them.
+            if (child.IsOnLine)
+            {
+                return;
+            }
+
+            var margins = child.Style.MarginLeft.Resolve(0) + child.Style.MarginRight.Resolve(0);
+            var (childMin, childMax) = Measure(child, fonts, height);
+
+            Clear(child.Style.Clear);
+
+            if (child.Style.Float == FloatKind.Right)
+            {
+                right += childMax + margins;
+            }
+            else
+            {
+                left += childMax + margins;
+            }
+
+            min = Math.Max(min, childMin + margins);
+            max = Math.Max(max, left + right);
         }
 
         void Text(LayoutBox of)
         {
-            var (textMin, textMax) = InlineLayout.Intrinsic(of.Inlines, fonts, left + right, height);
+            var (textMin, textMax) = InlineLayout.Intrinsic(of.Inlines, fonts, (left, right), height);
 
             // The first line starts that far in, so both widths need room for it or a column sized
             // from them wraps a cell that was supposed to fit. A hanging indent asks for no extra

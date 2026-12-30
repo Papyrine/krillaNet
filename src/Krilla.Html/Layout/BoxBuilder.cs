@@ -227,7 +227,7 @@ static class BoxBuilder
         // already in source order and nothing here has to reorder it.
         if (blocks.Count == 0)
         {
-            box.Inlines.AddRange(inlines);
+            Keep(box, inlines);
             return;
         }
 
@@ -245,6 +245,22 @@ static class BoxBuilder
         {
             Renumber(box.Floats, starts);
             Renumber(box.Positioned, starts);
+        }
+    }
+
+    /// <summary>
+    /// Gives a box the content of its lines. A float among it is placed by the line it is on.
+    /// </summary>
+    static void Keep(LayoutBox box, List<InlineItem> inlines)
+    {
+        box.Inlines.AddRange(inlines);
+
+        foreach (var item in inlines)
+        {
+            if (item.Floated is {} floated)
+            {
+                floated.IsOnLine = true;
+            }
         }
     }
 
@@ -281,10 +297,8 @@ static class BoxBuilder
     /// </para>
     /// <para>
     /// A float or an absolute box does NOT close a run, and must not: it is out of flow, so the
-    /// text either side of it belongs to one paragraph that flows around it. That is also what
-    /// keeps the index each one recorded correct — a float declared inside a run belongs at the
-    /// top of the anonymous block that run becomes, which is the child count it was recorded
-    /// against before the run closed.
+    /// text either side of it belongs to one paragraph that flows around it. The index each one
+    /// recorded is for a run that comes to nothing. In one that does not, its line places it.
     /// </para>
     /// </remarks>
     static void CloseRun(List<LayoutBox> blocks, List<InlineItem> inlines, ComputedStyle parent)
@@ -308,7 +322,7 @@ static class BoxBuilder
                 },
                 IsAnonymous = true
             };
-            anonymous.Inlines.AddRange(inlines);
+            Keep(anonymous, inlines);
             blocks.Add(anonymous);
         }
         else if (inlines.Any(_ => _.IsEmpty))
@@ -325,7 +339,7 @@ static class BoxBuilder
 
         // In a table, what is out of flow is in a cell as much as the words beside it.
         if (Holds(parent.Display) != DisplayKind.None &&
-            inlines.Exists(_ => _.Anchor is not null))
+            inlines.Exists(_ => _.Anchor is not null || _.Floated is not null))
         {
             if (inlines.TrueForAll(_ => !_.IsEmpty && !HasContent(_, parent)))
             {
@@ -341,6 +355,10 @@ static class BoxBuilder
                 if (item.Anchor is {} box)
                 {
                     blocks[^1].Positioned.Add(new(box, 0));
+                }
+                else if (item.Floated is {} floated)
+                {
+                    blocks[^1].Floats.Add(new(floated, 0));
                 }
             }
         }
@@ -466,7 +484,7 @@ static class BoxBuilder
             // than through the general element path because an <img> never has children to build.
             if (sized.IsFloating)
             {
-                Float(box, blocks, inlines, floats);
+                Float(box, parentStyle, blocks, inlines, floats);
                 return;
             }
 
@@ -635,7 +653,7 @@ static class BoxBuilder
     /// </para>
     /// </remarks>
     static bool HasContent(InlineItem item, ComputedStyle style) =>
-        item is {IsEmpty: false, Anchor: null} &&
+        !item.TakesNoRoom &&
         (item.ForcedBreak ||
          item.SoftBreak ||
          item.Image is not null ||
@@ -873,7 +891,14 @@ static class BoxBuilder
             else if (blocks.Count == closed &&
                      inlines.Skip(before).All(_ => !_.IsEmpty && !HasContent(_, style)))
             {
-                inlines.Add(new("", style, selector, IsEmpty: true, Link: link, Apart: context.Within));
+                inlines.Add(new(
+                    "",
+                    style,
+                    selector,
+                    IsEmpty: true,
+                    IsHollow: inlines.Count == before,
+                    Link: link,
+                    Apart: context.Within));
             }
 
             // One that begins with a block is still on the line before it, where there is one, and that
@@ -887,6 +912,19 @@ static class BoxBuilder
                 preceding.Inlines.Count == before)
             {
                 preceding.Inlines.Add(new("", style, selector, IsEmpty: true, Apart: inline));
+            }
+
+            if (!style.HasSurround)
+            {
+                if (blocks.Count == closed)
+                {
+                    Open(inlines, before, style, selector);
+                }
+                else if (blocks[closed] is {IsAnonymous: true, Inlines: var begun} &&
+                         (first is null || ReferenceEquals(begun.FirstOrDefault(), first)))
+                {
+                    Open(begun, before, style, selector);
+                }
             }
 
             context.Holder = holder;
@@ -965,26 +1003,12 @@ static class BoxBuilder
     /// <param name="isAtomic">Whether it goes on a line as one thing.</param>
     static ComputedStyle Settle(ComputedStyle style, ComputedStyle parent, out bool isAtomic)
     {
-        // Out of flow, a part of a table is a block, which is CSS 2.1 §9.7. A float in a table is not
-        // out of flow.
+        // Out of flow, a part of a table is a block, which is CSS 2.1 §9.7. Still in a table, a floated
+        // one is in a cell made for it.
         if (style is {IsTablePart: true, Display: not DisplayKind.Table} &&
-            (style.IsAbsolute || style.IsFloating && Holds(parent.Display) == DisplayKind.None))
+            (style.IsAbsolute || style.IsFloating))
         {
             style = style with {Display = DisplayKind.Block};
-        }
-
-        // `float` does not apply to the boxes inside a table. Honouring it would take a row or a
-        // cell out of the grid it belongs to, so the table would lay out around a hole and the
-        // content would be positioned as though it were a block of its own — content corruption
-        // from one declaration CSS says to ignore. A whole `display: table` still floats.
-        if (style is
-            {
-                IsFloating: true,
-                IsTablePart: true
-            } &&
-            style.Display != DisplayKind.Table)
-        {
-            style = style with {Float = FloatKind.None};
         }
 
         // CSS 2.1 §9.7: absolute positioning wins over floating outright, and both make a box
@@ -1039,17 +1063,41 @@ static class BoxBuilder
     }
 
     /// <summary>
-    /// Records a float against the number of in-flow siblings already collected, which is where in the
-    /// flow it was declared and therefore how far down the page it starts.
+    /// Says where an inline element opens, where it has no edge to say so and what it begins with takes
+    /// no room, so that a line breaking in front of the element takes that down with it. An element with
+    /// only a float in it is not one.
     /// </summary>
-    static void Float(LayoutBox box, List<LayoutBox> blocks, List<InlineItem> inlines, List<FloatChild> floats)
+    static void Open(List<InlineItem> items, int start, ComputedStyle style, string selector)
     {
-        floats.Add(new(box, blocks.Count));
-
-        if (inlines.Count > 0)
+        if (start < items.Count &&
+            items[start] is {TakesNoRoom: true, IsOpening: false} &&
+            (items[start].Anchor is not null || items.Skip(start).Any(_ => HasContent(_, style))))
         {
-            inlines[^1].IsBeforeFloat = true;
+            items.Insert(start, new("", style, selector, IsOpening: true));
         }
+    }
+
+    /// <summary>
+    /// Records a float where it was written.
+    /// </summary>
+    /// <remarks>
+    /// Twice, as <see cref="Anchor"/> does, because it can be between two blocks or on a line. Between
+    /// two blocks it goes by the number of in-flow siblings already collected, which is how far down the
+    /// page it starts. In a table it is in a cell either way, and <see cref="CloseRun"/> puts it there.
+    /// </remarks>
+    static void Float(
+        LayoutBox box,
+        ComputedStyle parentStyle,
+        List<LayoutBox> blocks,
+        List<InlineItem> inlines,
+        List<FloatChild> floats)
+    {
+        if (Holds(parentStyle.Display) == DisplayKind.None)
+        {
+            floats.Add(new(box, blocks.Count));
+        }
+
+        inlines.Add(new("", parentStyle, null, Floated: box));
     }
 
     /// <summary>
@@ -1070,7 +1118,7 @@ static class BoxBuilder
 
         if (style.IsFloating)
         {
-            Float(box, blocks, inlines, floats);
+            Float(box, parentStyle, blocks, inlines, floats);
             return;
         }
 

@@ -63,4 +63,44 @@ static partial class InlineLayout
             return LayoutGrid.Down(piece);
         }
     }
+
+    /// <summary>
+    /// How far a line reaches, with and without the last space on it.
+    /// </summary>
+    /// <remarks>
+    /// The second is what a float has to have room beside. A space that would be dropped at the end of the
+    /// line takes none, and still does not with only an edge of an element after it.
+    /// </remarks>
+    struct LineReach()
+    {
+        LineAdvance all = new();
+        LineAdvance trimmed = new();
+
+        public readonly float Width => all.Width;
+
+        public readonly float Used => trimmed.Width;
+
+        public void Add(Token token) =>
+            Add(token, token.Width);
+
+        /// <inheritdoc cref="LineAdvance.Add(Token,float)"/>
+        public void Add(Token token, float width)
+        {
+            if (TakesNoRoom(token))
+            {
+                return;
+            }
+
+            all.Add(token, width);
+
+            if (token.Kind == TokenKind.Edge)
+            {
+                trimmed.Add(token, width);
+            }
+            else if (!Collapses(token))
+            {
+                trimmed = all;
+            }
+        }
+    }
 }

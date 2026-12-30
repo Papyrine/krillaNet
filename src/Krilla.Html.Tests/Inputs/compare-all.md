@@ -1,4 +1,4 @@
-# All scenarios (298)
+# All scenarios (309)
 
 The browser reference (left) beside the page Krilla.Html produced (right). `AE` is the fraction of pixels that differ and `SSIM` is structural similarity; neither is asserted. The worst offset is the largest positional disagreement in CSS pixels between the rendered element geometry and the browser's, and is the number to watch — it reaches zero exactly when the layout is right.
 
@@ -54,6 +54,7 @@ The browser reference (left) beside the page Krilla.Html produced (right). `AE` 
 - [block/marker_images](#block-marker_images)
 - [block/marker_images_floats](#block-marker_images_floats)
 - [block/marker_images_small](#block-marker_images_small)
+- [block/marker_images_words](#block-marker_images_words)
 - [block/max_width](#block-max_width)
 - [block/min_height](#block-min_height)
 - [block/min_width](#block-min_width)
@@ -103,6 +104,11 @@ The browser reference (left) beside the page Krilla.Html produced (right). `AE` 
 - [float/context_margins](#float-context_margins)
 - [float/flow_position](#float-flow_position)
 - [float/full_width](#float-full_width)
+- [float/in_paragraph](#float-in_paragraph)
+- [float/in_paragraph_edges](#float-in_paragraph_edges)
+- [float/in_paragraph_elements](#float-in_paragraph_elements)
+- [float/in_paragraph_lines](#float-in_paragraph_lines)
+- [float/in_paragraph_sizes](#float-in_paragraph_sizes)
 - [float/line_descends](#float-line_descends)
 - [float/margins](#float-margins)
 - [float/mid_line](#float-mid_line)
@@ -132,6 +138,7 @@ The browser reference (left) beside the page Krilla.Html produced (right). `AE` 
 - [inline/backgrounds](#inline-backgrounds)
 - [inline/background_picture](#inline-background_picture)
 - [inline/border_radius](#inline-border_radius)
+- [inline/break_pairs](#inline-break_pairs)
 - [inline/closing_edges](#inline-closing_edges)
 - [inline/closing_edge_kerning](#inline-closing_edge_kerning)
 - [inline/closing_edge_widths](#inline-closing_edge_widths)
@@ -188,6 +195,7 @@ The browser reference (left) beside the page Krilla.Html produced (right). `AE` 
 - [page/fixed_repeat](#page-fixed_repeat)
 - [page/flex_break](#page-flex_break)
 - [page/float_break](#page-float_break)
+- [page/float_in_paragraph](#page-float_in_paragraph)
 - [page/header_band](#page-header_band)
 - [page/multi_page_flow](#page-multi_page_flow)
 - [page/orphans_widows](#page-orphans_widows)
@@ -213,6 +221,7 @@ The browser reference (left) beside the page Krilla.Html produced (right). `AE` 
 - [position/static_inline](#position-static_inline)
 - [position/static_margins](#position-static_margins)
 - [position/static_moved](#position-static_moved)
+- [position/static_wrapped](#position-static_wrapped)
 - [position/sticky_limits](#position-sticky_limits)
 - [position/z_index](#position-z_index)
 - [table/absolute_parts](#table-absolute_parts)
@@ -239,6 +248,7 @@ The browser reference (left) beside the page Krilla.Html produced (right). `AE` 
 - [table/empty_sections](#table-empty_sections)
 - [table/fixed_columns](#table-fixed_columns)
 - [table/fixed_layout](#table-fixed_layout)
+- [table/floats](#table-floats)
 - [table/float_columns](#table-float_columns)
 - [table/group_height](#table-group_height)
 - [table/group_shares](#table-group_shares)
@@ -287,6 +297,7 @@ The browser reference (left) beside the page Krilla.Html produced (right). `AE` 
 - [text/tabs](#text-tabs)
 - [text/text_transform](#text-text_transform)
 - [text/underline_offset](#text-underline_offset)
+- [text/unicode_spaces](#text-unicode_spaces)
 - [text/white_space_longhands](#text-white_space_longhands)
 - [text/word_break](#text-word_break)
 - [text/word_break_opportunity](#text-word_break_opportunity)
@@ -2002,6 +2013,31 @@ An item with nothing in it (**`#empty`**) is still a line tall.
 | <img src="block/marker_images_small/reference_0001.png" width="480"> | <img src="block/marker_images_small/result%23page_0001.verified.png" width="480"> |
 
 
+## block/marker_images_words
+
+# A marker image that pushes the text down
+
+An outside marker image that reaches higher than the first line pushes that line down. A float that the line
+is beside is drawn as much lower. The lines after the first are laid out as though it had not moved, so
+the second is not beside a 20px float that ends below its top.
+
+- **`#m1` to `#n5`** have floats at the start of the text and in it, of several heights.
+- **`#m5` and `#m6`** have one that the first word does not fit beside. The line goes under it, and only the
+  line is pushed. **`#li9`** is the same with a wider one, and **`#li8`** has one that does fit.
+- **`#m7` to `#m9`** have the text in a block, and that block is what moves, with everything in it.
+- **`#li7`**, **`#li2`** and **`#ul0`** have a number inside the item and a bullet outside it, which push nothing.
+- **`#k1` to `#k3`** have an absolute box and an empty element in front of a word that goes down.
+
+The pixels that differ are the edges of two bullets, by up to 4 levels.
+
+**Boxes**: 168 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="block/marker_images_words/reference_0001.png" width="480"> | <img src="block/marker_images_words/result%23page_0001.verified.png" width="480"> |
+
+
 ## block/max_width
 
 max-width with auto margins, the commonest centring idiom there is. It only works because CSS
@@ -3672,6 +3708,145 @@ does nothing until it reaches past the float.
 | <img src="float/full_width/reference_0001.png" width="480"> | <img src="float/full_width/result%23page_0001.verified.png" width="480"> |
 
 
+## float/in_paragraph
+
+# A float in the middle of a paragraph
+
+A float starts no higher than the line it was written on. It started at the top of the paragraph, with
+the text above it wrapped around it.
+
+It goes beside its own line if there is room for it next to what is on the line already. Otherwise it goes
+under that line, and the text after it stays on the line as long as it fits.
+
+- **`#w4` to `#w120`** are floats of those widths after `one two `, which leaves 40px. The space before a
+  float does not count, so 43px fits. **`#b43_9` to `#b45`** are either side of that.
+- **`#p92` to `#p126`** have the same float in paragraphs of those widths. A word that no longer fits goes
+  down, and the float stays.
+- **`#nosp`** has the space after the float. **`#r30`**, **`#h40`** and **`#h10`** are on the right, taller, and
+  shorter than the line.
+- **`#two` to `#droplr`** have two of them. Once one has gone under the line, every later one on that line does.
+- **`#margin` to `#neg2`** have margins, and are measured with them. One that comes to no width fits always.
+- **`#clear` to `#clearn`** have `clear`. One that has to pass a float beside the same line goes under it.
+- **`#center` to `#justify`** are aligned in what the float leaves.
+
+**Boxes**: 337 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="float/in_paragraph/reference_0001.png" width="480"> | <img src="float/in_paragraph/result%23page_0001.verified.png" width="480"> |
+
+
+## float/in_paragraph_edges
+
+# What is next to a float in a line
+
+- **`#op15` and `#op43`** have an element that opens after the float, which does not count.
+- **`#twof3`** and **`#absf4`** have another float and an absolute box between the float and the end of its
+  element. The end still counts.
+- **`#holc33` and `#holc34`** and **`#hs33` to `#clsp4`** are either side of the width that is left.
+- **`#neg50` and `#neg54`** have an element that ends with a negative margin.
+- **`#sub1`, `#comma35` and `#comma36`** have a letter straight after the element.
+- **`#spc43` to `#spd44`** have two spaces around it, and **`#imgs4`** a picture before it.
+- **`#lead2`** and **`#lead9`** start a line with one inside an element.
+- **`#empty1`** has nothing but a float in the paragraph.
+- **`#wbr` and `#shy`** have one next to a `<wbr>` and a soft hyphen.
+- **`#openc` to `#fopenf`** have it at the start of an element with nothing, a space, an empty element or a second
+  float after it.
+- **`#dopen` and `#dopenw`** are after a dash and in a word.
+- **`#closep`** has an element that ends before it.
+- **`#cen`, `#ind`, `#jus` and `#va`** are centred, have a negative indent, are justified, and have a `<sup>`.
+
+**Boxes**: 275 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="float/in_paragraph_edges/reference_0001.png" width="480"> | <img src="float/in_paragraph_edges/result%23page_0001.verified.png" width="480"> |
+
+
+## float/in_paragraph_elements
+
+# A float in a word and in an element
+
+- **`#inword` to `#first2`** and **`#eword` to `#eword3`** have the float inside a word. No line can break
+  there, so if the word does not fit beside the float they both go down.
+- **`#span` to `#ein`** have it in an element, some with padding. Padding that closes the element right after
+  the float has to fit beside it as well: `#e3` does and `#e4` does not.
+- **`#open` to `#opendw`** and **`#nestb`** have it at the start of an element. A line that breaks in front of
+  the element takes the float down with it.
+- **`#wordd`** has one in a word that is too wide for what is left.
+- **`#hollow` to `#hollow3`** have nothing else in the element.
+- **`#img` to `#imgb`** have a picture before and after.
+- **`#nest3` to `#hol4`** are 3px and 4px floats where 3px is what is left, with two elements that end
+  together, a space in front of the end and behind the float, an empty element, and a padded empty element.
+  A space or an element after the float is not part of the sum.
+- **`#holb22` and `#holb24`** have a padded empty element after the float.
+
+**Boxes**: 287 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="float/in_paragraph_elements/reference_0001.png" width="480"> | <img src="float/in_paragraph_elements/result%23page_0001.verified.png" width="480"> |
+
+
+## float/in_paragraph_lines
+
+# What the lines do around a float in them
+
+- **`#justr`** is justified beside a float on the right.
+- **`#br` to `#brd`** have a `<br>` before the float, straight after it, and after one that has gone down.
+  Straight after a `<br>` the float begins a line, and goes in before any of its words.
+- **`#indent` and `#indent2`** and **`#ind53` and `#ind54`** count the indent.
+- **`#end` to `#endd`** end with a float. The paragraph is as tall as its lines, and the float hangs out.
+- **`#ws` to `#pre2`** and **`#ell`** have other values of `white-space`. A space that is preserved does count
+  where it is before a float.
+- **`#big`, `#big2` and `#tall`** have a taller word on the line. A float beside the line starts at its top,
+  and one that goes under it starts at its bottom.
+- **`#long` to `#long4`** and **`#above` to `#above3`** have a word that fits beside no float.
+- **`#dash` and `#dashd`** have the float after a dash, and **`#nwin`** and **`#nwin2`** where a line may not break.
+- **`#pct`** has a width in percent. **`#zero` and `#zeroh`** have no width and no height, and nothing goes
+  round them.
+- **`#r5`** has two floats before the line and one in it, and **`#clr4`** clears a side with nothing on it.
+
+**Boxes**: 267 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="float/in_paragraph_lines/reference_0001.png" width="480"> | <img src="float/in_paragraph_lines/result%23page_0001.verified.png" width="480"> |
+
+
+## float/in_paragraph_sizes
+
+# Boxes with a float in their text
+
+- **`#m0` to `#m9`** are sized by their content. A float counts on the line it was written on, and a `<br>` ends
+  that line. In `#m9` the second float clears the first, so the widths of the two are not added up.
+- **`#c1` and `#c2`** are cells, the second as narrow as it can be.
+- **`#d1` to `#d8`** and **`#bi`** have blocks after the text. A float hanging out of the text is beside those,
+  and a box with `overflow` contains it.
+- **`#r1`** and **`#r2`** have the float in an element with a position and one with `opacity`. It moves and fades
+  with the element.
+- **`#fl`**, **`#ibin`**, **`#ibf`** and **`#jn`** are in a flex item and next to an inline-block.
+- **`#two2`, `#sec`, `#neg3`, `#blk2` and `#lh`** have more lines, a second paragraph, a negative margin at the top,
+  a float before the text, and a tall line.
+- **`#ff`** has a float in a float.
+- **`#brf`** has one on either side of a `<br>`.
+- **`#osp` and `#osp3`** have a space after it in the element it starts.
+
+The one letter that differs, in `#r2`, is a third of a pixel to the left, for the reason `text/justify_preserved`
+gives.
+
+**Boxes**: 321 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0001 · SSIM 1.0000** |
+| <img src="float/in_paragraph_sizes/reference_0001.png" width="480"> | <img src="float/in_paragraph_sizes/result%23page_0001.verified.png" width="480"> |
+
+
 ## float/line_descends
 
 # A line that does not fit beside a float
@@ -4576,6 +4751,35 @@ the background of one run then covered the part of a letter that hung over from 
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0010 · SSIM 1.0000** |
 | <img src="inline/border_radius/reference_0001.png" width="480"> | <img src="inline/border_radius/result%23page_0001.verified.png" width="480"> |
+
+
+## inline/break_pairs
+
+# Where a line breaks depends on both characters
+
+A line broke after every dash and nowhere else but at a space. It depends on what comes next as well:
+`one-)two` stays together. And there are more places: after `?` and an ellipsis, and in front of an em dash.
+
+- **`#paren` to `#dig`** have an em space and then each of those.
+- **`#dparen` to `#dnbs`** have a hyphen, **`#dem` and `#dem2`** an em dash, and **`#zp`** a zero-width space,
+  after which anything can start a line.
+- **`#q` to `#hl`** have a question mark and an ellipsis, and **`#bef`** is before an em dash.
+- **`#pp`, `#pc` and `#cur`** have a bracket after a bracket, and a percent sign before a bracket and a pound sign.
+- **`#bar`**, **`#sol2`** and **`#cyr`** are a bar and a solidus. After one a line can break in front of a letter
+  that is not ASCII.
+- **`#qd`** has quotes round the words on both sides of an em dash.
+- **`#num`** has digits, which are no different.
+- **`#el` to `#el4`** have the two characters in two elements.
+
+The rule comes from every pair of the characters up to U+00FF and from U+2000 to U+205F, some 83,000,
+measured one at a time. What differs in `#cyr` is five pixels, by one level.
+
+**Boxes**: 115 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="inline/break_pairs/reference_0001.png" width="480"> | <img src="inline/break_pairs/result%23page_0001.verified.png" width="480"> |
 
 
 ## inline/closing_edges
@@ -6163,6 +6367,24 @@ being clipped to where it was declared.
 | <img src="page/float_break/reference_0002.png" width="480"> | <img src="page/float_break/result%23page_0002.verified.png" width="480"> |
 
 
+## page/float_in_paragraph
+
+# Floats in a paragraph that goes over a page
+
+A float is on the page its line is on. All four were at the top of the paragraph, on the first page.
+
+The third is 40px tall and starts 12px above the end of the page.
+
+**Boxes**: 7 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/float_in_paragraph/reference_0001.png" width="480"> | <img src="page/float_in_paragraph/result%23page_0001.verified.png" width="480"> |
+| **Page 2** | **Page 2. AE 0.0000 · SSIM 1.0000** |
+| <img src="page/float_in_paragraph/reference_0002.png" width="480"> | <img src="page/float_in_paragraph/result%23page_0002.verified.png" width="480"> |
+
+
 ## page/header_band
 
 # page/header_band
@@ -7060,6 +7282,36 @@ space.
 | <img src="position/static_moved/reference_0001.png" width="480"> | <img src="position/static_moved/result%23page_0001.verified.png" width="480"> |
 
 
+## position/static_wrapped
+
+# An absolute box where a line breaks
+
+An absolute box with no offsets belongs where it was written, and where a line breaks there that can be the
+end of one line or the start of the next. It stays on the line above only when it comes straight after the
+space or the dash that the line broke at, and that space had room.
+
+- **`#la10`** has a space with no room, so the box goes down with the word. **`#fr6`** is the same beside a float.
+- **`#la11` to `#la16`** and **`#pfa` and `#pfa2`** have a float before or after it. After one it goes down.
+- **`#daa`** comes after a dash.
+- **`#la18` to `#la21`** and **`#fr1` to `#fr7`** have a float at the start of the line, and a word that does not
+  fit beside it. What is in front of the word stays at the top, unless an element that holds the word has it.
+- **`#la13`** and **`#ue` to `#uep2`** have an empty element. It stays above, and in an element that opens
+  there it goes down.
+- **`#oa` and `#oa2`** have the box at the start of an element.
+- **`#aes` and `#sea`** have an empty element and the box, and the two the other way round.
+- **`#ima` to `#imc`** are beside a picture.
+- **`#clo` and `#clp2`** have it where an element ends.
+- **`#aend` and `#abr`** are at the end of the text and in front of a `<br>`.
+- **`#cen` and `#rgt`** are aligned, and **`#blk`** has the box as a block.
+
+**Boxes**: 240 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="position/static_wrapped/reference_0001.png" width="480"> | <img src="position/static_wrapped/result%23page_0001.verified.png" width="480"> |
+
+
 ## position/sticky_limits
 
 # How near the edge a sticky box may come
@@ -7927,6 +8179,30 @@ which is small enough to look like a rounding error and is not one.
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
 | <img src="table/fixed_layout/reference_0001.png" width="480"> | <img src="table/fixed_layout/result%23page_0001.verified.png" width="480"> |
+
+
+## table/floats
+
+# Floats in a table
+
+A float that is a child of a table, a row group or a row goes into a cell, one of its own or the same one
+as the words beside it, and it counts in the width of that cell. A cell, a row or a caption with `float` is a
+block that does the same.
+
+- **`#t1` to `#t3`**, **`#tf` and `#tg`** are floats beside words, alone, and in a table sized by its content.
+- **`#t4` to `#t6`** and **`#te`** are beside cells in a table, and **`#t7` to `#ta`** in and after a row.
+- **`#tb` to `#td`** are a `<td>`, a `<tr>` and a `<caption>` that float.
+
+Where the picture differs, in `#t4` to `#t8` and `#te`, Chromium disagrees with itself. The cells are aligned by
+their baselines, and that of a cell with only a float in it is at the bottom of the float. Its boxes say so,
+and its printed page has everything at the top of the row. `table/cell_baseline` has the same.
+
+**Boxes**: 109 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0037 · SSIM 0.9955** |
+| <img src="table/floats/reference_0001.png" width="480"> | <img src="table/floats/result%23page_0001.verified.png" width="480"> |
 
 
 ## table/float_columns
@@ -8804,8 +9080,8 @@ is handed the parent's font rather than one built from a size it is still comput
 ligature.
 
 - **`#left`** to **`#right`** and **`#inspan` to `#inspanfirst`** have the float in the word and in an element in it.
-- **`#absolute`**, **`#absolutebox`** and **`#absoluteinspan`** have an absolute box instead, which changes
-  nothing. Neither does anything in **`#gone`** to **`#comment`**.
+- **`#absolute`**, **`#absolutebox`** and **`#absoluteinspan`** have an absolute box instead, which does the
+  same. Nothing in **`#gone`** to **`#comment`** does.
 - **`#narrow`**, **`#nowidth`** and **`#beforespace`** have it where nothing is kerned, with no width, and before a
   space.
 
@@ -9405,6 +9681,34 @@ What to look at: the rows each rule occupies. `#thin` is one row, `#plain` two, 
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0002 · SSIM 0.9997** |
 | <img src="text/underline_offset/reference_0001.png" width="480"> | <img src="text/underline_offset/result%23page_0001.verified.png" width="480"> |
+
+
+## text/unicode_spaces
+
+# Spaces other than the ordinary one
+
+A line can break after U+2000 to U+200A, all but U+2007, and after U+200B, which has no width. It could not.
+In everything else they are letters that happen to be blank. One stays at the end of a line and counts
+towards its width. It is not widened to justify the line, nor by `word-spacing`.
+
+- **`#b2000` to `#ba0`** have each one between two words. U+2007, U+202F and U+00A0 are the three that hold them
+  together.
+- **`#r2003` to `#r200b`** are aligned right, **`#n2003`** and **`#n200b`** are as narrow as the first word,
+  and **`#j2003`** to **`#j200b`** are justified.
+- **`#fitw` and `#fitw2`** are either side of the width with the space in it.
+- **`#two` to `#zs`** have two of them, one next to an ordinary space, and one at the end of the text.
+- **`#pre2` and `#pre3`** are `pre-wrap`, **`#nws`** is `nowrap` and **`#bw`** can be cut.
+- **`#ls` and `#ls3`** have `letter-spacing`, which U+200B does not get, having no width.
+- **`#kern2`** has one between two letters that are kerned.
+
+The two letters that differ are a third of a pixel to the left, for the reason `text/justify_preserved` gives.
+
+**Boxes**: 149 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0002 · SSIM 0.9999** |
+| <img src="text/unicode_spaces/reference_0001.png" width="480"> | <img src="text/unicode_spaces/result%23page_0001.verified.png" width="480"> |
 
 
 ## text/white_space_longhands
