@@ -1,0 +1,96 @@
+name: retry-unstarted-jobs
+
+# GitHub sometimes has no macOS runner free. After about 15 minutes it cancels the job, which fails the
+# run although nothing was tested: "The job was not acquired by Runner of type hosted even after
+# multiple attempts". This waits for capacity to come back and re-runs those jobs. A run in which any
+# job really failed is left alone.
+on:
+  workflow_run:
+    workflows: [Build]
+    types: [completed]
+
+permissions:
+  actions: write
+  checks: read
+
+jobs:
+  retry:
+    # The loop below follows the re-runs it starts, so a re-run by the bot needs no second watcher.
+    if: >-
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.triggering_actor.login != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+      ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+      # Minutes to wait before each re-run. One entry per re-run.
+      WAITS: 20 40 60
+    steps:
+      - name: Re-run jobs that never got a runner
+        shell: bash
+        run: |
+          run="repos/$GH_REPO/actions/runs/$RUN_ID"
+
+          # Succeeds when a job never got a runner and no job that did get one failed.
+          only_unstarted_jobs() {
+            local jobs unstarted job messages
+            jobs=$(gh api "$run/attempts/$ATTEMPT/jobs?per_page=100" --paginate --jq '
+              .jobs[]
+              | select(.conclusion != "success" and .conclusion != "skipped")
+              | (if (.runner_name // "") == "" and (.steps | length) == 0 then "unstarted" else .conclusion end)
+                + " \(.id)"') || exit 1
+            if grep -qE '^(failure|timed_out) ' <<< "$jobs"; then
+              echo "A job that started has failed."
+              return 1
+            fi
+            unstarted=$(sed -n 's/^unstarted //p' <<< "$jobs")
+            for job in $unstarted; do
+              messages=$(gh api "repos/$GH_REPO/check-runs/$job/annotations" --jq '.[].message') || exit 1
+              if grep -q 'was not acquired by Runner of type hosted' <<< "$messages"; then
+                return 0
+              fi
+            done
+            echo "No job was left without a runner."
+            return 1
+          }
+
+          # A newer run of the branch replaces this one, and re-running this one would cancel it
+          # where the workflow has cancel-in-progress. Someone may also have re-run this one by hand.
+          still_current() {
+            local state workflow branch repository newest
+            state=$(gh api "$run" --jq '"\(.status) \(.run_attempt)"') || exit 1
+            if [ "$state" != "completed $ATTEMPT" ]; then
+              echo "The run has been re-run by someone else."
+              return 1
+            fi
+            workflow=$(gh api "$run" --jq .workflow_id) || exit 1
+            branch=$(gh api "$run" --jq '.head_branch | @uri') || exit 1
+            repository=$(gh api "$run" --jq .head_repository.full_name) || exit 1
+            newest=$(gh api "repos/$GH_REPO/actions/workflows/$workflow/runs?branch=$branch&per_page=50" \
+              --jq "[.workflow_runs[] | select(.head_repository.full_name == \"$repository\") | .id] | max") || exit 1
+            if [ "$newest" != "$RUN_ID" ]; then
+              echo "A newer run has replaced this one."
+              return 1
+            fi
+          }
+
+          for wait in $WAITS; do
+            only_unstarted_jobs || exit 0
+            echo "Attempt $ATTEMPT had a job that never got a runner. Waiting $wait minutes."
+            sleep "${wait}m"
+            still_current || exit 0
+            gh run rerun "$RUN_ID" --failed
+            ATTEMPT=$((ATTEMPT + 1))
+            echo "::notice::Started attempt $ATTEMPT of run $RUN_ID."
+
+            until [ "$(gh api "$run/attempts/$ATTEMPT" --jq .status)" = completed ]; do
+              sleep 60
+            done
+            conclusion=$(gh api "$run/attempts/$ATTEMPT" --jq .conclusion)
+            echo "Attempt $ATTEMPT: $conclusion"
+            [ "$conclusion" = failure ] || exit 0
+          done
+          echo "::warning::Run $RUN_ID still failed after every re-run."
