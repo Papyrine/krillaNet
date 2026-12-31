@@ -14,9 +14,11 @@
 /// pages. A page that ends early therefore does not bring the box nearer to the top of the next one.
 /// </para>
 /// <para>
-/// This is about what is painted, and moves nothing that is laid out. The lines beside a float go round it
-/// as they did, so there can be one more of them beside it than there would be in a browser. And a box in
-/// flow is in the document's own flow, declared height or not.
+/// A box moved by a relative position is moved on each page it is on, and no page ends any sooner or later
+/// for it.
+/// </para>
+/// <para>
+/// This is about what is painted. <see cref="PageEnds"/> has moved what is beside all these, or after them.
 /// </para>
 /// </remarks>
 sealed class PageFlows
@@ -29,12 +31,12 @@ sealed class PageFlows
     /// <summary>The number each page has with the blank ones left out, and null for those.</summary>
     readonly List<int?> numbers = [];
 
-    PageFlows(LayoutBox root, float pageHeight, bool constrainRuns)
+    PageFlows(LayoutBox root, List<PageStart> pages, float pageHeight, bool constrainRuns)
     {
         this.pageHeight = pageHeight;
         this.constrainRuns = constrainRuns;
 
-        Pages = Paginator.Paginate(root, pageHeight, constrainRuns);
+        Pages = pages;
 
         var filled = new List<PageStart>();
 
@@ -72,8 +74,8 @@ sealed class PageFlows
     /// <summary>Every page of the document, blank ones included.</summary>
     public List<PageStart> Pages { get; }
 
-    public static PageFlows Build(LayoutBox root, float pageHeight, bool constrainRuns) =>
-        new(root, pageHeight, constrainRuns);
+    public static PageFlows Build(LayoutBox root, List<PageStart> pages, float pageHeight, bool constrainRuns) =>
+        new(root, pages, pageHeight, constrainRuns);
 
     /// <summary>What a box is broken over pages with.</summary>
     public PageFlow Of(LayoutBox box) =>
@@ -114,29 +116,30 @@ sealed class PageFlows
         // It was, if the first thing in it is what had no room.
         if (!(moved is {} known && IsAt(known, top)) &&
             flow.Locate(top) != flow.LocateEnd(top) &&
-            Paginator.First(box) is {} first &&
-            IsAt(first.Y, top))
+            Paginator.First(box) is {Lead: {} lead} &&
+            IsAt(lead, top))
         {
             moved = top;
         }
 
         foreach (var child in box.Children)
         {
-            Walk(child, flow, isWhole, moved);
+            var own = child.IsPaged ? Float(child, flow, stays: false) : null;
+            Walk(child, own ?? Moved(child, flow), isWhole, moved);
         }
 
         foreach (var line in box.Lines)
         {
             foreach (var atomic in line.AllBoxes())
             {
-                Walk(atomic, flow, isWhole: true, moved);
+                Walk(atomic, Moved(atomic, flow), isWhole: true, moved);
             }
         }
 
         foreach (var (floated, _) in box.Floats)
         {
             var own = isWhole ? null : Float(floated, flow, Stays(floated, box, moved));
-            Walk(floated, own ?? flow, isWhole, moved);
+            Walk(floated, own ?? Moved(floated, flow), isWhole, moved);
         }
 
         foreach (var (positioned, _) in box.Positioned)
@@ -152,20 +155,82 @@ sealed class PageFlows
 
     void Add(LayoutBox box, PageFlow flow)
     {
-        if (ReferenceEquals(flow, main))
+        if (!ReferenceEquals(flow, main))
         {
-            return;
+            apart[box] = flow;
         }
-
-        apart[box] = flow;
 
         foreach (var inline in box.Apart)
         {
-            Add(inline, flow);
+            Add(inline, Moved(inline, flow));
         }
     }
 
-    /// <summary>The pages of a float, or null where it is on the same ones as what is round it.</summary>
+    /// <summary>
+    /// The pages of a box that a relative position has moved, or <paramref name="flow"/> where they are the
+    /// same.
+    /// </summary>
+    /// <remarks>
+    /// It is moved on paper, from where it was there. So one that goes up past the top of a page is at the end
+    /// of the page before, whatever is left empty there. Measured. Where a page ends in it and that takes a line
+    /// over the edge of either, a browser cuts the line in two. Here such a box is broken where it went.
+    /// </remarks>
+    PageFlow Moved(LayoutBox box, PageFlow flow)
+    {
+        var by = box.RelativeOffset.Y;
+
+        if (by == 0)
+        {
+            return flow;
+        }
+
+        var y = box.BorderBox.Y;
+        var bottom = Paginator.Depth(box);
+        var (page, offset) = flow.Locate(y - by);
+
+        var down = page * pageHeight + offset + by;
+
+        if (page != flow.LocateEnd(bottom - by).Page)
+        {
+            if (Paginator.Unbreakable(box).TrueForAll(Fits))
+            {
+                return flow.Shifted(by, by);
+            }
+
+            page = Math.Max(0, (int) MathF.Floor((down + Paginator.Tolerance) / pageHeight));
+
+            return new(
+                page,
+                Paginator.Paginate(box, pageHeight, constrainRuns, y - down + page * pageHeight, isApart: true, isHeld: true),
+                pageHeight);
+        }
+
+        page = Math.Max(0, (int) MathF.Floor((down + Paginator.Tolerance) / pageHeight));
+        offset = down - page * pageHeight;
+
+        var at = flow.Locate(y);
+
+        if (at.Page == page &&
+            Math.Abs(at.Offset - offset) < Paginator.Tolerance &&
+            flow.Holds(y, bottom))
+        {
+            return flow;
+        }
+
+        return new(page, [PageStart.At(y - offset)], pageHeight);
+
+        bool Fits(Paginator.PageUnit unit)
+        {
+            var at = flow.Locate(unit.Bounds.Y - by).Offset + by;
+
+            return at >= -Paginator.Tolerance &&
+                   at + unit.Bounds.Height <= pageHeight + Paginator.Tolerance;
+        }
+    }
+
+    /// <summary>
+    /// The pages of a float or a flex item, or null where it is on the same ones as what is round it.
+    /// </summary>
     /// <remarks>
     /// It never begins a page earlier than the lines beside it do, their own page beginning at the first of
     /// all that has no room, those in the float included. So what is left of it overleaf is no taller than
@@ -174,26 +239,35 @@ sealed class PageFlows
     /// </remarks>
     PageFlow? Float(LayoutBox box, PageFlow flow, bool stays)
     {
-        var y = box.BorderBox.Y;
-        var bottom = Paginator.Depth(box);
+        var by = box.RelativeOffset.Y;
+        var y = box.BorderBox.Y - by;
+        var bottom = Paginator.Depth(box) - by;
 
         if (flow.Holds(y, bottom) &&
-            flow.Locate(y) == flow.LocateEnd(y))
+            flow.Locate(y) == flow.LocateEnd(y) &&
+            box.Foot is null)
         {
             return null;
         }
 
         var at = flow.Locate(y);
 
+        if (box.IsPaged)
+        {
+            // Layout has said where it is.
+            if (box.Foot is {} foot)
+            {
+                at = (at.Page - 1, foot + flow.Shift + y - flow.On(at.Page).Start.Top);
+            }
+        }
         // It can be moved overleaf whole, and is where its first line has no room.
-        if (stays &&
-            flow.LocateEnd(y) is var before &&
-            (Paginator.First(box) is not {} line || before.Offset + line.Bottom - y <= pageHeight))
+        else if (stays &&
+                 flow.LocateEnd(y) is var before &&
+                 (Paginator.First(box) is not {} line || before.Offset + line.Bounds.Bottom - y <= pageHeight))
         {
             at = before;
         }
-
-        if (Paginator.RepeatsRows(box))
+        else if (Paginator.RepeatsRows(box))
         {
             return null;
         }
@@ -217,10 +291,16 @@ sealed class PageFlows
         }
         else if (against.Box is {} block)
         {
-            var isFromTop = !box.Style.Top.IsAuto;
-            var edge = isFromTop ? against.Area.Y : against.Area.Bottom;
-            var (page, offset) = isFromTop ? Of(block).Locate(edge) : Of(block).LocateEnd(edge);
-            down = page * pageHeight + offset + y - edge;
+            if (box.Style.Top.IsAuto)
+            {
+                var (page, offset) = Of(block).LocateEnd(against.End);
+                down = page * pageHeight + offset + y - against.Area.Bottom;
+            }
+            else
+            {
+                var (page, offset) = Of(block).Locate(against.Area.Y);
+                down = page * pageHeight + offset + y - against.Area.Y;
+            }
         }
 
         return Apart(box, down, Paginator.Depth(box), flow, isHeld: true);
@@ -247,7 +327,8 @@ sealed class PageFlows
     /// </summary>
     PageFlow? Apart(LayoutBox box, float down, float bottom, PageFlow flow, bool isHeld = false)
     {
-        var y = box.BorderBox.Y;
+        var by = isHeld ? 0 : box.RelativeOffset.Y;
+        var y = box.BorderBox.Y - by;
         var page = Math.Max(0, (int) MathF.Floor((down + Paginator.Tolerance) / pageHeight));
         var offset = down - page * pageHeight;
         var at = flow.Locate(y);
@@ -259,24 +340,33 @@ sealed class PageFlows
             return null;
         }
 
-        var starts = Paginator.Paginate(box, pageHeight, constrainRuns, y - offset, isApart: true, isHeld);
+        var starts = Paginator.Paginate(box, pageHeight, constrainRuns, y + by - offset, isApart: true, isHeld);
 
         var own = new PageFlow(page, starts, pageHeight)
         {
             Held = isHeld ? Opening(box) : null
         };
 
-        if (!box.Style.Height.IsAuto)
+        if (box.HeightSource != HeightSource.Content)
         {
             var border = box.BorderBox;
+            var end = own.Shortened(border.Bottom);
 
-            box.BorderBox = border with
+            if (box.HeightSource == HeightSource.Least)
             {
-                Height = own.Shortened(border.Bottom) - border.Y
-            };
+                end = Math.Max(end, border.Bottom - box.ContentBox.Height + box.FlowHeight);
+            }
+
+            box.BorderBox = border with {Height = end - border.Y};
         }
 
-        return own;
+        if (by == 0)
+        {
+            return own;
+        }
+
+        // Its pages were found with it moved already.
+        return own.Shifted(by, 0);
     }
 
     /// <summary>A box, and what is in it with nothing before it.</summary>

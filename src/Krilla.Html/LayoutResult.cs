@@ -6,11 +6,14 @@
 /// so the box tree alone is not self-contained — dropping the context before painting would
 /// dispose images the tree still refers to.
 /// </remarks>
-sealed class LayoutResult(LayoutBox root, DocumentContext context) :
+sealed class LayoutResult(LayoutBox root, DocumentContext context, List<PageStart> pages) :
     IDisposable
 {
     /// <summary>The root box.</summary>
     public LayoutBox Root { get; } = root;
+
+    /// <summary>Where each page begins, blank ones included.</summary>
+    public List<PageStart> Pages { get; } = pages;
 
     /// <summary>
     /// The document-wide state the tree was built against.

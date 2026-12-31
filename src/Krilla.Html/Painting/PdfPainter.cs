@@ -936,7 +936,52 @@ static class PdfPainter
         using var resumed = Resume(surface, box, reach, page);
         using var _ = Artifact(surface, page);
 
-        PaintSurround(surface, box, page);
+        PaintSurround(surface, OnPaper(box, page), page);
+    }
+
+    /// <summary>
+    /// A box as it is on a page that it goes on from, or ends on below the last line.
+    /// </summary>
+    /// <remarks>
+    /// It is as far down as the paper then. As it was laid out it ends sooner, where what is left of it
+    /// overleaf is less than what the page has left empty.
+    /// </remarks>
+    static LayoutBox OnPaper(LayoutBox box, PageSlice page)
+    {
+        var border = box.BorderBox;
+        var bottom = border.Bottom;
+
+        if (box.IsRoot ||
+            box.GridBox is not null ||
+            IsRow(box) ||
+            border.Y >= page.End)
+        {
+            return box;
+        }
+
+        if (bottom > page.End + Paginator.Tolerance)
+        {
+            // Past the end of it, for its lower edge and what is round there to be overleaf.
+            bottom = page.Bottom + box.Style.BorderBottom + (box.Style.HasRadius ? border.Width : 0);
+        }
+        else if (bottom > page.End - Paginator.Tolerance)
+        {
+            bottom += box.Under;
+        }
+
+        if (bottom <= border.Bottom)
+        {
+            return box;
+        }
+
+        var more = bottom - border.Bottom;
+
+        return new()
+        {
+            Style = box.Style,
+            BorderBox = border with {Height = border.Height + more},
+            ContentBox = box.ContentBox with {Height = box.ContentBox.Height + more}
+        };
     }
 
     /// <summary>
@@ -2238,7 +2283,9 @@ static class PdfPainter
             {
                 if (!item.Style.PaintsApart)
                 {
-                    PaintLayer(surface, item, page, owner: owner);
+                    var inner = page;
+                    using var entered = Enter(surface, item, ref inner);
+                    PaintLayer(surface, item, inner, owner: owner);
                 }
             }
         }

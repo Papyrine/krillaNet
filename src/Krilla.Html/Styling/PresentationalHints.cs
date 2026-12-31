@@ -18,8 +18,8 @@ namespace Krilla.Html.Styling;
 /// standards-mode document; <c>&lt;font size="5px"&gt;</c> and <c>&lt;hr size="9px"&gt;</c>, which
 /// a browser reads by their leading digits; an <c>&lt;hr size&gt;</c> of one or less, or of nothing
 /// readable, which a browser draws as a single pixel; <c>&lt;img align="center"&gt;</c> and
-/// <c>"abscenter"</c>; and <c>&lt;caption align&gt;</c> and the <c>height</c> of a row group, which
-/// AngleSharp does not map at all. A fallback is written only where the cascade holds NOTHING for the property, which keeps it below
+/// <c>"abscenter"</c>; and <c>&lt;caption align&gt;</c>, <c>&lt;br clear&gt;</c> and the <c>height</c>
+/// of a row group, which AngleSharp does not map at all. A fallback is written only where the cascade holds NOTHING for the property, which keeps it below
 /// every author rule and below AngleSharp's own answer.
 /// </para>
 /// <para>
@@ -170,6 +170,9 @@ static class PresentationalHints
                 break;
             case "img":
                 Image(hints);
+                break;
+            case "br":
+                LineBreak(hints);
                 break;
             case "ol":
                 List(hints, ordered: true);
@@ -396,6 +399,25 @@ static class PresentationalHints
                 hints.Set("vertical-align", "middle");
                 break;
         }
+    }
+
+    /// <summary>
+    /// <c>clear</c> on a line break, which is the property with <c>all</c> for <c>both</c>. Chromium
+    /// takes any other value as CSS, and so does this.
+    /// </summary>
+    static void LineBreak(Hints hints)
+    {
+        if (hints.Raw("clear") is not {} clear)
+        {
+            return;
+        }
+
+        if (clear.Equals("all", StringComparison.OrdinalIgnoreCase))
+        {
+            clear = "both";
+        }
+
+        hints.Set("clear", clear);
     }
 
     /// <summary>

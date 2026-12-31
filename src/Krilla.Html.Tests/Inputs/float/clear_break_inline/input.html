@@ -1,0 +1,42 @@
+<section>
+  <div id="inside"><i></i>one<b>aa<br style="clear: both">bb</b>cc</div>
+  <div id="end"><i></i><b>one<br clear="all"></b>two</div>
+  <div id="end-space"><i></i><b>one<br clear="all"> </b>two</div>
+  <div id="end-nested"><i></i><b><em>one<br clear="all"></em></b>two</div>
+</section>
+<section>
+  <div id="end-padding"><i></i><b style="padding: 0 3px">one<br clear="all"></b>two</div>
+  <div id="end-inner"><i></i><b><em>one<br clear="all"></em>x</b>two</div>
+  <div id="end-only"><i></i><b><br clear="all"></b>two</div>
+  <div id="end-last"><i></i><b>one<br clear="all"></b></div>
+</section>
+<section>
+  <div id="end-again"><i></i><b>one<br clear="all"></b><br clear="all">two</div>
+  <div id="end-link"><i></i><a href="#inside">one<br clear="all"></a>two</div>
+  <div id="end-relative"><i></i><b style="position: relative">one<br clear="all"></b>two</div>
+  <div id="end-hidden"><i></i><b>one<br clear="all"><em style="display: none">x</em></b>two</div>
+</section>
+<section>
+  <div id="empty"><i></i><b>one<br clear="all"><em></em></b>two</div>
+  <div id="float"><i></i><b>one<br clear="all"><i style="height: 20px; background: #ffaaff"></i></b>two</div>
+  <div id="absolute"><i></i><b>one<br clear="all"><s></s></b>two</div>
+  <div id="generated"><i></i><b class="after">one<br clear="all"></b>two</div>
+</section>
+<section>
+  <div id="word-break"><i></i><b>one<br clear="all"><wbr></b>two</div>
+  <div id="pre"><i></i><b style="white-space: pre">one<br clear="all"> </b>two</div>
+  <div id="pre-line"><i></i><b style="white-space: pre-line">one<br clear="all">&#10;</b>two</div>
+  <div id="blocks"><i></i><b><p>one<br clear="all"></p></b>two</div>
+</section>
+<section>
+  <div id="element"><i></i><b style="clear: both">one<br>two</b></div>
+  <div id="element-end"><i></i><b style="clear: both">one<br></b>two</div>
+  <div id="span"><i></i>one<span style="clear: both"></span>two</div>
+  <div id="spaces"><i></i>one <b> <br clear="all"> two</b></div>
+</section>
+<section>
+  <div id="p-empty"><i></i><p>one<br clear="all"><em></em></p>two</div>
+  <div id="p-absolute"><i></i>one<br clear="all"><s></s>two</div>
+  <div id="p-absolute-last"><i></i>one<br clear="all"><s></s></div>
+  <div id="li"><ol style="margin: 0; padding: 0; list-style-position: inside"><li><i></i>one<br clear="all">two</li></ol></div>
+</section>

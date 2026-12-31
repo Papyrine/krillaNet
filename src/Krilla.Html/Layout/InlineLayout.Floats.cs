@@ -54,7 +54,15 @@ static partial class InlineLayout
                 return false;
             }
 
-            met.Add((token, floats.Put(style.Float, opening.Top, token.Width, token.Height, left, right)));
+            var margin = floats.Put(
+                token.Box,
+                opening.Top,
+                (token.Width, token.Height),
+                left,
+                right,
+                style.MarginTop.Resolve(right - left));
+
+            met.Add((token, margin));
             Measure();
             return true;
         }
@@ -96,7 +104,18 @@ static partial class InlineLayout
 
         void Measure()
         {
-            var (start, end) = floats.Band(opening.Top, opening.Bottom, left, right);
+            var bottom = opening.Bottom;
+
+            // One that went to the next page is beside another line than this.
+            foreach (var (_, margin) in met)
+            {
+                if (margin?.Y > opening.Top)
+                {
+                    bottom = Math.Min(bottom, margin.Value.Y);
+                }
+            }
+
+            var (start, end) = floats.Band(opening.Top, bottom, left, right);
 
             Left = start - left + indent;
             Width = Math.Max(0, end - start - indent);

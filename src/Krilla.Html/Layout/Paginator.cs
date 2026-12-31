@@ -3,19 +3,17 @@
 /// </summary>
 /// <remarks>
 /// <para>
-/// The document is laid out once, as a single column of unbounded height, and then sliced. That
-/// ordering is what makes pagination cheap, and it survives the two things that DO depend on which
-/// page they landed on, because neither changes a measurement: a <c>position: fixed</c> box is
-/// drawn again through a translate, and a repeating table header takes a band at the top of a
-/// continuation page — which shortens the slice rather than moving anything in the tree.
+/// The document is laid out as a single column of unbounded height, and then sliced. What a page that ends
+/// moves is moved by <see cref="PageEnds"/>, which asks here for one page at a time while the document is laid
+/// out. Two things depend on their page and move nothing: a <c>position: fixed</c> box is drawn again through
+/// a translate, and a repeating table header takes a band at the top of a continuation page, which shortens
+/// the slice.
 /// </para>
 /// <para>
 /// Lines are the unbreakable unit, and a box is one where it asks to be: a table ROW always, and
 /// anything carrying <c>break-inside: avoid</c>. Boxes are otherwise not, so a background or
 /// border spanning a break is clipped at the page edge and resumes on the next page, which is what
-/// paged media does with overflow. Orphans and widows are still out of reach: they constrain how
-/// many lines of a block may sit either side of a break, which needs the lines grouped by the
-/// block that generated them rather than treated as one flat sequence.
+/// paged media does with overflow.
 /// </para>
 /// <para>
 /// A forced break — <c>break-before</c> or <c>break-after</c> — is the one thing here that adds
@@ -46,7 +44,7 @@ static class Paginator
     /// <param name="pageHeight">The height of a page's content box.</param>
     /// <param name="constrainRuns">Whether <c>orphans</c> and <c>widows</c> count.</param>
     /// <param name="top">Where the first page begins, which is above a box that does not begin a page.</param>
-    /// <param name="isApart">Whether this is a box out of flow, where no break is forced.</param>
+    /// <param name="isApart">Whether this is a box that is broken by itself.</param>
     /// <param name="isHeld">Whether it is one that is where it is, and so not moved overleaf whole.</param>
     public static List<PageStart> Paginate(
         LayoutBox root,
@@ -58,49 +56,54 @@ static class Paginator
     {
         var pages = new List<PageStart> {PageStart.At(top)};
 
-        if (pageHeight <= 0)
+        if (pageHeight > 0)
         {
-            return pages;
+            Finish(root, pages, [BreakKind.Auto], pageHeight, constrainRuns, isApart, isHeld);
         }
 
+        return pages;
+    }
+
+    /// <summary>
+    /// Goes on from the last page that is known until the document ends.
+    /// </summary>
+    /// <param name="root">The document, or a box that is broken by itself.</param>
+    /// <param name="pages">The pages there are so far, which this adds to.</param>
+    /// <param name="kinds">What asked for each to begin, for <see cref="WithBlanks"/>.</param>
+    /// <param name="pageHeight">The height of a page's content box.</param>
+    /// <param name="constrainRuns">Whether <c>orphans</c> and <c>widows</c> count.</param>
+    /// <param name="isApart">Whether this is a box that is broken by itself.</param>
+    /// <param name="isHeld">Whether it is one that is where it is, and so not moved overleaf whole.</param>
+    public static void Finish(
+        LayoutBox root,
+        List<PageStart> pages,
+        List<BreakKind> kinds,
+        float pageHeight,
+        bool constrainRuns,
+        bool isApart = false,
+        bool isHeld = false)
+    {
         var units = Unbreakable(root, isHeld);
-        var (forced, avoided) = Breaks(root);
+        var requests = new BreakRequests();
+        requests.Read(root);
 
-        if (isApart)
-        {
-            forced = [];
-        }
-
-        var sides = forced.ToDictionary(_ => _.Position, _ => _.Kind);
-        var positions = forced.Select(_ => _.Position).ToList();
+        var avoided = requests.Avoided();
+        // One out of flow is at no place that a page could begin at.
+        var isOut = root.Style.Float != FloatKind.None || root.Style.Position is PositionKind.Absolute or PositionKind.Fixed;
+        var forced = isApart && isOut ? [] : requests.Forced();
+        var positions = forced.Keys.ToList();
         var (headers, footers) = RepeatedGroups(root);
 
         var documentHeight = isApart ? Depth(root) : DocumentHeight(root, units);
 
-        // How much of the page the CURRENT one has left for document content. A page repeating a
-        // table header holds less, which is what makes this a variable rather than `pageHeight`
-        // at every use below.
-        var available = pageHeight;
+        Trim(pages, kinds, units, pageHeight);
 
         while (true)
         {
-            // Where the page would end if nothing were reserved at its foot, which is what decides
-            // whether anything IS. The order is not circular: reserving can only move the end
-            // earlier, and a table that continued past the later end continues past the earlier
-            // one too — so one refinement settles it.
-            var end = NextTop(units, positions, avoided, top, available, constrainRuns);
-            var feet = FootersAt(footers, top, end, pageHeight);
-            var reserved = feet.Sum(_ => _.Band.Height);
+            var top = pages[^1].Top;
+            (pages[^1], var end) = Close(pages[^1], units, positions, avoided, footers, pageHeight, constrainRuns);
 
-            if (reserved > 0)
-            {
-                available -= reserved;
-                end = NextTop(units, positions, avoided, top, available, constrainRuns);
-            }
-
-            // Stamped onto the page this loop has been measuring rather than the one it is about
-            // to start, because a footer belongs to the page whose content it follows.
-            pages[^1] = pages[^1] with {ReservedBottom = reserved, Footers = feet};
+            var available = pageHeight - pages[^1].Reserved - pages[^1].ReservedBottom;
 
             // The second half is what a forced break adds. Without it the loop ends as soon as the
             // remaining content fits on one page, and a document asking to start a page is short
@@ -109,26 +112,111 @@ static class Paginator
             if (top + available >= documentHeight &&
                 (positions.Count == 0 || positions[^1] <= top))
             {
-                return pages;
+                return;
             }
 
-            top = end;
-
-            // A break that named a sheet gets a blank page inserted whenever the page it landed on
-            // is the wrong parity. The blank page is `top` repeated: its slice runs from `top` to
-            // `top`, so it holds nothing but the canvas — which is what a blank page in a browser
-            // holds too, and why it repeats no header.
-            if (sides.TryGetValue(top, out var kind) &&
-                Misplaced(kind, pages.Count + 1))
-            {
-                pages.Add(PageStart.At(top));
-            }
-
-            var repeated = HeadersAt(headers, top, pageHeight);
-
-            pages.Add(new(top, repeated.Sum(_ => _.Band.Height), repeated, 0, []));
-            available = pageHeight - pages[^1].Reserved;
+            pages.Add(Open(end, headers, pageHeight));
+            kinds.Add(forced.GetValueOrDefault(end));
         }
+    }
+
+    /// <summary>
+    /// Leaves out the pages from the first that begins inside something it cannot, on.
+    /// </summary>
+    /// <remarks>
+    /// What a page was found to begin with can move after that. A marker that is a tall image moves the
+    /// words of its item down once all of them are laid out.
+    /// </remarks>
+    static void Trim(List<PageStart> pages, List<BreakKind> kinds, List<PageUnit> units, float pageHeight)
+    {
+        var next = 0;
+
+        for (var index = 1; index < pages.Count; index++)
+        {
+            var top = pages[index].Top;
+
+            for (; next < units.Count && units[next].Bounds.Y < top - Tolerance; next++)
+            {
+                var bounds = units[next].Bounds;
+
+                if (bounds.Bottom > top + Tolerance &&
+                    bounds.Height <= pageHeight)
+                {
+                    pages.RemoveRange(index, pages.Count - index);
+                    kinds.RemoveRange(index, kinds.Count - index);
+                    return;
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// The pages of a document with the blank ones.
+    /// </summary>
+    /// <remarks>
+    /// A break that named a sheet gets a blank page inserted whenever the page it landed on
+    /// is the wrong parity. The blank page begins where the next does: its slice runs from there to
+    /// there, so it holds nothing but the canvas — which is what a blank page in a browser
+    /// holds too, and why it repeats no header.
+    /// </remarks>
+    public static List<PageStart> WithBlanks(List<PageStart> pages, List<BreakKind> kinds)
+    {
+        var filled = new List<PageStart>();
+
+        for (var index = 0; index < pages.Count; index++)
+        {
+            if (Misplaced(kinds[index], filled.Count + 1))
+            {
+                filled.Add(PageStart.At(pages[index].Top));
+            }
+
+            filled.Add(pages[index]);
+        }
+
+        return filled;
+    }
+
+    /// <summary>
+    /// Finds where a page ends, and what is drawn again at its foot.
+    /// </summary>
+    public static (PageStart Page, float End) Close(
+        PageStart page,
+        List<PageUnit> units,
+        List<float> forced,
+        Dictionary<float, float> avoided,
+        List<RepeatedRows> footers,
+        float pageHeight,
+        bool constrainRuns)
+    {
+        // How much of the page is left for document content. One repeating a table header holds less.
+        var available = pageHeight - page.Reserved;
+
+        // Where the page would end if nothing were reserved at its foot, which is what decides
+        // whether anything IS. The order is not circular: reserving can only move the end
+        // earlier, and a table that continued past the later end continues past the earlier
+        // one too — so one refinement settles it.
+        var end = NextTop(units, forced, avoided, page.Top, available, constrainRuns);
+        var feet = FootersAt(footers, page.Top, end, pageHeight);
+        var reserved = feet.Sum(_ => _.Band.Height);
+
+        if (reserved > 0)
+        {
+            end = NextTop(units, forced, avoided, page.Top, available - reserved, constrainRuns);
+        }
+
+        // Stamped onto the page that was measured rather than the one about to start, because a
+        // footer belongs to the page whose content it follows.
+        return (page with {ReservedBottom = reserved, Footers = feet}, end);
+    }
+
+    /// <summary>
+    /// The page that begins at a position, with what is drawn again above it.
+    /// </summary>
+    public static PageStart Open(float top, List<RepeatedRows> headers, float pageHeight)
+    {
+        var repeated = HeadersAt(headers, top, pageHeight);
+
+        return new(top, repeated.Sum(_ => _.Band.Height), repeated, 0, []);
     }
 
     /// <summary>
@@ -179,7 +267,10 @@ static class Paginator
 
         foreach (var (floated, _) in box.Floats)
         {
-            deepest = Math.Max(deepest, Depth(floated));
+            if (!floated.IsPaged)
+            {
+                deepest = Math.Max(deepest, Depth(floated));
+            }
         }
 
         foreach (var line in box.Lines)
@@ -194,22 +285,39 @@ static class Paginator
     }
 
     /// <summary>The first thing in a box that a page cannot end in, or null when there is none.</summary>
-    public static Rect? First(LayoutBox box)
+    public static PageUnit? First(LayoutBox box)
     {
         if (Unbreakable(box) is [var first, ..])
         {
-            return first.Bounds;
+            return first;
         }
 
         return null;
     }
 
     /// <summary>
-    /// Whether nothing in a box comes before the child at an index, which goes for every cell of a row.
+    /// Whether nothing in a box comes before the child at an index.
     /// </summary>
-    public static bool Opens(LayoutBox box, int index) =>
-        index == 0 ||
-        box.Style.Display == DisplayKind.TableRow;
+    /// <remarks>
+    /// That goes for every cell of a row, and for the items of a flex container that begin where it does.
+    /// A header that a table repeats is not before its first row either. Measured: no page ends with that
+    /// alone.
+    /// </remarks>
+    public static bool Opens(LayoutBox box, int index)
+    {
+        if (index == 0)
+        {
+            return true;
+        }
+
+        return box.Style.Display switch
+        {
+            DisplayKind.TableRow => true,
+            DisplayKind.Table => box.Children.Take(index).All(_ => _.Style.Display == DisplayKind.TableHeaderGroup),
+            _ => box.Style.IsFlexContainer &&
+                 box.Children[index].BorderBox.Y < box.ContentBox.Y + Tolerance
+        };
+    }
 
     /// <summary>Whether a table in a box is drawn with its header or its footer on every page.</summary>
     public static bool RepeatsRows(LayoutBox box) =>
@@ -250,7 +358,7 @@ static class Paginator
     /// header takes no room from the text beside it.
     /// </para>
     /// </remarks>
-    static (List<RepeatedRows> Headers, List<RepeatedRows> Footers) RepeatedGroups(LayoutBox root)
+    public static (List<RepeatedRows> Headers, List<RepeatedRows> Footers) RepeatedGroups(LayoutBox root)
     {
         var headers = new List<RepeatedRows>();
         var footers = new List<RepeatedRows>();
@@ -281,14 +389,20 @@ static class Paginator
 
             foreach (var child in box.Children)
             {
-                Walk(child);
+                if (!child.IsPaged)
+                {
+                    Walk(child);
+                }
             }
 
             // A table inside a float or an inline-block is still a table, and the walk that finds
             // its rows for `Unbreakable` reaches it through the same three branches.
             foreach (var floated in box.Floats)
             {
-                Walk(floated.Box);
+                if (!floated.Box.IsPaged)
+                {
+                    Walk(floated.Box);
+                }
             }
 
             foreach (var line in box.Lines)
@@ -402,136 +516,6 @@ static class Paginator
         };
 
     /// <summary>
-    /// The positions a page is required to start at, ascending and without duplicates.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// Both properties reduce to the same thing — a page starts at some box's top border edge —
-    /// which is what lets one list carry them. <c>break-before</c> names that box directly.
-    /// <c>break-after</c> names the box before it, and resolves to the top of the next in-flow box
-    /// in document order rather than to the declaring box's own bottom edge.
-    /// </para>
-    /// <para>
-    /// Those two are not the same point, and which one is right was measured rather than reasoned:
-    /// with a 40px margin between the boxes, Chrome starts the next page at the following box's
-    /// top and the margin is simply gone. Breaking at the bottom edge instead puts every box on
-    /// that page forty pixels low, under a strip of margin at the top of a page that should begin
-    /// with content. <c>page/break_after</c> carries that margin for exactly this reason.
-    /// </para>
-    /// <para>
-    /// Only in-flow boxes take part. A float or an absolutely positioned box is not at a flow
-    /// position, so a break "before" one names nothing a page could start at, and CSS excludes
-    /// them for the same reason. An inline-block is excluded by the same walk, since it hangs off
-    /// a line rather than off <see cref="LayoutBox.Children"/> — and these properties apply to
-    /// block-level boxes.
-    /// </para>
-    /// </remarks>
-    static (List<(float Position, BreakKind Kind)> Forced, Dictionary<float, float> Avoided) Breaks(
-        LayoutBox root)
-    {
-        // Pre-order, so a box's descendants are exactly the entries between its own index and
-        // `ends`. That is what makes "the next box after this subtree" an index rather than a
-        // second walk back up the tree.
-        var flow = new List<LayoutBox>();
-        var ends = new List<int>();
-
-        Collect(root);
-
-        // Keyed by position, so two boxes asking for a page at the same point produce one break.
-        // The kind of the LAST one to ask wins, which matches how a stylesheet's later rule wins
-        // and is only reachable when two adjacent boxes disagree about the sheet.
-        var breaks = new SortedDictionary<float, BreakKind>();
-
-        // A position a page may not begin at, and the position it moves to instead. Not a set:
-        // `avoid` names the box the break has to stay clear of, and where the break goes is
-        // decided by WHICH side of that box asked. A set would leave the answer to a search
-        // through the earlier candidates, and the nearest of those is a line inside the box —
-        // which splits the very box the property was written to keep whole.
-        var avoided = new Dictionary<float, float>();
-
-        for (var index = 0; index < flow.Count; index++)
-        {
-            var box = flow[index];
-            var style = box.Style;
-
-            if (style.BreakBefore.Forces())
-            {
-                Add(box.BorderBox.Y, style.BreakBefore);
-            }
-
-            // `break-before: avoid` moves the break back to whatever precedes the box in document
-            // order — its previous sibling, or its parent when it is a first child, which is the
-            // pre-order predecessor in both cases. The box at the very start of the document has
-            // none, and a page could not begin earlier than the document does anyway.
-            if (style.BreakBefore == BreakKind.Avoid &&
-                index > 0)
-            {
-                Avoid(box.BorderBox.Y, flow[index - 1].BorderBox.Y);
-            }
-
-            // Nothing follows the last box in the document, so there is nothing to move onto a
-            // page of its own and no break worth taking. A browser emits a trailing blank page
-            // here; one blank page at the end of a converted document is the less useful answer.
-            if (ends[index] < flow.Count)
-            {
-                if (style.BreakAfter.Forces())
-                {
-                    Add(flow[ends[index]].BorderBox.Y, style.BreakAfter);
-                }
-
-                // And `break-after: avoid` moves it back to the declaring box's OWN top edge, so
-                // the box travels with what follows it. That is the property as every print
-                // stylesheet uses it — a heading stranded at the foot of a page is the thing it is
-                // written to prevent — and it is why the destination is recorded here rather than
-                // searched for later.
-                if (style.BreakAfter == BreakKind.Avoid)
-                {
-                    Avoid(flow[ends[index]].BorderBox.Y, box.BorderBox.Y);
-                }
-            }
-        }
-
-        return ([.. breaks.Select(_ => (_.Key, _.Value))], avoided);
-
-        void Collect(LayoutBox box)
-        {
-            var index = flow.Count;
-            flow.Add(box);
-            ends.Add(0);
-
-            foreach (var child in box.Children)
-            {
-                Collect(child);
-            }
-
-            ends[index] = flow.Count;
-        }
-
-        // A FORCED break at the same position wins, which is CSS's own precedence: a break that
-        // must be taken beats one that should not be. Recorded first-writer-wins otherwise, so two
-        // boxes both avoiding one position do not chase each other.
-        void Avoid(float from, float to)
-        {
-            if (to < from)
-            {
-                avoided.TryAdd(from, to);
-            }
-        }
-
-        void Add(float y, BreakKind kind)
-        {
-            // A break at the very start of the document asks for the page that already exists, and
-            // taking it would emit a blank first page. That is the usual shape of this mistake
-            // rather than an exotic one: `page-break-before: always` on a section wrapper is
-            // written to separate the sections, not to precede the first of them.
-            if (y > 0)
-            {
-                breaks[y] = kind;
-            }
-        }
-    }
-
-    /// <summary>
     /// The document's unbreakable units, in document order: every line box, except that a table
     /// row is one unit and the lines inside it are not.
     /// </summary>
@@ -548,19 +532,31 @@ static class Paginator
     /// A row taller than the page is handled the same way a line taller than the page is, by
     /// <see cref="NextTop"/>: it overflows rather than moving forever.
     ///
+    /// What a box begins with takes the box with it, padding, border and all, and so on up for as long as
+    /// there is nothing before it. Measured: a page never ends between the top of a box and its first line.
+    ///
+    /// A float that layout has put on pages has some of its own, and is not one of these.
+    ///
     /// An absolute box is not moved, and <paramref name="isHeld"/> is for one. Measured: a row at the top of
     /// it, or a box that asks not to be broken, is broken like anything else. A line and a picture are still
     /// moved out of it, and the box itself is cut where it is a picture.
     /// </remarks>
-    static List<PageUnit> Unbreakable(LayoutBox root, bool isHeld = false)
+    /// <param name="root">What to look in.</param>
+    /// <param name="isHeld">Whether that stays where it is.</param>
+    /// <param name="lead">The top of the outermost box that begins with it, where that is not its own.</param>
+    public static List<PageUnit> Unbreakable(LayoutBox root, bool isHeld = false, float? lead = null)
     {
         var units = new List<PageUnit>();
-        Walk(root, covered: false, isHeld);
+        Walk(root, covered: false, isHeld, lead);
         units.Sort((left, right) => left.Bounds.Y.CompareTo(right.Bounds.Y));
         return units;
 
-        void Walk(LayoutBox box, bool covered, bool isOpening)
+        void Walk(LayoutBox box, bool covered, bool isOpening, float? outer)
         {
+            // The top of the outermost box that begins with this one, which is where a page begins when what
+            // this one begins with has no room.
+            float? lead = isOpening ? null : outer ?? box.BorderBox.Y;
+
             // A row is one by rule, an `avoid` box is one by request, and a replaced element is
             // one because there is nothing inside it to break BETWEEN — but all three are the
             // same thing to the slice: a rectangle that moves whole, rather than a run of lines
@@ -582,7 +578,7 @@ static class Paginator
             if (IsWhole(box) &&
                 (!isOpening || (box.Image is not null && !ReferenceEquals(box, root))))
             {
-                units.Add(new(box.BorderBox, null));
+                units.Add(new(box.BorderBox, lead));
 
                 // The row's own box stands in for every line under it, including the ones inside
                 // a float in a cell: a cell establishes a formatting context, so it grows to
@@ -599,6 +595,7 @@ static class Paginator
                 {
                     units.Add(new(
                         box.Lines[index].Bounds,
+                        index == 0 ? lead : null,
                         new(
                             index,
                             box.Lines.Count,
@@ -606,23 +603,41 @@ static class Paginator
                             box.Style.Widows,
                             box.Lines[0].Bounds.Y,
                             box.Lines[^1].Bounds.Bottom,
+                            lead,
                             isOpening)));
+                }
+
+                // An empty box can be cut anywhere, but not if it begins below the page and only the padding
+                // round it does not.
+                if (lead < box.BorderBox.Y &&
+                    box is {Children: [], Lines: []})
+                {
+                    units.Add(new(box.BorderBox with {Height = 0}, lead));
                 }
 
                 if (box.MarkerImage is {} marker)
                 {
-                    units.Add(new(marker.Bounds, null));
+                    units.Add(new(marker.Bounds, lead));
                 }
             }
 
             for (var index = 0; index < box.Children.Count; index++)
             {
-                Walk(box.Children[index], covered, isOpening && Opens(box, index));
+                if (box.Children[index].IsPaged)
+                {
+                    continue;
+                }
+
+                var opens = Opens(box, index);
+                Walk(box.Children[index], covered, isOpening && opens, opens ? lead : null);
             }
 
             foreach (var floated in box.Floats)
             {
-                Walk(floated.Box, covered, isOpening: false);
+                if (!floated.Box.IsPaged)
+                {
+                    Walk(floated.Box, covered, isOpening: false, null);
+                }
             }
         }
     }
@@ -714,9 +729,16 @@ static class Paginator
                 continue;
             }
 
-            // Beyond the boundary entirely: nothing straddles it, so the page ends at its edge.
+            // Beyond the boundary entirely: nothing straddles it, so the page ends at its edge. Only the
+            // padding of a box that begins with this can be on the page, and it goes with it.
             if (bounds.Y > limit)
             {
+                if (unit.From(top) is var whole &&
+                    whole < limit)
+                {
+                    return whole;
+                }
+
                 break;
             }
 
@@ -737,7 +759,7 @@ static class Paginator
                 return Constrained(units, unit, top);
             }
 
-            return bounds.Y;
+            return unit.From(top);
         }
 
         return limit;
@@ -748,11 +770,8 @@ static class Paginator
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Reached only under <see cref="HtmlOptions.HonourOrphansAndWidows"/>, which is off by
-    /// default — not because the properties are hard but because CHROMIUM DOES NOT IMPLEMENT THEM,
-    /// and this engine is measured against Chromium. The corpus says so directly:
-    /// <c>page/break_between_lines</c> holds a reference in which a three-line paragraph is broken
-    /// after its second line, stranding one line overleaf under the initial <c>widows: 2</c>.
+    /// Reached only under <see cref="HtmlOptions.HonourOrphansAndWidows"/>, which is on by default,
+    /// Chromium honouring both. <c>page/orphans_widows</c> measures it.
     /// </para>
     /// <para>
     /// Both properties are counts of LINES either side of the break, so both are answered from the
@@ -763,24 +782,18 @@ static class Paginator
     /// <para>
     /// Widows is satisfied by moving up to the line that leaves enough below. Orphans cannot be
     /// satisfied that way at all — moving earlier only removes lines from above — so the whole run
-    /// goes to the next page, and that is also the fallback when satisfying widows would leave too
-    /// few above. A block whose entire run is shorter than the two constraints together therefore
-    /// always moves whole, which is what a browser does with a three-line paragraph under
-    /// <c>orphans: 2; widows: 2</c>.
+    /// goes to the next page. A run too short for both counts keeps its break instead, which
+    /// <c>page/break_between_lines</c> measures with a three-line paragraph.
     /// </para>
     /// <para>
-    /// The break is moved to the first LINE's top rather than to the block's border edge, because
-    /// lines are what this slice deals in. The consequence is that a bordered block moved for
-    /// widows is cut above its first line rather than above its border — visible only on a block
-    /// whose padding is large enough to leave the border stranded, and the price of not giving the
-    /// paginator a second notion of what a unit is.
+    /// A run that goes whole takes its block with it, padding and border too, as a first line does.
     /// </para>
     /// </remarks>
     static float Constrained(List<PageUnit> units, PageUnit unit, float top)
     {
         if (unit.Group is not {} group)
         {
-            return unit.Bounds.Y;
+            return unit.From(top);
         }
 
         var above = group.Index;
@@ -790,7 +803,7 @@ static class Paginator
         // constraint has anything to say.
         if (above == 0)
         {
-            return unit.Bounds.Y;
+            return unit.From(top);
         }
 
         if (above >= group.Orphans &&
@@ -810,7 +823,7 @@ static class Paginator
             if (group.FirstTop > top &&
                 !group.IsHeld)
             {
-                return group.FirstTop;
+                return From(group.Lead, group.FirstTop, top);
             }
 
             return unit.Bounds.Y;
@@ -867,21 +880,35 @@ static class Paginator
     }
 
     /// <summary>
-    /// The total height of the laid-out document, in layout units.
+    /// Where a page begins for something at <paramref name="y"/> that goes to the next page: with the box
+    /// it begins, unless this page begins there already.
     /// </summary>
-    public static float DocumentHeight(LayoutBox root) =>
-        root.BorderBox.Bottom;
+    static float From(float? lead, float y, float top)
+    {
+        if (lead is {} outer &&
+            outer > top + Tolerance)
+        {
+            return outer;
+        }
+
+        return y;
+    }
 
     /// <summary>
     /// One thing a page break has to respect: a rectangle, and where it sits in a run of lines.
     /// </summary>
     /// <param name="Bounds">The rectangle a break must not fall inside.</param>
+    /// <param name="Lead">The top of the outermost box that begins with it, where one does.</param>
     /// <param name="Group">
     /// Null for a rectangle that moves whole — a table row, or a box carrying
     /// <c>break-inside: avoid</c> — which has no lines either side of it to count.
     /// </param>
-    readonly record struct PageUnit(Rect Bounds, LineGroup? Group);
-
+    public readonly record struct PageUnit(Rect Bounds, float? Lead, LineGroup? Group = null)
+    {
+        /// <summary>Where the next page begins if this goes to it from the one at <paramref name="top"/>.</summary>
+        public float From(float top) =>
+            Paginator.From(Lead, Bounds.Y, top);
+    }
 
     /// <summary>
     /// Where a line sits in the run its block generated, and what that block asks of a break.
@@ -896,13 +923,15 @@ static class Paginator
     /// position rather than grouped by block.
     /// </param>
     /// <param name="LastBottom">The bottom of the run's last line, the other half of that identity.</param>
+    /// <param name="Lead">The top of the outermost box that begins with the run, where one does.</param>
     /// <param name="IsHeld">Whether the run cannot be moved, being the first thing in an absolute box.</param>
-    readonly record struct LineGroup(
+    public readonly record struct LineGroup(
         int Index,
         int Count,
         int Orphans,
         int Widows,
         float FirstTop,
         float LastBottom,
+        float? Lead,
         bool IsHeld);
 }

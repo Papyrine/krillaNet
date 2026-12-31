@@ -136,7 +136,7 @@ static class FlexLayout
                 Align(line, style, row);
             }
 
-            Place(lines, contentX, contentY, main, cross, row, style, fonts);
+            Place(container, lines, contentX, contentY, main, cross, row, fonts);
         }
 
         if (row)
@@ -1300,23 +1300,32 @@ static class FlexLayout
     /// </para>
     /// </remarks>
     static void Place(
+        LayoutBox container,
         List<FlexLine> lines,
         float contentX,
         float contentY,
         float mainSize,
         float crossSize,
         bool row,
-        ComputedStyle style,
         FontSet fonts)
     {
+        var style = container.Style;
         var reverseMain = style.FlexDirection is FlexDirectionKind.RowReverse or FlexDirectionKind.ColumnReverse;
         var reverseCross = style.FlexWrap == FlexWrapKind.WrapReverse;
+
+        container.Rows.Clear();
 
         foreach (var line in lines)
         {
             var crossPosition = reverseCross
                 ? crossSize - line.CrossPosition - line.Cross
                 : line.CrossPosition;
+
+            if (row)
+            {
+                var top = contentY + crossPosition;
+                container.Rows.Add(new(top, top + line.Cross, [.. line.Items.Select(_ => _.Box)]));
+            }
 
             foreach (var item in line.Items)
             {
@@ -1342,8 +1351,19 @@ static class FlexLayout
 
                 item.Box.Arrangement = null;
                 item.Box.Translate(x, y);
+
+                // It is as tall as its line and not only as what is in it.
+                if (row &&
+                    item.Style.Height.IsAuto &&
+                    item.Box.HeightSource == HeightSource.Given &&
+                    item.Style.MaxHeight.IsNone)
+                {
+                    item.Box.HeightSource = HeightSource.Least;
+                }
             }
         }
+
+        container.Rows.Sort((left, right) => left.Top.CompareTo(right.Top));
     }
 
     /// <summary>

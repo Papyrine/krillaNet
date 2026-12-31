@@ -29,8 +29,8 @@ toolchain. Zero means the box tree agrees with Chrome exactly.
 
 **Pixels** are AbsoluteError and SSIM against the printed reference.
 
-Boxes sit at zero across the whole corpus: all 316 scenarios match Chrome's geometry exactly. Pixels
-are close behind — 263 read SSIM 1.0000 and 179 are identical outright.
+Boxes sit at zero across the whole corpus: all 326 scenarios match Chrome's geometry exactly. Pixels
+are close behind — 274 read SSIM 1.0000 and 188 are identical outright.
 
 Several defects reached that state rather than starting there, each found by the scenario named for
 it: `block/anonymous` hoisted trailing inline content above a block sibling, `position/fixed`
