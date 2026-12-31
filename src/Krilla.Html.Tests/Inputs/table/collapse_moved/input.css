@@ -1,0 +1,40 @@
+/* A collapsed table's rules belong to the table and not to any box beside them, so anything that
+   moves a table after laying it out has to move them as well. Every row here but the first is an
+   arrangement that does.
+
+   No text, and every cell sized, so that nothing here is measured but where the table and its rules
+   end up. */
+.row {
+  position: relative;
+  height: 76px;
+  margin-bottom: 8px;
+  background-color: #f4f4f4;
+}
+
+table { border-collapse: collapse; }
+td { width: 60px; height: 24px; padding: 0; border: 4px solid #3366cc; background-color: #f2d8d8; }
+
+/* Never moved, and so the one that was always right. */
+#flow { margin-left: 40px; }
+
+#absolute { position: absolute; top: 6px; left: 200px; }
+#float { float: right; }
+
+/* A table inside something that moves: a float, a flex item, an inline-block, and a cell that
+   centres it. */
+#floated { float: left; margin-left: 300px; }
+#flex { display: flex; }
+#spacer { width: 400px; }
+#inline { display: inline-block; margin-left: 120px; }
+#outer { border-collapse: separate; border-spacing: 0; margin-left: 500px; }
+#holder { width: auto; height: 76px; border: 0; vertical-align: middle; }
+
+/* `position: relative` on the table itself, under both border models. A table takes over its own
+   layout, so an offset applied only to blocks never reaches it. */
+#relative { position: relative; top: 4px; left: 80px; }
+#separate { position: relative; top: 4px; left: 80px; border-collapse: separate; border-spacing: 2px; }
+
+/* A column definition has a rectangle too, although it generates no box, and the third one here has
+   no column to cover. The width keeps the moved
+   block on the page: anything past the right edge makes the browser shrink the whole page to fit. */
+#lifted { position: relative; top: 6px; left: 250px; width: 200px; }

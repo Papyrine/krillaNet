@@ -29,6 +29,10 @@
 /// the colour it fires on most often is black — which is what an undeclared border colour on a
 /// table resolves to, and a table is where <c>outset</c> still turns up in real documents.
 /// </para>
+/// <para>
+/// The other end has a rule of its own and not the mirror image: a colour too pale to lighten is
+/// KEPT, while its dark shade is derived as usual. See <see cref="TooPale"/>.
+/// </para>
 /// </remarks>
 static class Bevel
 {
@@ -99,6 +103,11 @@ static class Bevel
             return Lightened(Lightened(color));
         }
 
+        if (TooPale(red, green, blue))
+        {
+            return color;
+        }
+
         return Lightened(color);
     }
 
@@ -144,7 +153,30 @@ static class Bevel
     /// </para>
     /// </remarks>
     static bool TooDark(byte red, byte green, byte blue) =>
-        0.2126f * Linear(red) + 0.7152f * Linear(green) + 0.0722f * Linear(blue) < 0.0145f;
+        Luminance(red, green, blue) < 0.0145f;
+
+    /// <summary>
+    /// Whether lightening this colour would take it to white or near it, so that the lit edge
+    /// keeps the declared colour instead.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Without it a pale bevel loses its lit half: <c>outset #f0f0f0</c> lightens to white, which
+    /// on a white page is an edge that is not there.
+    /// </para>
+    /// <para>
+    /// On relative luminance like <see cref="TooDark"/>, and not on the brightest channel:
+    /// <c>#aefcce</c> is lightened and <c>#ececec</c> is not, though the first has the brighter
+    /// channel. Bracketed by measuring pastels packed around the switch: 0.830770
+    /// (<c>#ebebeb</c>) is the highest seen lightened and 0.830777 (<c>#fee7d6</c>) the lowest
+    /// seen kept.
+    /// </para>
+    /// </remarks>
+    static bool TooPale(byte red, byte green, byte blue) =>
+        Luminance(red, green, blue) > 0.830773f;
+
+    static float Luminance(byte red, byte green, byte blue) =>
+        0.2126f * Linear(red) + 0.7152f * Linear(green) + 0.0722f * Linear(blue);
 
     /// <summary>One sRGB channel undone, which is what a relative luminance is a sum of.</summary>
     static float Linear(byte channel)
@@ -177,52 +209,60 @@ static class Bevel
     /// over light where an inset one is dark throughout.
     /// </para>
     /// <para>
-    /// An UNDECLARED colour takes <see cref="CurrentDark"/> and <see cref="CurrentLight"/> instead
-    /// of anything derived. That is measured too, and it is the one rule here that a reading of
-    /// either the specification or the formulas would never produce. A TABLE is exempt from it and
-    /// derives from the colour like anything declared, which is where <c>StyleResolver</c> settles
-    /// <paramref name="current"/> rather than this.
+    /// An UNDECLARED colour is <see cref="Undeclared"/>, whatever the element's own is. That is
+    /// measured too, and it is the one rule here that a reading of either the specification or the
+    /// formulas would never produce. A TABLE is exempt from it and derives from the colour like
+    /// anything declared, which is where <c>StyleResolver</c> settles <paramref name="current"/>
+    /// rather than this.
     /// </para>
     /// </remarks>
-    public static Color Shade(Color color, BorderStyleKind style, bool near, bool outer, bool current) =>
-        style switch
+    public static Color Shade(Color color, BorderStyleKind style, bool near, bool outer, bool current)
+    {
+        if (current && IsBevelled(style))
         {
-            BorderStyleKind.Inset => Sunken(color, near, current),
-            BorderStyleKind.Outset => Sunken(color, !near, current),
-            BorderStyleKind.Groove => Sunken(color, outer == near, current),
-            BorderStyleKind.Ridge => Sunken(color, outer != near, current),
+            color = Undeclared;
+        }
+
+        return style switch
+        {
+            BorderStyleKind.Inset => Sunken(color, near),
+            BorderStyleKind.Outset => Sunken(color, !near),
+            BorderStyleKind.Groove => Sunken(color, outer == near),
+            BorderStyleKind.Ridge => Sunken(color, outer != near),
             _ => color
         };
+    }
+
+    static bool IsBevelled(BorderStyleKind style) =>
+        style is BorderStyleKind.Inset
+            or BorderStyleKind.Outset
+            or BorderStyleKind.Groove
+            or BorderStyleKind.Ridge;
 
     /// <summary>
-    /// The dark shade of an undeclared border colour, which is a constant rather than a derivation.
+    /// The colour a bevelled edge has when none was declared for it.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// Measured. Four arrangements produce it — a box with <c>color: gray</c>, one with
     /// <c>color: black</c>, one declaring <c>border-color: currentColor</c>, and a plain
     /// <c>&lt;hr&gt;</c>, whose default stylesheet writes <c>border: 1px inset</c> and so leaves the
     /// colour at its initial value. All four give the same two shades, so Chromium is ignoring the
-    /// element's own colour entirely here; a box that DECLARES <c>border-color: gray</c> gets the
-    /// derivation instead, at 44 and 212.
+    /// element's own colour entirely here; a box that DECLARES <c>border-color: gray</c> gets
+    /// grey's own shades instead, at 44 and 212.
+    /// </para>
+    /// <para>
+    /// Those two shades are <c>#9a9a9a</c> and <c>#eeeeee</c>, which used to be written here as a
+    /// pair of constants no derivation explained. One colour explains both: <c>#eeeeee</c> darkens
+    /// to the first and is too pale to lighten, so it keeps itself for the second. An edge too
+    /// thin to bevel shows it bare, at <c>border: 1px groove</c>.
+    /// </para>
     /// </remarks>
-    static Color CurrentDark => Color.Rgb(0x9A, 0x9A, 0x9A);
-
-    /// <inheritdoc cref="CurrentDark"/>
-    static Color CurrentLight => Color.Rgb(0xEE, 0xEE, 0xEE);
+    public static Color Undeclared => Color.Rgb(0xEE, 0xEE, 0xEE);
 
     /// <summary>The shade an <c>inset</c> edge takes, which is dark at the top and left.</summary>
-    static Color Sunken(Color color, bool dark, bool current)
+    static Color Sunken(Color color, bool dark)
     {
-        if (current)
-        {
-            if (dark)
-            {
-                return CurrentDark;
-            }
-
-            return CurrentLight;
-        }
-
         if (dark)
         {
             return Darken(color);

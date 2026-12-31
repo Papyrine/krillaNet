@@ -1,0 +1,39 @@
+/* The two ends of the bevelled styles' shading that `block/bevelled_borders` does not reach: a
+   colour too pale to lighten, and an edge too thin to carve. All of it measured out of Chromium,
+   CSS leaving every shade to the user agent.
+
+   The grey behind is what makes it visible. On a white page an edge wrongly lightened to white
+   simply disappears. */
+body { background-color: #909090; }
+
+div {
+  width: 160px;
+  height: 24px;
+  margin-bottom: 8px;
+  border: 12px outset;
+}
+
+/* Either side of the threshold, one step of grey apart: the first lightens to white and the second
+   keeps the colour it declared. */
+#below { border-color: #ebebeb; }
+#above { border-color: #ececec; }
+
+#pale { border-style: inset; border-color: #f8f8f8; }
+#pale-groove { border-style: groove; border-color: #f0f0f0; }
+
+/* The same switch in two pastels, which is what says it is taken on LUMINANCE. The first is
+   lightened although its brightest channel, 252, beats the 236 of `#above`, which is kept. */
+#tint-below { border-color: #aefcce; }
+#tint-above { border-color: #fee7d6; }
+
+/* One pixel cannot be two bands, so it is solid in the declared colour rather than in either
+   shade. */
+#thin-groove { border: 1px groove #3366cc; }
+#thin-ridge { border: 1px ridge #3366cc; }
+
+/* And an undeclared colour is `#eeeeee`, not the element's own. `color` is red so that a reading
+   which used it would be plain to see. */
+#thin-current { border: 1px groove; color: #cc3333; }
+
+/* The two single-shade styles have nothing to divide, so they are bevelled at one pixel too. */
+#thin-inset { border: 1px inset #3366cc; }

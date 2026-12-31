@@ -28,11 +28,14 @@ rounding. Verified against Chromium at five bases and three border widths:
 White is hardcoded in Chromium rather than computed, and so is black — one has no brightest channel
 to scale down and the other none to scale up at all.
 
+A colour too pale to lighten keeps itself for the lit edge, and a 1px groove or ridge is not shaded
+at all. `block/bevelled_shades` measures both.
+
 ## The rule no derivation predicts
 
 **An undeclared border colour does not use the element's colour.** `border-color: currentColor` —
-declared, or left at its initial value, which is what `border: 1px inset` produces — is drawn in a
-fixed pair, `#9a9a9a` over `#eeeeee`, whatever `color` says. Four arrangements were measured and all
+declared, or left at its initial value, which is what `border: 1px inset` produces — is drawn as
+`#eeeeee`, whatever `color` says, which shades to `#9a9a9a` over `#eeeeee`. Four arrangements were measured and all
 four agree: `color: gray`, `color: black`, an explicit `border-color: currentColor`, and a plain
 `<hr>`. A box that DECLARES `border-color: gray` gets the derivation instead, at `#2c2c2c` and
 `#d4d4d4`.
@@ -66,6 +69,6 @@ and it is the same cause `block/border_styles` records for its own mixed row.
 
 | Reference (Chrome) | Krilla.Html |
 | --- | --- |
-| **Page 1** | **Page 1. AE 0.0009 · SSIM 0.9990** |
+| **Page 1** | **Page 1. AE 0.0005 · SSIM 0.9990** |
 | <img src="reference_0001.png" width="480"> | <img src="result%23page_0001.verified.png" width="480"> |
 

@@ -22,15 +22,14 @@ and leaves every length to the user agent, so the numbers were measured out of C
   upward it draws a genuine antialiased circle. Neither approximates the other, so both are drawn.
   `#dotted` is 3px and `#thick-dashed` is 8px so that the width-dependent half of both rules is
   exercised rather than assumed.
-- A **double** border is two bands each a third of the width with a third-width gap, which is why
-  6px reads 2-2-2 down a column of pixels and why `border: 1px double` is indistinguishable from
-  solid.
+- A **double** border is two lines with a space between them, 2-2-2 at the 6px here. A third each is
+  only right where the width divides by three; `block/double_borders` measures the rest.
 
-A patterned edge is drawn along its own centre line rather than as a mitred trapezium. A browser
-does not mitre these — dashes run past the corner and a double border's two bands span the whole
-side — so the trapezium's purpose, joining two colours cleanly on a diagonal, does not apply.
-`#mixed` is what keeps the two paths honest: three patterned edges and one solid on the same box,
-so the solid edge still mitres while the others do not.
+A dashed or dotted edge is drawn along its own centre line rather than as a mitred trapezium. A
+browser does not mitre these — dashes run past the corner — so the trapezium's purpose, joining two
+colours cleanly on a diagonal, does not apply. `#mixed` is what keeps the two paths honest: dashed
+and dotted edges beside a solid and a double one on the same box, so the last two mitre while the
+others do not.
 
 **Residual**: SSIM 0.9995, and it is confined to the VERTICAL dotted edges. Every horizontal edge in
 the scenario is exact — dashes and dots alike, corner to corner, at both widths — and the dots on

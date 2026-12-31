@@ -93,7 +93,13 @@ static class BlockLayout
         // here rather than being a block with unusual children.
         if (style.Display == DisplayKind.Table)
         {
-            return TableLayout.Layout(box, x, y, containingWidth, fonts, align);
+            var tableHeight = TableLayout.Layout(box, x, y, containingWidth, fonts, align);
+
+            // The one step of what follows that a table shares: it is moved after it is laid out
+            // like any other box, and returning without this left it where flow had put it.
+            Relocate(box, containingWidth);
+
+            return tableHeight;
         }
 
         var paddingLeft = style.PaddingLeft.Resolve(containingWidth);

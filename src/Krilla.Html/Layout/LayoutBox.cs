@@ -80,6 +80,17 @@ sealed class LayoutBox
     /// </remarks>
     public List<CollapsedLine>? CollapsedLines { get; set; }
 
+    /// <summary>
+    /// The borders a collapsed table's boxes share, or null for every other box.
+    /// </summary>
+    /// <remarks>
+    /// Resolved when the tree is built and never again, because resolving REWRITES the borders it
+    /// reads: a second pass would share out what the first had already halved. A table is laid out
+    /// more than once whenever it sits in something that measures before it places, a flex item
+    /// being the ordinary case.
+    /// </remarks>
+    public CollapsedBorders? CollapsedBorders { get; set; }
+
     /// <summary>Child boxes, in document order.</summary>
     /// <remarks>
     /// Document order even for a flex container whose items declare <c>order</c>. That property is
@@ -240,6 +251,22 @@ sealed class LayoutBox
         ContentBox = ContentBox.Offset(dx, dy);
 
         Marker?.Translate(dx, dy);
+
+        // Neither of these is a box, so nothing below reaches them. A collapsed table's rules
+        // belong to the table rather than to its cells, and left behind they are drawn wherever
+        // the table was first laid out, which for most of what moves a table is the page origin.
+        if (CollapsedLines is {} rules)
+        {
+            for (var index = 0; index < rules.Count; index++)
+            {
+                rules[index] = rules[index] with {Bounds = rules[index].Bounds.Offset(dx, dy)};
+            }
+        }
+
+        foreach (var column in ColumnBoxes)
+        {
+            column.Bounds = column.Bounds.Offset(dx, dy);
+        }
 
         foreach (var line in Lines)
         {

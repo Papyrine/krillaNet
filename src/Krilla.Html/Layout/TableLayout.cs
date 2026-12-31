@@ -1,5 +1,5 @@
 /// <summary>
-/// Lays out a table: the separated border model, with columns sized from their content.
+/// Lays out a table, with columns sized from their content.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -30,9 +30,9 @@
 /// other regime.
 /// </para>
 /// <para>
-/// Only the separated border model is implemented. <c>border-collapse: collapse</c> lays out as
-/// separated, which is a real difference rather than a rounding one — collapsed borders are
-/// shared between neighbours and half of each sits outside the cell.
+/// Both border models go through here. <see cref="CollapsedBorders"/> has already given every box
+/// of a collapsed table its half of the lines around it, so the only thing left that differs is
+/// the spacing between cells, which a collapsed table has none of.
 /// </para>
 /// </remarks>
 static class TableLayout
@@ -61,14 +61,6 @@ static class TableLayout
     {
         var grid = TableGrid.Build(table);
 
-        // Before anything measures a cell. The collapsing model rewrites every box's borders to
-        // half the line beside it, and the column algorithm sizes columns from cell border-box
-        // widths — so resolving afterwards would size the table with one set of borders and paint
-        // it with another.
-        var collapsed = CollapsedBorders.Resolve(grid, table);
-
-        // Re-read, because the resolve above may have replaced the table's own borders with the
-        // halves of its outer lines.
         var style = table.Style;
 
         var paddingLeft = style.PaddingLeft.Resolve(containingWidth);
@@ -77,10 +69,8 @@ static class TableLayout
         var paddingBottom = style.PaddingBottom.Resolve(containingWidth);
         var surround = paddingLeft + paddingRight + style.BorderWidthX;
 
-        // Collapsed tables have no spacing at all: the boundary a gap would sit in is where the
-        // shared line goes instead.
-        var spacingX = collapsed is null ? style.BorderSpacingX : 0;
-        var spacingY = collapsed is null ? style.BorderSpacingY : 0;
+        var (spacingX, spacingY) = Spacing(table);
+
         // No columns means no edge spacing. The separated model puts a gap outside the first and
         // last column, and with neither of them there is nothing for a gap to be outside of — so an
         // empty table is empty rather than two pixels square.
@@ -144,7 +134,7 @@ static class TableLayout
         }
 
         PlaceCells(grid, natural, widths, columnX, contentX, contentY, spacingX, spacingY);
-        PlaceColumns(grid, widths, columnX, contentY);
+        PlaceColumns(grid, widths, columnX, contentX, contentY);
         PlaceRowBoxes(grid, contentX, contentY, contentWidth, spacingX);
 
         var borderBoxWidth = contentWidth + surround;
@@ -154,34 +144,51 @@ static class TableLayout
         table.ContentBox = new(contentX, contentY, contentWidth, contentHeight);
 
         // After placement, since every line is centred on a boundary two placed cells share.
-        table.CollapsedLines = collapsed?.Lines(grid);
+        table.CollapsedLines = table.CollapsedBorders?.Lines(grid);
 
         return borderBoxHeight;
     }
 
+    /// <summary>The gaps between cells, along each axis.</summary>
+    /// <remarks>
+    /// Collapsed tables have no spacing at all: the boundary a gap would sit in is where the
+    /// shared line goes instead.
+    /// </remarks>
+    static (float X, float Y) Spacing(LayoutBox table)
+    {
+        if (table.CollapsedBorders is null)
+        {
+            return (table.Style.BorderSpacingX, table.Style.BorderSpacingY);
+        }
+
+        return (0, 0);
+    }
+
     /// <summary>
-    /// The min-content and max-content widths of <paramref name="table"/>'s border box.
+    /// The min-content and max-content widths of <paramref name="table"/>'s CONTENT box.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// For a table nested inside something that has to size to it — a cell in an outer table, or a
     /// shrink-to-fit block. It runs the column measurement and stops, which is exactly the part of
     /// the algorithm that does not need a width to have been chosen.
+    /// </para>
+    /// <para>
+    /// Without the table's own border and padding, which <see cref="IntrinsicWidths"/> adds to
+    /// whatever it is measuring. Adding them here as well counts them twice, and a float round a
+    /// table with a 5px border comes out ten pixels wider than the table in it.
+    /// </para>
     /// </remarks>
     public static (float Min, float Max) Intrinsic(LayoutBox table, FontSet fonts)
     {
-        var style = table.Style;
         var grid = TableGrid.Build(table);
-        var columns = MeasureColumns(grid, fonts, style.BorderSpacingX, style);
+        var (spacingX, _) = Spacing(table);
+        var columns = MeasureColumns(grid, fonts, spacingX, table.Style);
 
-        var gaps = grid.ColumnCount == 0 ? 0 : (grid.ColumnCount + 1) * style.BorderSpacingX;
-        var surround =
-            style.PaddingLeft.Resolve(0) +
-            style.PaddingRight.Resolve(0) +
-            style.BorderWidthX;
-
+        var gaps = grid.ColumnCount == 0 ? 0 : (grid.ColumnCount + 1) * spacingX;
         var minimum = Math.Max(columns.MinTotal + gaps, CaptionMinimum(grid, fonts));
 
-        return (minimum + surround, Math.Max(minimum, columns.MaxTotal + gaps) + surround);
+        return (minimum, Math.Max(minimum, columns.MaxTotal + gaps));
     }
 
     /// <summary>
@@ -968,7 +975,7 @@ static class TableLayout
     /// A group covers its columns from the first one's left edge to the last one's right, which
     /// includes the spacing between them.
     /// </remarks>
-    static void PlaceColumns(TableGrid grid, float[] widths, float[] columnX, float contentY)
+    static void PlaceColumns(TableGrid grid, float[] widths, float[] columnX, float contentX, float contentY)
     {
         if (grid.Table.ColumnBoxes.Count == 0 || grid.Rows.Count == 0)
         {
@@ -982,16 +989,16 @@ static class TableLayout
         {
             if (column.First >= widths.Length || column.Span <= 0)
             {
-                // More definitions than the grid has columns. A browser reports nothing for the
-                // extras, and a zero rectangle would be reported as a difference.
-                column.Bounds = new(0, 0, 0, 0);
+                // More definitions than the grid has columns. A browser gives the extras no size, at
+                // the corner the first column starts from.
+                column.Bounds = new(contentX + columnX[0], top, 0, 0);
                 continue;
             }
 
             var last = Math.Min(column.First + column.Span, widths.Length) - 1;
             var left = columnX[column.First];
 
-            column.Bounds = new(left, top, columnX[last] + widths[last] - left, height);
+            column.Bounds = new(contentX + left, top, columnX[last] + widths[last] - left, height);
         }
     }
 

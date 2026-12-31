@@ -18,7 +18,7 @@ div {
 #groove { border-style: groove; }
 #ridge { border-style: ridge; }
 
-/* A 1px groove has half a pixel per band. */
+/* One pixel cannot hold two bands, so a 1px groove is solid in the declared colour. */
 #thin { border-style: groove; border-width: 1px; }
 
 /* An UNDECLARED colour is the case no derivation predicts: Chromium ignores the element's own

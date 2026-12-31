@@ -1,0 +1,47 @@
+/* `border-style: double` at the widths, corners and neighbours that decide how it divides. CSS says
+   only that the two lines and the space between them add up to the border's width, so every number
+   behind this was measured out of Chromium.
+
+   No text, so that nothing here is measured but the borders. The fill is there because the space
+   between the two lines shows the box's own background rather than the page. */
+div {
+  width: 160px;
+  height: 24px;
+  margin-bottom: 8px;
+  background-color: #f2e8d8;
+  border-style: double;
+  border-color: #3366cc;
+}
+
+/* Below three pixels there is no room for two lines and a space, so the edge is solid. */
+#one { border-width: 1px; }
+#two { border-width: 2px; }
+
+/* The two remainders of a division by three. Four gives the spare pixel to the space, 1/2/1, and
+   five gives a pixel to each line, 2/1/2: whole pixels either way. */
+#four { border-width: 4px; }
+#five { border-width: 5px; }
+
+/* Divides exactly, so the only thing it can get wrong is the corner: two nested frames, not four
+   pairs of lines crossing. */
+#six { border-width: 6px; }
+#twenty { border-width: 20px; }
+
+/* Four colours, so the corners are mitred rather than drawn as two whole frames. */
+#colours { border-width: 8px; border-color: #c04040 #4060a0 #40a060 #806040; }
+
+/* Every side divides by its own width, and the two-pixel one is solid beside three that are not. */
+#widths { border-width: 2px 4px 5px 8px; }
+
+/* A double edge meets a solid one on the corner diagonal, like any other pair. */
+#beside { border-width: 7px 5px 5px; border-style: double solid solid; border-color: #3366cc #806040 #806040; }
+
+/* One side alone, which has nothing to mitre against. */
+#top { border-width: 5px 0 0; }
+
+/* Translucent, which is what would show the two frames overlapping if they did. */
+#faint { border-width: 5px; border-color: rgba(51, 102, 204, 0.5); }
+
+/* Both frames follow the corner, and an edge too thin for two lines still curves. */
+#rounded { border-width: 5px; border-radius: 10px; }
+#rounded-thin { border-width: 2px; border-radius: 10px; }

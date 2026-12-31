@@ -2443,11 +2443,12 @@ static class PdfPainter
     /// </remarks>
     static void PaintBorders(Surface surface, LayoutBox box)
     {
-        var style = box.Style;
-        if (!style.HasBorder)
+        if (!box.Style.HasBorder)
         {
             return;
         }
+
+        var style = SolidWhereThin(box.Style);
 
         // Snapped at each edge, which everything below derives from — the ring, the mitred
         // trapezia and the patterned edges all measure from this rectangle, and snapping only the
@@ -2491,10 +2492,18 @@ static class PdfPainter
             return;
         }
 
-        // Every edge that is neither solid nor bevelled, drawn along its own centre line. A browser
-        // does not mitre these into their neighbours — dashes and dots run past the corner and a
-        // double border's two bands span the whole side — so the trapezium below, whose purpose is
-        // to join two colours cleanly on a diagonal, is not what they want.
+        // The same shortcut for a double border, and for the same reason: two rings, one inside
+        // the other, with no diagonal seam in either.
+        if (UniformColor(style) is {} doubled &&
+            IsDouble(style))
+        {
+            DoubleRings(doubled, style.BorderTopAlpha);
+            return;
+        }
+
+        // Every dashed or dotted edge, drawn along its own centre line. A browser does not mitre
+        // these into their neighbours — dashes and dots run past the corner — so the trapezium
+        // below, whose purpose is to join two colours cleanly on a diagonal, is not what they want.
         PaintPatternedEdges(surface, style, outer);
 
         Edge(style.BorderTopStyle, style.BorderTop, style.BorderTopColor, style.BorderTopAlpha, Side.Top, style.BorderTopColorIsCurrent);
@@ -2506,6 +2515,17 @@ static class PdfPainter
         {
             if (width <= 0 || color is not {} declared || !Mitred(kind))
             {
+                return;
+            }
+
+            if (kind == BorderStyleKind.Double)
+            {
+                // This side's share of the two rings, cut out by the trapezium a solid edge would
+                // have filled. So the lines turn the corner with their neighbours' and hand over
+                // on the same diagonal every other pair of edges does.
+                using var whole = Wedge(side, Nested(0), Nested(1));
+                using var clip = surface.PushClip(whole);
+                DoubleRings(declared, alpha);
                 return;
             }
 
@@ -2549,7 +2569,9 @@ static class PdfPainter
             // scenario identical: the clip is only reached when a radius is actually asked for.
             if (radii.IsRounded)
             {
-                RoundedBand(color, alpha, from, to, side, (aLeft, aTop, aRight, aBottom), (bLeft, bTop, bRight, bBottom));
+                using var wedge = Wedge(side, (aLeft, aTop, aRight, aBottom), (bLeft, bTop, bRight, bBottom));
+                using var clip = surface.PushClip(wedge);
+                Ring(color, alpha, Share(from), Share(to));
                 return;
             }
 
@@ -2598,16 +2620,13 @@ static class PdfPainter
             }
         }
 
-        void RoundedBand(
-            Color color,
-            float alpha,
-            float from,
-            float to,
+        // One side's trapezium, from its two corners on `a` to the matching two on `b`.
+        static PdfPath Wedge(
             Side side,
             (float Left, float Top, float Right, float Bottom) a,
             (float Left, float Top, float Right, float Bottom) b)
         {
-            var wedge = side switch
+            var points = side switch
             {
                 Side.Top => new Point[] {new(a.Left, a.Top), new(a.Right, a.Top), new(b.Right, b.Top), new(b.Left, b.Top)},
                 Side.Bottom => [new(a.Right, a.Bottom), new(a.Left, a.Bottom), new(b.Left, b.Bottom), new(b.Right, b.Bottom)],
@@ -2615,25 +2634,53 @@ static class PdfPainter
                 _ => [new(a.Right, a.Top), new(a.Right, a.Bottom), new(b.Right, b.Bottom), new(b.Right, b.Top)]
             };
 
-            using var clip = new PathBuilder();
-            clip.MoveTo(wedge[0]);
-            for (var index = 1; index < wedge.Length; index++)
+            using var builder = new PathBuilder();
+            builder.MoveTo(points[0]);
+            for (var index = 1; index < points.Length; index++)
             {
-                clip.LineTo(wedge[index]);
+                builder.LineTo(points[index]);
             }
 
-            clip.Close();
+            builder.Close();
+            return builder.Build();
+        }
 
-            using var wedgePath = clip.Build();
-            using var _ = surface.PushClip(wedgePath);
+        // The two lines of a double border, each a frame of its own: one against the outside of
+        // the border and one against the inside, with whatever is left over between them.
+        void DoubleRings(Color color, float alpha)
+        {
+            var width = Share(1);
+            var line = (
+                Top: DoubleLine(width.Top),
+                Right: DoubleLine(width.Right),
+                Bottom: DoubleLine(width.Bottom),
+                Left: DoubleLine(width.Left));
 
+            Ring(color, alpha, default, line);
+            Ring(
+                color,
+                alpha,
+                (width.Top - line.Top, width.Right - line.Right, width.Bottom - line.Bottom, width.Left - line.Left),
+                width);
+        }
+
+        // Everything between two rectangles nested inside the border box, each given by how far in
+        // from it every side has come.
+        void Ring(
+            Color color,
+            float alpha,
+            (float Top, float Right, float Bottom, float Left) from,
+            (float Top, float Right, float Bottom, float Left) to)
+        {
             using var builder = new PathBuilder();
 
+            var a = Inset(from);
+            var b = Inset(to);
             var outerRect = new Rect(a.Left, a.Top, a.Right - a.Left, a.Bottom - a.Top);
             var innerRect = new Rect(b.Left, b.Top, b.Right - b.Left, b.Bottom - b.Top);
 
             radii
-                .Deflate(style.BorderTop * from, style.BorderRight * from, style.BorderBottom * from, style.BorderLeft * from)
+                .Deflate(from.Top, from.Right, from.Bottom, from.Left)
                 .Trace(builder, outerRect, clockwise: true);
 
             // Wound the other way so the non-zero rule cuts it out, and skipped once the band has
@@ -2641,7 +2688,7 @@ static class PdfPainter
             if (innerRect is {Width: > 0, Height: > 0})
             {
                 radii
-                    .Deflate(style.BorderTop * to, style.BorderRight * to, style.BorderBottom * to, style.BorderLeft * to)
+                    .Deflate(to.Top, to.Right, to.Bottom, to.Left)
                     .Trace(builder, innerRect, clockwise: false);
             }
 
@@ -2650,20 +2697,117 @@ static class PdfPainter
             surface.SetFill(new Fill(paint, alpha)).DrawPath(path);
         }
 
+        // The same fraction of every side's own width.
+        (float Top, float Right, float Bottom, float Left) Share(float fraction) =>
+            (style.BorderTop * fraction,
+             style.BorderRight * fraction,
+             style.BorderBottom * fraction,
+             style.BorderLeft * fraction);
+
+        (float Left, float Top, float Right, float Bottom) Nested(float fraction) =>
+            Inset(Share(fraction));
+
         // Clamped the same way the padding box above is, so a border thicker than the box it
         // surrounds collapses to a degenerate rectangle rather than an inside-out one.
-        (float Left, float Top, float Right, float Bottom) Nested(float fraction)
+        (float Left, float Top, float Right, float Bottom) Inset((float Top, float Right, float Bottom, float Left) by)
         {
-            var left = Snap(Math.Min(outer.X + style.BorderLeft * fraction, outer.Right));
-            var top = Snap(Math.Min(outer.Y + style.BorderTop * fraction, outer.Bottom));
+            var left = Snap(Math.Min(outer.X + by.Left, outer.Right));
+            var top = Snap(Math.Min(outer.Y + by.Top, outer.Bottom));
 
             return (
                 left,
                 top,
-                Snap(Math.Max(outer.Right - style.BorderRight * fraction, left)),
-                Snap(Math.Max(outer.Bottom - style.BorderBottom * fraction, top)));
+                Snap(Math.Max(outer.Right - by.Right, left)),
+                Snap(Math.Max(outer.Bottom - by.Bottom, top)));
         }
     }
+
+    /// <summary>
+    /// The style with every edge too thin to hold its pattern made solid, which is how a browser
+    /// draws one.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Two lines and a space need three pixels and the two halves of a groove need two, so below
+    /// that there is nothing to divide. Measured: a double border of 1 or 2 pixels and a groove or
+    /// a ridge of 1 are all solid, in the DECLARED colour rather than in either shade — while a
+    /// 1px <c>inset</c> or <c>outset</c>, being one band already, is still shaded.
+    /// </para>
+    /// <para>
+    /// Settled before anything is drawn rather than at each edge, because an edge that is really
+    /// solid should take the solid shortcuts: four of them in one colour are one ring, with no
+    /// seams at its corners and its radius honoured.
+    /// </para>
+    /// </remarks>
+    static ComputedStyle SolidWhereThin(ComputedStyle style)
+    {
+        if (!TooThin(style.BorderTopStyle, style.BorderTop) &&
+            !TooThin(style.BorderRightStyle, style.BorderRight) &&
+            !TooThin(style.BorderBottomStyle, style.BorderBottom) &&
+            !TooThin(style.BorderLeftStyle, style.BorderLeft))
+        {
+            return style;
+        }
+
+        var top = Drawn(style.BorderTopStyle, style.BorderTop, style.BorderTopColor, style.BorderTopColorIsCurrent);
+        var right = Drawn(style.BorderRightStyle, style.BorderRight, style.BorderRightColor, style.BorderRightColorIsCurrent);
+        var bottom = Drawn(style.BorderBottomStyle, style.BorderBottom, style.BorderBottomColor, style.BorderBottomColorIsCurrent);
+        var left = Drawn(style.BorderLeftStyle, style.BorderLeft, style.BorderLeftColor, style.BorderLeftColorIsCurrent);
+
+        return style with
+        {
+            BorderTopStyle = top.Kind,
+            BorderTopColor = top.Color,
+            BorderRightStyle = right.Kind,
+            BorderRightColor = right.Color,
+            BorderBottomStyle = bottom.Kind,
+            BorderBottomColor = bottom.Color,
+            BorderLeftStyle = left.Kind,
+            BorderLeftColor = left.Color
+        };
+
+        static bool TooThin(BorderStyleKind kind, float width) =>
+            kind switch
+            {
+                BorderStyleKind.Double => width < 3,
+                BorderStyleKind.Groove or BorderStyleKind.Ridge => width < 2,
+                _ => false
+            };
+
+        static (BorderStyleKind Kind, Color? Color) Drawn(BorderStyleKind kind, float width, Color? color, bool current)
+        {
+            if (!TooThin(kind, width))
+            {
+                return (kind, color);
+            }
+
+            // A thin groove is still a bevelled style, so a colour nobody declared is the bevel's
+            // own and not the element's. A double border has no such rule.
+            if (current && kind != BorderStyleKind.Double)
+            {
+                return (BorderStyleKind.Solid, Bevel.Undeclared);
+            }
+
+            return (BorderStyleKind.Solid, color);
+        }
+    }
+
+    /// <summary>
+    /// How wide each of a double border's two lines is, the space between them taking the rest.
+    /// </summary>
+    /// <remarks>
+    /// Whole pixels, always. Measured at every width from 1 to 24: 4px is 1/2/1, 5px is 2/1/2, 7px
+    /// is 2/3/2 and 8px is 3/2/3. A plain third agrees only where the width divides by three, and
+    /// smears both lines across a neighbouring pixel everywhere else.
+    /// </remarks>
+    static float DoubleLine(float width) =>
+        MathF.Floor((width + 1) / 3);
+
+    static bool IsDouble(ComputedStyle style) =>
+        style.BorderTopStyle == BorderStyleKind.Double &&
+        style.BorderRightStyle == BorderStyleKind.Double &&
+        style.BorderBottomStyle == BorderStyleKind.Double &&
+        style.BorderLeftStyle == BorderStyleKind.Double;
 
     /// <summary>Which of the four border edges is being drawn.</summary>
     enum Side
@@ -2678,9 +2822,9 @@ static class PdfPainter
     /// Whether the style is drawn as a mitred trapezium rather than as a stroked line.
     /// </summary>
     /// <remarks>
-    /// The two groups are exactly the ones whose ends have to meet a neighbour cleanly. A solid or
-    /// bevelled edge does; a dash, a dot or a double band runs past the corner instead, which is
-    /// what <see cref="PaintPatternedEdges"/> draws.
+    /// The two groups are exactly the ones whose ends have to meet a neighbour cleanly. A solid,
+    /// double or bevelled edge does; a dash or a dot runs past the corner instead, which is what
+    /// <see cref="PaintPatternedEdges"/> draws.
     /// </remarks>
     /// <summary>
     /// The widest dot Chromium draws as a crisp square rather than as an antialiased circle.
@@ -2695,13 +2839,14 @@ static class PdfPainter
 
     static bool Mitred(BorderStyleKind kind) =>
         kind is BorderStyleKind.Solid
+            or BorderStyleKind.Double
             or BorderStyleKind.Inset
             or BorderStyleKind.Outset
             or BorderStyleKind.Groove
             or BorderStyleKind.Ridge;
 
     /// <summary>
-    /// Draws every border edge whose style is not solid.
+    /// Draws every dashed or dotted border edge.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -2716,11 +2861,6 @@ static class PdfPainter
     /// to the pixel grid, and above it an antialiased circle. Both are drawn here, because neither
     /// approximates the other — a circle at 3px is a soft blob where the browser has three solid
     /// pixels, and a square at 12px is a visibly different shape.
-    /// </para>
-    /// <para>
-    /// A double border is two bands each a third of the width with a third-width gap between them,
-    /// which is why a 6px double reads 2-2-2 down a column of pixels and why <c>border: 1px
-    /// double</c> is indistinguishable from solid.
     /// </para>
     /// <para>
     /// The period is then ADJUSTED so the side ends flush, which is what
@@ -2746,16 +2886,6 @@ static class PdfPainter
         {
             if (width <= 0 || Mitred(kind) || color is not {} paint)
             {
-                return;
-            }
-
-            if (kind == BorderStyleKind.Double)
-            {
-                // Outer band then inner, each a third of the width and each centred within its own
-                // third — which puts a third-width gap between them.
-                var band = width / 3;
-                Line(band, band / 2, paint, null, round: false);
-                Line(band, width - band / 2, paint, null, round: false);
                 return;
             }
 

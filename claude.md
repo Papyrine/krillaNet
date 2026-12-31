@@ -209,7 +209,7 @@ It records two independent measurements, and **asserts neither**:
 - **`reference.boxes.json`** — the browser's `getBoundingClientRect()` per element, against our box tree. Integer-exact, localising ("this paragraph is 14px low" is a defect report), and — the practical reason it leads — computable without the native library, so it works on a machine with no Rust toolchain.
 - **`reference_0001.png`** — pixels, via AbsoluteError and SSIM.
 
-**Box geometry currently sits at zero across all 165 scenarios, with nothing unmatched**, and 115
+**Box geometry currently sits at zero across all 168 scenarios, with nothing unmatched**, and 117
 read SSIM 1.0000. Several got there by finding a defect first, which is the argument for adding a
 scenario for anything the engine implements rather than only for what it implements well:
 `block/anonymous` found trailing inline content hoisted above a block sibling, `position/fixed`
@@ -223,8 +223,8 @@ width, and `page/flex_break` refuted the rule it was written to confirm. Each is
 a mystery: `block/border_styles` (0.9995) is a vertical dotted edge Chromium constructs differently,
 `text/kerning` (0.9945) and `text/ligatures` (0.9982) are PDFium truncating krilla's fractional
 `/W` glyph widths, measured and written up below,
-`block/bevelled_borders` and `table/bevelled_borders` (0.9990) are antialiasing where two
-colours meet on a mitre,
+`block/bevelled_borders` and `table/bevelled_borders` (0.9990) and `block/bevelled_shades` (0.9998)
+are antialiasing where two colours meet on a mitre,
 `text/decoration_style` (0.9999) is `text-decoration-skip-ink`, `image/inline_flow` (0.9999) is
 antialiasing on an image edge at a fractional position, and the rest are UNATTRIBUTED — they were
 recorded as the same glyph positioning seen on fewer words, and that cause has since been measured
@@ -233,8 +233,8 @@ and refuted for every scenario whose text is 16px. FOUR are the browser's rather
 its printer drops a margin the same layout keeps; `block/background_repeat` (0.9842), where it blurs
 a spaced background's tile edges; and `block/translucent`'s `AE`, which is a one-unit rounding
 difference in alpha compositing. A scenario reading SSIM 1.0000 is not necessarily
-pixel-identical — thirty-four differ on a scattering of antialiased pixels, which is what `AE` is
-there to show. Eighty-one are identical outright.
+pixel-identical — thirty-five differ on a scattering of antialiased pixels, which is what `AE` is
+there to show. Eighty-two are identical outright.
 
 **The unmatched count is an assertion, not a statistic.** `BaselineHealthTests.EveryElementIsMeasured`
 requires every element the browser laid out to have a box on this side. It closes the same hole
@@ -950,11 +950,14 @@ All four are geometry-exact; the middle two are pixel-identical.
 
 ## Traps in the collapsing border model
 
-`table/collapse` measures these, and is pixel-identical to Chrome.
+`table/collapse` measures these, and `table/collapse_moved` what happens when such a table is moved
+after it is laid out. Both are pixel-identical to Chrome.
 
 - **One line per boundary, centred on it, and every box's used border is HALF the line.** The table's own box therefore reaches half a line beyond its outermost cells. 2px uniform on 80px cells with 6px padding gives 94px cells inside a 190px table; 3px gives cells at x=1.5.
 - **The widest border wins a shared edge**, then style, then origin — cell over row over row group over table. A 6px cell against 2px neighbours comes out 98px wide against their 96px; a 4px table border against 2px cells puts the cells 2px inside the table box.
 - **The halving has to run BEFORE anything measures a cell.** The column algorithm sizes columns from cell border-box widths, so resolving afterwards sizes the table with one set of borders and paints it with another. Rewriting the boxes' styles is what lets the rest of table layout stay untouched.
+- **And it has to run ONCE.** The rewrite replaces the borders the next pass would read, so a table laid out twice came out with quarter lines, and anything measured before it is placed is laid out twice: a flex item always is. `BoxBuilder` resolves it as the tree is built, which is also what lets the intrinsic pass see the shared borders. That pass runs before table layout, so everything that shrink-wraps a table used to size itself from the borders and spacing of the separated model.
+- **The lines are not in the table's subtree, so moving the table has to move them by name.** `LayoutBox.Translate` walked the boxes and left the lines wherever the table was first laid out, usually the page origin, which was wrong for every table in a float, an absolute box, a flex item, an inline-block or another table's cell. Anything else held beside the tree rather than in it needs a line there too; `ColumnBoxes` was the other one. The corpus could not see any of it, because every collapsed table it held sat where flow put it.
 - **The lines are painted once, never as two halves.** Two cells each drawing their own half seam at any odd width — 3px gives two 1.5px halves meeting on a half pixel, which antialiases into a visible join down every line. `#odd` is in the scenario for exactly this.
 - **The WIDER line owns a crossing.** Lines run half a crossing line past each end so no corner is unpainted, which makes junctions overlap, and the list is sorted by width so the wider one goes down last. Painting the horizontals last regardless — the obvious way to fill corners — puts the wrong colour on all four corners of a framed table.
 - **Rewriting a box's `ComputedStyle` breaks the reference identity line layout depends on.** A text node takes its parent's style INSTANCE, and that shared reference is what tells a block's own text from an inline box of its own — which is what keeps a cell's inherited `vertical-align: middle` from shifting the cell's text. Every collapsed cell came out 0.77px too tall, half an x-height, until `CollapsedBorders.Rewrite` repointed the inline items alongside the style. Anything else that replaces a style has to do the same.
@@ -1017,20 +1020,22 @@ All four are geometry-exact; the middle two are pixel-identical.
 - **A decoration's COLOUR inherits with the decoration and not with the text.** An element that starts a decoration of its own starts its own colour with it; one merely inheriting an ancestor's rule keeps the ancestor's colour. Reading `text-decoration-color` off the run's own style gives the second case the wrong colour whenever a descendant sets `color`.
 - **A patterned decoration is drawn at TWICE the thickness a solid one gets, and CENTRED on it.** Chrome's dashes are six pixels on and four off under a rule that is one pixel thick when solid — both multiples of two, which is what says the width is two. Blink's own patterns are three widths on and two off for a dash and one each way for a dot, and both land exactly on the measured numbers at that width. Hanging the thicker rule below the solid position instead of centring it puts it a row low, which was the whole of the difference between 0.9989 and 0.9999.
 - **A double rule is two lines separated by TWICE their thickness**, so a 1px underline at baseline+1 puts its second line at baseline+4. Two lines 2px apart is what a reading of the specification suggests and is not what Chrome draws.
-- **No border-style geometry is specified.** Measured: a dash is twice the border's width with a gap of its width, a dot is the width across and repeats at twice it, and a double border is two bands a third of the width each. Which is why `border: 1px double` is indistinguishable from solid.
+- **No border-style geometry is specified.** Measured: a dash is twice the border's width with a gap of its width, a dot is the width across and repeats at twice it, and a double border is two lines of `(width + 1) / 3` whole pixels with the space between them taking the rest.
+- **A double border is NOT three equal thirds**, which is how it was written for as long as every double in the corpus was 6px wide. 4px is 1/2/1, 5px is 2/1/2 and 8px is 3/2/3, and a plain third smears both lines across a neighbouring pixel at each of them. Below 3px there is no room for two lines, so the edge is SOLID — which has to be decided rather than left to fall out, two half-width lines being visibly paler than one. `block/double_borders` measures it.
+- **A double border's corner is two nested frames**, so it is drawn as two rings, or as each side's share of them through the mitre where the edges disagree. Stroking each line from corner to corner instead makes a small grid of every corner, and it survived because `block/border_styles` reads 0.9995 with one in it.
 - **That period is what the pattern ASKS for, not what it gets.** The gap is adjusted so a whole number of dashes fits the side and the last one ends on the corner: two counts bracket the side — the most that fit at the requested gap, and one more — and whichever leaves a gap nearer the one asked for wins. A 266px side takes 30 six-pixel dashes at a gap of 2.97 rather than 29 at 3.29. A side has one gap FEWER than it has dashes, because both ends carry a dash; dividing by the dash count instead leaves the side ending on a gap, which is a whole period out at the far corner and reads as a phase error rather than a counting one.
 - **A dot is positioned by its CENTRE**, since a zero-length dash under a round cap paints a circle around the point the pattern puts it at. So the line is pulled in half a width at each end — without that the first dot is centred on the corner and half of it falls outside the box.
 - **Chromium draws a SMALL dot as a crisp square and a large one as a circle.** Measured at 3, 8 and 12px: the 3px dot is three solid pixels with no antialiasing anywhere in it, and the 12px one is a genuine antialiased circle. This draws a circle at every size, which is what `block/border_styles` has left as a residual — its only dotted row is 3px.
 - **A dot is ROUND**, so it is drawn as a zero-length dash under a round cap rather than a square one. Indistinguishable at 1px and obviously different at 8.
-- **A patterned edge does not mitre.** Dashes run past the corner and a double border's two bands span the whole side, so those edges are stroked along their own centre lines while solid edges still take the trapezium path — which `block/border_styles`' mixed row keeps honest.
+- **A patterned edge does not mitre.** Dashes and dots run past the corner, so those edges are stroked along their own centre lines while every other style takes the trapezium path — which `block/border_styles`' mixed row keeps honest.
 - **A rounded corner is a bezier at kappa, because that is what the browser draws.** Matching the browser's CONSTRUCTION is what makes `block/border_radius` pixel-identical; a more accurate arc would agree less. The same lesson `ListMarkers` records about stroking a circle rather than filling an annulus.
 - **An over-large radius scales the WHOLE box, not each side.** `border-radius: 999px` on a box 40px tall scales every radius by one factor, the smallest that makes each side fit. Clamping per side gives a rectangle with mismatched circular ends where a browser gives a pill.
 - **An inner radius is the outer one less the edge it runs along, floored at zero**, which is what makes a thick rounded border read as a ring rather than a tube.
 
 ## Traps in the bevelled border styles
 
-`block/bevelled_borders` and `table/bevelled_borders` measure these and `ua/hr` is pixel-identical
-because of them. CSS specifies
+`block/bevelled_borders`, `block/bevelled_shades` and `table/bevelled_borders` measure these and
+`ua/hr` is pixel-identical because of them. CSS specifies
 none of the shading — it says the box should look carved into or raised out of the canvas and leaves
 every colour to the user agent — so, as with `line-height: normal` and every number in
 `ListMarkers`, there is no correct value to compute and agreeing with the reference browser is the
@@ -1047,8 +1052,9 @@ only useful target.
   `#3366cc` lightens to `#3f7fff`, whose red is 63 where rounding 63.75 gives 64. Verified against
   Chromium at five bases and three border widths. White and black are hardcoded in Chromium rather
   than computed, one having no brightest channel to scale down and the other none to scale up.
-- **An UNDECLARED colour ignores the element's colour entirely** and takes a fixed `#9a9a9a` over
-  `#eeeeee`. Four arrangements were measured and all four agree — `color: gray`, `color: black`, an
+- **An UNDECLARED colour ignores the element's colour entirely** and is `#eeeeee`, which shades to
+  `#9a9a9a` over `#eeeeee`. It was recorded as a fixed PAIR until the pale rule below explained the
+  second: one colour, darkened for one and too pale to lighten for the other. Four arrangements were measured and all four agree — `color: gray`, `color: black`, an
   explicit `border-color: currentColor`, and a plain `<hr>`. It is the one rule here that no
   derivation predicts, and it is why `ComputedStyle` carries a per-side flag saying the colour came
   from `currentColor`: the cascade cannot otherwise tell a declared grey from a resolved one, and a
@@ -1073,6 +1079,12 @@ only useful target.
   forty-odd colours sampled, and Chromium's own number is not recoverable from outside it. Worth
   knowing that the first reading of this defect recorded it as a table-specific pair of constants
   that "no single base colour produces"; it is neither table-specific nor a constant.
+- **A colour too PALE to lighten is kept**, so the lit edge is the declared colour and only the dark
+  one is derived. Without it `outset #f0f0f0` lights to white, which on a white page is an edge that
+  is not there. On luminance again: `#aefcce` is lightened and `#ececec` is kept though the first
+  has the brighter channel. The switch is between 0.830770 (`#ebebeb`) and 0.830777 (`#fee7d6`).
+- **A 1px groove or ridge is SOLID, in the declared colour rather than in either shade**, one pixel
+  having no room for two bands. A 1px `inset` or `outset` is one band already and is still shaded.
 - **A groove is not one bevel in two shades.** Its outer half is an `inset` edge and its inner half
   an `outset` one, which is what puts dark over light on the top and light over dark on the bottom;
   a ridge is those two exchanged. Shading one band from light to dark is the plausible reading and
@@ -1648,6 +1660,13 @@ serialisation had to be worked around, and both were found by measuring.
 - **An INSET shadow is a subtraction rather than a halo**, which is why it can be drawn where a blurred one cannot: the padding box, less the same rectangle moved by the offset. It starts at the inside of the box's BORDER — measured — and paints over the background and under the border.
 - **Its clip is load-bearing.** The offset copy hangs OUT of the padding box on the far side, and under the non-zero winding rule the region outside the outer contour but inside the inner one comes out FILLED — so without the clip the shadow leaks past the box's own edge in exactly the direction it was offset.
 
+## Traps in placing a table
+
+`table/collapse_moved` measures these as well, neither being about the border model.
+
+- **`TableLayout` takes over from `BlockLayout.Layout` by returning early, so every step after that return is one a table does without.** The relative offset was one, and `position: relative` did nothing to any table until it was applied before the return.
+- **`TableLayout.Intrinsic` answers for the CONTENT box**, and `IntrinsicWidths` adds the border and padding, as it does for everything else it measures. It answered for the border box, so both were counted twice and a float round a table with a 5px border came out 10px too wide.
+
 ## Traps in column definitions
 
 `table/columns` measures these, exact on all sixty-three boxes.
@@ -1673,7 +1692,7 @@ serialisation had to be worked around, and both were found by measuring.
   left over. Sharing it evenly leaves them identical.
 - **A `<col>` has a rectangle a browser reports** — its column's extent by the height of the row area
   — so it has to be reported here too, or every column definition counts as an element this engine did
-  not produce.
+  not produce. One past the table's last column has no size, at the corner the first column starts from.
 
 ## Traps in SVG
 
@@ -1871,7 +1890,7 @@ The other thing the audit cannot see is a syntax the resolver does not PARSE. `c
 
 The presentational attributes left the table wholesale, which is the largest single removal it has had: `<table width>`, `cellpadding`, `cellspacing`, `border`, `bgcolor`, `align`, `valign`, `nowrap`, `<hr>`'s four, `<font>`'s three, `<img align/border/hspace/vspace>` and `type` on both kinds of list are all mapped onto CSS now — by AngleSharp.Css itself since 1.6, with `PresentationalHints` supplying what its mapping refuses and correcting the bordered table and the paragraph `align` it gets wrong. What is left in `UnsupportedAttributes` reaches no property at all — `rules` and `frame` on a table, body's three link colours, and a row group's `height` — and `PresentationalHints` reports a colour only the legacy parse reads, `<table align="middle">`, and a list `type` that belongs to the other kind of list. A value that names nothing is no longer reported: Chrome ignores each one as this does, which makes the report a false positive.
 
-Still reported rather than implemented: `column-count` and `column-width`, `writing-mode`, `direction`, `unicode-bidi`, `font-variant`, `font-stretch`, `font-size-adjust`, `font-kerning`, `text-justify`, `line-break`, `text-wrap: balance` and `pretty`, `white-space-collapse: preserve-spaces`, `mix-blend-mode` and `background-blend-mode`, `isolation`, `background-attachment`, `border-image-source`, `mask-image`, `content-visibility`, `initial-letter`, `perspective` and `transform-style`, a wavy text decoration, `word-break: keep-all`, a blurred or spread shadow, automatic hyphenation, a `position: fixed` box with neither `top` nor `bottom` given, `visibility: collapse` on a table row, an unrecognised `list-style-type`, an unresolved `list-style-image`, a `content` value that names something unreadable, a non-inline `display` on a pseudo-element of an INLINE host, a named `@page` selector, and a rounded corner on a DASHED, DOTTED or DOUBLE border.
+Still reported rather than implemented: `column-count` and `column-width`, `writing-mode`, `direction`, `unicode-bidi`, `font-variant`, `font-stretch`, `font-size-adjust`, `font-kerning`, `text-justify`, `line-break`, `text-wrap: balance` and `pretty`, `white-space-collapse: preserve-spaces`, `mix-blend-mode` and `background-blend-mode`, `isolation`, `background-attachment`, `border-image-source`, `mask-image`, `content-visibility`, `initial-letter`, `perspective` and `transform-style`, a wavy text decoration, `word-break: keep-all`, a blurred or spread shadow, automatic hyphenation, a `position: fixed` box with neither `top` nor `bottom` given, `visibility: collapse` on a table row, an unrecognised `list-style-type`, an unresolved `list-style-image`, a `content` value that names something unreadable, a non-inline `display` on a pseudo-element of an INLINE host, a named `@page` selector, and a rounded corner on a DASHED or DOTTED border.
 
 The INNER corner of a rounded inline element whose border edges disagree about a colour used to end that list, having narrowed onto it from the whole corner. It is gone too: the edges that cannot be drawn as one ring are drawn as one mitre sector each, cut to that same ring, and `inline/border_radius` reads SSIM 1.0000 and reports nothing. `white-space: break-spaces` came off the list the other way — not implemented, but found to be unreachable: AngleSharp drops it from both the shorthand and the longhand, so nothing can see it to report it.
 
@@ -1911,8 +1930,9 @@ one uniform ring.
   outer-to-inner diagonal puts it, leaving a thin seam at each corner — SSIM 0.9988, the same
   mechanism `block/bevelled_borders` records for two antialiased fills meeting on a diagonal. It is
   the one rounded border in the corpus that is not exact. What is still reported is a **patterned**
-  edge: a dashed, dotted or double edge is stroked along its own centre line and deliberately runs
-  past the corner, so there is no corner there to curve at all.
+  edge: a dashed or dotted edge is stroked along its own centre line and deliberately runs past the
+  corner, so there is no corner there to curve at all. A double edge used to be the third, and went
+  when it became two rings.
 
 ## Traps in the WebAssembly target
 

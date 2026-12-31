@@ -46,6 +46,7 @@ antialiased fills meeting on a diagonal do not composite to full coverage, and t
 that shows. The rest of the difference is sub-pixel glyph antialiasing in the six lines of text.
 
 This is the one place in the corpus where a rounded border is not pixel-exact, and it is why the
-report narrowed to **patterned** edges rather than disappearing: a dashed, dotted or double edge is
-stroked along its own centre line and deliberately runs past the corner, so there is no corner there
-for a radius to curve at all.
+report narrowed to **patterned** edges rather than disappearing: a dashed or dotted edge is stroked
+along its own centre line and deliberately runs past the corner, so there is no corner there for a
+radius to curve at all. A double edge used to be the third, and `block/double_borders` measures it
+rounded.

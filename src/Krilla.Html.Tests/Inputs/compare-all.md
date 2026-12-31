@@ -1,4 +1,4 @@
-# All scenarios (165)
+# All scenarios (168)
 
 The browser reference (left) beside the page Krilla.Html produced (right). `AE` is the fraction of pixels that differ and `SSIM` is structural similarity; neither is asserted. The worst offset is the largest positional disagreement in CSS pixels between the rendered element geometry and the browser's, and is the number to watch — it reaches zero exactly when the layout is right.
 
@@ -13,6 +13,7 @@ The browser reference (left) beside the page Krilla.Html produced (right). `AE` 
 - [block/background_image](#block-background_image)
 - [block/background_repeat](#block-background_repeat)
 - [block/bevelled_borders](#block-bevelled_borders)
+- [block/bevelled_shades](#block-bevelled_shades)
 - [block/borders](#block-borders)
 - [block/border_radius](#block-border_radius)
 - [block/border_radius_sides](#block-border_radius_sides)
@@ -22,6 +23,7 @@ The browser reference (left) beside the page Krilla.Html produced (right). `AE` 
 - [block/calc](#block-calc)
 - [block/counters](#block-counters)
 - [block/counter_styles](#block-counter_styles)
+- [block/double_borders](#block-double_borders)
 - [block/generated](#block-generated)
 - [block/gradients](#block-gradients)
 - [block/individual_transforms](#block-individual_transforms)
@@ -133,6 +135,7 @@ The browser reference (left) beside the page Krilla.Html produced (right). `AE` 
 - [table/caption_side](#table-caption_side)
 - [table/cell_baseline](#table-cell_baseline)
 - [table/collapse](#table-collapse)
+- [table/collapse_moved](#table-collapse_moved)
 - [table/columns](#table-columns)
 - [table/declared_cell_widths](#table-declared_cell_widths)
 - [table/empty](#table-empty)
@@ -459,11 +462,14 @@ rounding. Verified against Chromium at five bases and three border widths:
 White is hardcoded in Chromium rather than computed, and so is black — one has no brightest channel
 to scale down and the other none to scale up at all.
 
+A colour too pale to lighten keeps itself for the lit edge, and a 1px groove or ridge is not shaded
+at all. `block/bevelled_shades` measures both.
+
 ## The rule no derivation predicts
 
 **An undeclared border colour does not use the element's colour.** `border-color: currentColor` —
-declared, or left at its initial value, which is what `border: 1px inset` produces — is drawn in a
-fixed pair, `#9a9a9a` over `#eeeeee`, whatever `color` says. Four arrangements were measured and all
+declared, or left at its initial value, which is what `border: 1px inset` produces — is drawn as
+`#eeeeee`, whatever `color` says, which shades to `#9a9a9a` over `#eeeeee`. Four arrangements were measured and all
 four agree: `color: gray`, `color: black`, an explicit `border-color: currentColor`, and a plain
 `<hr>`. A box that DECLARES `border-color: gray` gets the derivation instead, at `#2c2c2c` and
 `#d4d4d4`.
@@ -497,8 +503,53 @@ and it is the same cause `block/border_styles` records for its own mixed row.
 
 | Reference (Chrome) | Krilla.Html |
 | --- | --- |
-| **Page 1** | **Page 1. AE 0.0009 · SSIM 0.9990** |
+| **Page 1** | **Page 1. AE 0.0005 · SSIM 0.9990** |
 | <img src="block/bevelled_borders/reference_0001.png" width="480"> | <img src="block/bevelled_borders/result%23page_0001.verified.png" width="480"> |
+
+
+## block/bevelled_shades
+
+# block/bevelled_shades
+
+The ends of the bevelled styles' shading that `block/bevelled_borders` does not reach: a colour too
+pale to lighten, and an edge too thin to carve. Nothing here is specified, so all of it was measured
+out of Chromium.
+
+## A pale colour keeps itself for the lit edge
+
+Lightening a pale colour gives white, and on a white page a white edge is one that is not there.
+Above a threshold Chromium draws the lit edge in the DECLARED colour instead. The dark edge is
+derived as usual, so this is not the mirror image of the rule for dark colours, which moves both.
+
+The switch is on relative luminance. `#tint-below` is lightened although its brightest channel, 252,
+beats the 236 of `#above`, which is kept. It lies between 0.830770 (`#ebebeb`, the highest seen
+lightened) and 0.830777 (`#fee7d6`, the lowest seen kept), measured over 480 pastels packed around
+it and 248 colours spread over the whole range.
+
+It also explains a pair of constants. An undeclared colour is drawn `#9a9a9a` over `#eeeeee`, which
+used to be recorded as two greys no derivation predicts. It is one: the undeclared colour is
+`#eeeeee`, which darkens to the first and is too pale to lighten.
+
+## One pixel is solid
+
+A groove and a ridge are two bands, and one pixel cannot hold two. Chromium draws it solid in the
+declared colour, not in either shade; this drew the outer band's. `inset` and `outset` are one band
+already, so `#thin-inset` is still shaded.
+
+`#thin-current` is where both halves meet: a 1px groove with no colour declared is plain `#eeeeee`,
+whatever `color` says.
+
+## Residual
+
+SSIM 0.9998, and every differing pixel is on a mitre diagonal, the seam `block/bevelled_borders`
+records.
+
+**Boxes**: 12 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0003 · SSIM 0.9998** |
+| <img src="block/bevelled_shades/reference_0001.png" width="480"> | <img src="block/bevelled_shades/result%23page_0001.verified.png" width="480"> |
 
 
 ## block/borders
@@ -616,9 +667,10 @@ antialiased fills meeting on a diagonal do not composite to full coverage, and t
 that shows. The rest of the difference is sub-pixel glyph antialiasing in the six lines of text.
 
 This is the one place in the corpus where a rounded border is not pixel-exact, and it is why the
-report narrowed to **patterned** edges rather than disappearing: a dashed, dotted or double edge is
-stroked along its own centre line and deliberately runs past the corner, so there is no corner there
-for a radius to curve at all.
+report narrowed to **patterned** edges rather than disappearing: a dashed or dotted edge is stroked
+along its own centre line and deliberately runs past the corner, so there is no corner there for a
+radius to curve at all. A double edge used to be the third, and `block/double_borders` measures it
+rounded.
 
 **Boxes**: 8 matched, worst offset 0.00px, worst size 0.00px.
 
@@ -652,15 +704,14 @@ and leaves every length to the user agent, so the numbers were measured out of C
   upward it draws a genuine antialiased circle. Neither approximates the other, so both are drawn.
   `#dotted` is 3px and `#thick-dashed` is 8px so that the width-dependent half of both rules is
   exercised rather than assumed.
-- A **double** border is two bands each a third of the width with a third-width gap, which is why
-  6px reads 2-2-2 down a column of pixels and why `border: 1px double` is indistinguishable from
-  solid.
+- A **double** border is two lines with a space between them, 2-2-2 at the 6px here. A third each is
+  only right where the width divides by three; `block/double_borders` measures the rest.
 
-A patterned edge is drawn along its own centre line rather than as a mitred trapezium. A browser
-does not mitre these — dashes run past the corner and a double border's two bands span the whole
-side — so the trapezium's purpose, joining two colours cleanly on a diagonal, does not apply.
-`#mixed` is what keeps the two paths honest: three patterned edges and one solid on the same box,
-so the solid edge still mitres while the others do not.
+A dashed or dotted edge is drawn along its own centre line rather than as a mitred trapezium. A
+browser does not mitre these — dashes run past the corner — so the trapezium's purpose, joining two
+colours cleanly on a diagonal, does not apply. `#mixed` is what keeps the two paths honest: dashed
+and dotted edges beside a solid and a double one on the same box, so the last two mitre while the
+others do not.
 
 **Residual**: SSIM 0.9995, and it is confined to the VERTICAL dotted edges. Every horizontal edge in
 the scenario is exact — dashes and dots alike, corner to corner, at both widths — and the dots on
@@ -897,6 +948,67 @@ the marker left the text.
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
 | <img src="block/counter_styles/reference_0001.png" width="480"> | <img src="block/counter_styles/result%23page_0001.verified.png" width="480"> |
+
+
+## block/double_borders
+
+# block/double_borders
+
+`border-style: double` at the widths that do not divide by three, at its corners, and beside other
+styles. `block/border_styles` has two doubles in it and both are 6px, where a plain third and the rule
+below give the same answer.
+
+## How the width divides
+
+CSS says only that the two lines and the space between them add up to the border's width. Measured
+out of Chromium at every width from 1 to 24:
+
+- Each line is `(width + 1) / 3` pixels, floored, and the space takes what is left. So 4px is 1/2/1,
+  5px is 2/1/2, 7px is 2/3/2 and 8px is 3/2/3.
+- Below three pixels there is no room for two lines and a space, so the edge is **solid**.
+
+This drew each line a plain third of the width. That agrees where the width divides by three and
+smears both lines over a neighbouring pixel everywhere else, and it left a 1px or 2px double visibly
+paler than the solid border it should have been.
+
+## How it turns a corner
+
+Two nested frames, not four pairs of lines. Each side used to be stroked from corner to corner like
+a dash, so the lines crossed and every corner was a small grid. Where all four edges are double and
+share a colour the border is two rings; where they do not, each side draws its share of those rings
+through the trapezium a solid edge would have filled, which is what mitres `#colours` and joins
+`#beside` to its solid neighbours.
+
+A radius comes free with that, since a ring already knows how to curve. It used to be reported as
+unsupported.
+
+## The rows
+
+| | |
+|---|---|
+| `#one`, `#two` | Too thin to divide, so solid |
+| `#four`, `#five` | The two remainders of a division by three |
+| `#six`, `#twenty` | Corners at an exact third, and at a width where the lines are thick |
+| `#colours` | Four colours, so four mitres |
+| `#widths` | Four widths, each dividing on its own, with a solid 2px edge among them |
+| `#beside` | A double edge between solid ones |
+| `#top` | One side alone |
+| `#faint` | Translucent, which would show the rings if they overlapped |
+| `#rounded`, `#rounded-thin` | A radius on two lines, and on an edge too thin for two |
+
+## Residual
+
+SSIM 1.0000, and no differing pixel is outside a corner except in `#faint`, where the two engines
+round the alpha composite one unit apart. `#widths` and `#beside` are the mitre seam
+`block/bevelled_borders` records. The two rounded rows differ on the arc's antialiased pixels, and a
+plain solid ring of the same radius differs by as much, so that is not something the double brings.
+
+**Boxes**: 15 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0023 · SSIM 1.0000** |
+| <img src="block/double_borders/reference_0001.png" width="480"> | <img src="block/double_borders/result%23page_0001.verified.png" width="480"> |
 
 
 ## block/generated
@@ -4841,6 +4953,61 @@ any line in `#odd`, which is where a seam would.
 | --- | --- |
 | **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
 | <img src="table/collapse/reference_0001.png" width="480"> | <img src="table/collapse/result%23page_0001.verified.png" width="480"> |
+
+
+## table/collapse_moved
+
+# table/collapse_moved
+
+A collapsed table that is moved after it has been laid out. Geometry is exact and the page is
+pixel-identical to Chrome.
+
+`table/collapse` measures the border model and every table in it sits where flow put it, so it could
+not see any of this. Most of what holds a table measures it first and places it second: a float, an
+absolute box, a flex item, an inline-block and a table cell all do.
+
+## What it found
+
+**The rules stayed behind.** A collapsed table's lines belong to the table rather than to the boxes
+either side of them, so they are a list on the table and not part of its subtree. `LayoutBox.Translate`
+walked the subtree. The cells moved, and the lines were drawn wherever the table was first laid out,
+which is usually the page origin.
+
+**The borders were halved more than once.** Giving each box half of the line beside it rewrites the
+borders that the next pass reads, and a flex item is laid out twice. Its second table came out with
+quarter lines, 6px narrower than the first. The shared borders are resolved once now, as the box tree
+is built.
+
+**Whatever wrapped a table was too wide.** Two causes, both here. The intrinsic width of a table
+included its own border and padding, which the caller then added again: a float round a table with a
+5px border was 10px wider than the table, under either border model. And it was measured before the
+borders were shared, with the `border-spacing` a collapsed table does not have.
+
+**`position: relative` did nothing to a table**, under either border model. A table takes over its own
+layout, and returned before the offset was applied.
+
+**A `<col>` reported the wrong place.** Its rectangle left out where the table's content starts, and
+did not move with the table. That reaches the box dump and nothing on the page.
+
+## The rows
+
+| | |
+|---|---|
+| `#flow` | Never moved, and so always right |
+| `#absolute`, `#float` | The table itself is what moves |
+| `#floated`, `#flex`, `#inline` | The table is inside what moves, and decides how wide it is |
+| `#outer` | Nested in a cell that centres it |
+| `#relative`, `#separate` | The offset on the table, under both border models |
+| `#lifted` | Inside a relative box, with three column definitions over two columns |
+
+There is no text and every cell is sized, so nothing here depends on a font.
+
+**Boxes**: 105 matched, worst offset 0.00px, worst size 0.00px.
+
+| Reference (Chrome) | Krilla.Html |
+| --- | --- |
+| **Page 1** | **Page 1. AE 0.0000 · SSIM 1.0000** |
+| <img src="table/collapse_moved/reference_0001.png" width="480"> | <img src="table/collapse_moved/result%23page_0001.verified.png" width="480"> |
 
 
 ## table/columns

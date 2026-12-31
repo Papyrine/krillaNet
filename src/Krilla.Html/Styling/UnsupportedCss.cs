@@ -677,9 +677,10 @@ static class UnsupportedCss
     /// Whether any edge is drawn as a pattern rather than as a mitred band.
     /// </summary>
     /// <remarks>
-    /// A dashed, dotted or double edge is stroked along its own centre line and deliberately runs
-    /// past the corner — a browser does not mitre them either — so there is no corner for a radius
-    /// to curve, and that is the one case a block border still reports.
+    /// A dashed or dotted edge is stroked along its own centre line and deliberately runs past the
+    /// corner — a browser does not mitre them either — so there is no corner for a radius to curve,
+    /// and that is the one case a block border still reports. A double edge used to be the third:
+    /// it is two rings now, and a ring curves.
     /// </remarks>
     static bool HasPatternedEdge(ComputedStyle style) =>
         Patterned(style.BorderTopStyle, style.BorderTop) ||
@@ -689,7 +690,7 @@ static class UnsupportedCss
 
     static bool Patterned(BorderStyleKind kind, float width) =>
         width > 0 &&
-        kind is BorderStyleKind.Dashed or BorderStyleKind.Dotted or BorderStyleKind.Double;
+        kind is BorderStyleKind.Dashed or BorderStyleKind.Dotted;
 
     static void Radius(
         ICssStyleDeclaration declaration,
@@ -734,7 +735,7 @@ static class UnsupportedCss
                     element,
                     corner,
                     value,
-                    "a dashed, dotted or double border is painted with square corners");
+                    "a dashed or dotted border is painted with square corners");
                 return;
             }
         }

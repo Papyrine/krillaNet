@@ -13,7 +13,8 @@
 /// That halving is the whole trick, and it is why this runs before anything measures a cell. The
 /// column algorithm sizes columns from cell border-box widths, so the halved widths have to be in
 /// the cells' styles by the time it looks — resolving them afterwards would size the table with
-/// one set of borders and paint it with another.
+/// one set of borders and paint it with another. It runs ONCE, as the box tree is built, because
+/// a halved border halved again is a quarter of the line.
 /// </para>
 /// <para>
 /// Painting is the other half. Two cells each drawing their own half would seam down the middle of
@@ -156,10 +157,18 @@ sealed class CollapsedBorders
     /// model. Colours are cleared at the same time, so the boxes paint no borders and the lines are
     /// drawn once instead.
     /// </remarks>
-    public static CollapsedBorders? Resolve(TableGrid grid, LayoutBox table)
+    public static CollapsedBorders? Resolve(LayoutBox table)
     {
-        if (table.Style.BorderCollapse != BorderCollapseKind.Collapse ||
-            grid.Rows.Count == 0 ||
+        // On the display as well as the property, which inherits: every cell of a collapsed table
+        // carries it, and so does everything inside one.
+        if (table.Style is not {Display: DisplayKind.Table, BorderCollapse: BorderCollapseKind.Collapse})
+        {
+            return null;
+        }
+
+        var grid = TableGrid.Build(table);
+
+        if (grid.Rows.Count == 0 ||
             grid.ColumnCount == 0)
         {
             return null;

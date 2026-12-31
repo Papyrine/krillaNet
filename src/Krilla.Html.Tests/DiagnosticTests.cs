@@ -186,7 +186,7 @@ public class DiagnosticTests
     /// A bevelled border style used to lead this list. It does not any more: <c>groove</c>,
     /// <c>ridge</c>, <c>inset</c> and <c>outset</c> are drawn in the two shades Chromium draws them
     /// in, so every value <c>border-style</c> takes is now honoured and the whole entry came off the
-    /// table. What is left of the borders here is a RADIUS on an edge that is not solid, which is a
+    /// table. What is left of the borders here is a RADIUS on a dashed or dotted edge, which is a
     /// different gap — the corner is painted square.
     ///
     /// The inline half of the same entry used to be the second row here. It is gone: an inline
@@ -602,6 +602,7 @@ public class DiagnosticTests
             <p>an <sup>exponent</sup> and a <sub>subscript</sub></p>
             <div style="border: 3px dotted red; border-radius: 0">dotted</div>
             <div style="border-radius: 8px; background: silver">rounded</div>
+            <div style="border: 5px double red; border-radius: 8px">rounded, twice</div>
             <div style="opacity: 0.4">faded</div>
             <div style="outline: 2px solid red; outline-offset: 3px">ringed</div>
             <img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGM8YWPDwMAAAAbaAUIi0kNIAAAAAElFTkSuQmCC" style="object-fit: cover" alt="">
