@@ -51,7 +51,10 @@ jobs:
         include:
           - { os: ubuntu-latest, name: linux }
           - { os: windows-latest, name: windows }
-          - { os: macos-15, name: macos }
+          # Intel except on tags, because arm64 macOS runners are scarce: a job that cannot get one
+          # within 15 minutes is cancelled, which fails the run whatever the state of the code. A
+          # tag still builds and tests on arm64, so nothing is released without having run there.
+          - { os: "${{ startsWith(github.ref, 'refs/tags/') && 'macos-15' || 'macos-15-intel' }}", name: macos }
 
     steps:
       - name: Checkout
