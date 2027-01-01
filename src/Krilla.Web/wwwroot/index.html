@@ -7,9 +7,9 @@
     <title>Krilla — HTML to PDF</title>
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <base href="/" />
-    <!-- The build (OverrideHtmlAssetPlaceholders) fills in the webassembly link, which fetches the
-         fingerprinted dotnet.js alongside the page's scripts, and the import map of the framework's
-         fingerprinted modules. -->
+    <!-- The build (OverrideHtmlAssetPlaceholders) fills in the webassembly link, with one for each script
+         the runtime starts with, which are then fetched alongside the page's own, and the import map of the
+         framework's fingerprinted modules. -->
     <link rel="preload" id="webassembly" />
     <link rel="preload" href="css/app.css" as="style" />
     <link rel="preload" href="js/interop.js" as="script" />
