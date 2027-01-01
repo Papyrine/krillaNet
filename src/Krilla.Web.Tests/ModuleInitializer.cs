@@ -28,12 +28,12 @@ static class ModuleInitializer
         // Added before the scrubber below, so runs after it: that one matches the html as captured.
         HtmlPrettyPrint.All();
 
-        // The build fills index.html's preload link and import map (OverrideHtmlAssetPlaceholders)
-        // with the framework's fingerprinted file names and their hashes, which change with every
-        // build of the app, and differ between a local Debug build and CI's Release one. The map's
-        // integrity entries are sorted by those names, so even their order varies: pin the map's
-        // content whole, leaving an empty map empty. The component (bUnit) snapshots carry none of
-        // these, so the patterns simply don't match there.
+        // The build fills index.html's preload links and import map (OverrideHtmlAssetPlaceholders)
+        // with the fingerprinted file names of the framework and BlazorBoot's module, and their
+        // hashes, which change with every build of the app, and differ between a local Debug build
+        // and CI's Release one. The map's integrity entries are sorted by those names, so even their
+        // order varies: pin the map's content whole, leaving an empty map empty. The component
+        // (bUnit) snapshots carry none of these, so the patterns simply don't match there.
         VerifierSettings.AddScrubber(
             "html",
             builder =>
@@ -45,15 +45,14 @@ static class ModuleInitializer
                     RegexOptions.Singleline);
                 html = Regex.Replace(
                     html,
-                    @"(_framework/[\w.]+?)\.[a-z0-9]{10}\.js",
-                    "$1.{fingerprint}.js");
-                // BlazorBoot's boot.js preloads its module through the absolute URL the import map
-                // resolves to, so the link carries the test server's port, which is picked per run,
-                // as well as the module's fingerprint.
+                    @"((?:_framework|_content/BlazorBoot)/[\w.]+?)\.[a-z0-9]{10}((?:\.lib\.module)?\.js)",
+                    "$1.{fingerprint}$2");
+                // BlazorBoot's boot.js links its module too, through the absolute URL the import map
+                // resolves to, so that link carries the test server's port, which is picked per run.
                 html = Regex.Replace(
                     html,
-                    @"http://localhost:\d+/(_content/BlazorBoot/BlazorBoot)\.[a-z0-9]{10}\.lib\.module\.js",
-                    "http://localhost:{port}/$1.{fingerprint}.lib.module.js");
+                    @"http://localhost:\d+/_content/BlazorBoot/",
+                    "http://localhost:{port}/_content/BlazorBoot/");
                 html = Regex.Replace(
                     html,
                     "sha256-[A-Za-z0-9+/]+=*",
